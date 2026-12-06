@@ -1,0 +1,168 @@
+// Pixel-art paintings, one per project: 96x72 canvases used as signs and plaques.
+window.Paintings = (() => {
+  'use strict';
+  const { canvasOf, rect, disc } = window.Play.kit;
+  const bands = (g, colors) => colors.forEach((color, i) => rect(g, color, 0, Math.floor((i * 72) / colors.length), 96, Math.ceil(72 / colors.length)));
+  const rows = (g, color, x, y, w, count, gap = 3) => {
+    for (let i = 0; i < count; i++) rect(g, color, x, y + i * gap, w - ((i * 5) % 7), 1);
+  };
+  const line = (g, color, x0, y0, x1, y1, w = 1) => {
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    for (let i = 0; i <= steps; i++) rect(g, color, x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps, w, w);
+  };
+  const ART = {
+    blog(g) {
+      bands(g, ['#f7dfae', '#f3d49a', '#eec98a']);
+      rect(g, '#8fd0f5', 62, 6, 26, 22); rect(g, '#fff6dc', 62, 16, 26, 2); rect(g, '#fff6dc', 74, 6, 2, 22);
+      rect(g, '#8a5a3a', 0, 52, 96, 20); rect(g, '#a36d45', 0, 52, 96, 3);
+      rect(g, '#5a3a2a', 17, 32, 52, 24); rect(g, '#fffaf0', 19, 30, 24, 24); rect(g, '#f4ecd8', 43, 30, 24, 24);
+      rows(g, '#9a8f86', 22, 34, 18, 6); rows(g, '#9a8f86', 46, 34, 18, 4);
+      line(g, '#3b6fd6', 60, 46, 80, 22, 2); rect(g, '#e2433f', 78, 18, 5, 7);
+      disc(g, '#2a2440', 82, 54, 5); rect(g, '#2a2440', 79, 46, 6, 4);
+    },
+    'lantern-reader'(g) {
+      bands(g, ['#1d2350', '#252b62', '#2e3676', '#3a418c']);
+      disc(g, '#4a4a92', 48, 36, 26); disc(g, '#7a6a96', 48, 36, 18); disc(g, '#c9a27a', 48, 36, 12);
+      rect(g, '#2a1e1e', 39, 20, 18, 4); rect(g, '#2a1e1e', 45, 14, 6, 7); rect(g, '#ffd66e', 41, 24, 14, 20);
+      rect(g, '#fff3b8', 45, 28, 6, 12); rect(g, '#2a1e1e', 39, 44, 18, 4); rect(g, '#2a1e1e', 47, 24, 2, 20);
+      rows(g, '#e9e2f5', 6, 12, 22, 5, 4); rows(g, '#e9e2f5', 70, 44, 20, 5, 4);
+      rect(g, '#ffd66e', 6, 8, 12, 2); rect(g, '#ffd66e', 70, 40, 12, 2);
+    },
+    'lantern-podcasts'(g) {
+      bands(g, ['#3b1f5e', '#4c2572', '#5f2c88', '#7b3aa0']);
+      for (const r of [30, 23]) { disc(g, '#9a5cc0', 48, 30, r); disc(g, r === 30 ? '#5f2c88' : '#4c2572', 48, 30, r - 2); }
+      rect(g, '#3b1f5e', 0, 44, 96, 28);
+      disc(g, '#f0ecf8', 48, 28, 10, 1.4); rect(g, '#b9b0cc', 39, 22, 18, 1); rect(g, '#b9b0cc', 39, 27, 18, 1); rect(g, '#b9b0cc', 39, 32, 18, 1);
+      rect(g, '#ffd15c', 34, 30, 2, 12); rect(g, '#ffd15c', 60, 30, 2, 12); rect(g, '#ffd15c', 34, 42, 28, 2);
+      rect(g, '#ffd15c', 47, 44, 2, 12); rect(g, '#ffd15c', 38, 56, 20, 3);
+    },
+    ownthread(g) {
+      bands(g, ['#ffd9de', '#ffc8d0', '#f9b3c0']);
+      line(g, '#5a3a2a', 48, 10, 34, 22); line(g, '#5a3a2a', 48, 10, 62, 22); rect(g, '#5a3a2a', 47, 6, 2, 5);
+      rect(g, '#3b6fd6', 34, 22, 28, 34); rect(g, '#3b6fd6', 24, 22, 10, 12); rect(g, '#3b6fd6', 62, 22, 10, 12);
+      disc(g, '#ffc8d0', 48, 21, 6); rect(g, '#2f58b0', 34, 50, 28, 6);
+      for (let i = 0; i < 9; i++) rect(g, '#e2433f', 12 + i * 3, 60 + Math.round(3 * Math.sin(i)), 2, 1);
+      line(g, '#fffaf0', 70, 44, 86, 60, 2); rect(g, '#e2433f', 70, 44, 1, 1);
+      for (let i = 0; i < 6; i++) rect(g, '#fffaf0', 38 + i * 4, 30, 2, 1);
+    },
+    hq(g) {
+      bands(g, ['#0d6f86', '#128a98', '#19a3a6', '#35c0b8']);
+      for (let i = 0; i < 6; i++) rect(g, '#bff3ea', 4 + ((i * 37) % 30), 10 + i * 10, 14 + ((i * 7) % 12), 1);
+      disc(g, '#ffd9ea', 58, 30, 17, 0.85); rect(g, '#19a3a6', 38, 32, 40, 14); disc(g, '#ffeef6', 54, 24, 6, 0.6);
+      rect(g, '#2a1e3a', 52, 28, 2, 3); rect(g, '#2a1e3a', 62, 28, 2, 3);
+      for (let t = 0; t < 5; t++) for (let i = 0; i < 22; i++) rect(g, t % 2 ? '#ffb7d5' : '#ffd9ea', 44 + t * 7 - Math.round(i * 0.5) + Math.round(2 * Math.sin(i / 3 + t)), 32 + i, 2, 1);
+    },
+    github(g) {
+      bands(g, ['#161b2e', '#1b2238', '#202944', '#252e52']);
+      rect(g, '#7ee787', 29, 8, 2, 56); line(g, '#79c0ff', 30, 22, 58, 34, 2); rect(g, '#79c0ff', 58, 34, 2, 12); line(g, '#79c0ff', 58, 46, 30, 56, 2);
+      line(g, '#ff9bce', 58, 34, 76, 26, 2);
+      for (const [x, y, c] of [[30, 12, '#7ee787'], [30, 22, '#7ee787'], [30, 40, '#7ee787'], [30, 56, '#7ee787'], [59, 34, '#79c0ff'], [59, 46, '#79c0ff'], [76, 26, '#ff9bce']]) { disc(g, c, x, y, 4); disc(g, '#161b2e', x, y, 2); }
+      rows(g, '#4a567a', 66, 44, 22, 5, 4);
+    },
+    crossboard(g) {
+      bands(g, ['#5a3a2a', '#6a4632']);
+      for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) rect(g, (x + y) % 2 ? '#6fae5a' : '#f6ecd0', 21 + x * 6, 9 + y * 6, 6, 6);
+      const knight = (x, y, c, d) => { rect(g, c, x, y + 4, 5, 2); rect(g, c, x + 1, y, 3, 4); rect(g, c, x + (d > 0 ? 3 : -1), y + 1, 2, 2); };
+      knight(27, 51, '#2a2440', 1); knight(39, 51, '#2a2440', 1); knight(57, 45, '#2a2440', -1);
+      for (const [x, y] of [[33, 9], [51, 9], [63, 15], [45, 21]]) { rect(g, '#e2433f', 22 + x - 21, y + 1, 4, 4); rect(g, '#fffaf0', 23 + x - 21, y + 2, 2, 2); }
+    },
+    commander(g) {
+      bands(g, ['#25304a', '#2d3a58']);
+      rect(g, '#0c1410', 10, 10, 76, 52); rect(g, '#3a465e', 10, 10, 76, 7);
+      rect(g, '#ff6b5e', 13, 12, 3, 3); rect(g, '#ffd15c', 18, 12, 3, 3); rect(g, '#7ee787', 23, 12, 3, 3);
+      line(g, '#7ee787', 16, 24, 21, 28, 2); line(g, '#7ee787', 21, 28, 16, 32, 2); rect(g, '#7ee787', 26, 31, 8, 2);
+      rows(g, '#3f9a55', 16, 40, 40, 5, 4); rect(g, '#e2433f', 66, 40, 4, 4); rect(g, '#e2433f', 72, 46, 4, 4); rect(g, '#79c0ff', 64, 50, 4, 4);
+    },
+    crash(g) {
+      bands(g, ['#8fd0f5', '#aadcf6', '#c9e9f7', '#e8f4e0']);
+      rect(g, '#6fbf4a', 0, 58, 96, 14); rect(g, '#d9534a', 28, 32, 40, 28);
+      for (let i = 0; i < 12; i++) rect(g, '#7a3a3a', 26 + i * 2, 32 - i, 44 - i * 4, 1);
+      rect(g, '#fff6dc', 44, 10, 8, 12); rect(g, '#7a3a3a', 42, 8, 12, 3); disc(g, '#ffd15c', 48, 16, 2);
+      rect(g, '#5a3a2a', 44, 46, 8, 14); rect(g, '#bfe6ff', 32, 40, 8, 8); rect(g, '#bfe6ff', 56, 40, 8, 8);
+      rect(g, '#2a2440', 72, 22, 16, 3); rect(g, '#2a2440', 76, 25, 8, 4); rect(g, '#ffd15c', 86, 24, 1, 8);
+    },
+    bench(g) {
+      bands(g, ['#f7ead0', '#f1dfbc']);
+      rect(g, '#5a3a2a', 12, 60, 72, 2);
+      [['#79c0ff', 18], ['#ff9bce', 30], ['#ffd15c', 44], ['#7ee787', 24]].forEach(([c, h], i) => { rect(g, c, 18 + i * 16, 60 - h, 12, h); rect(g, '#ffffff', 18 + i * 16, 60 - h, 12, 2); });
+      rect(g, '#e2433f', 51, 8, 10, 5); rect(g, '#e2433f', 51, 5, 2, 3); rect(g, '#e2433f', 55, 4, 2, 4); rect(g, '#e2433f', 59, 5, 2, 3);
+      rect(g, '#2a2440', 70, 28, 12, 2); rect(g, '#2a2440', 71, 31, 2, 2); rect(g, '#2a2440', 79, 31, 2, 2);
+    },
+    orbit(g) {
+      bands(g, ['#141433', '#1a1a42', '#202052', '#262660']);
+      for (let i = 0; i < 26; i++) rect(g, i % 4 ? '#8f8fd0' : '#ffffff', (i * 37) % 96, (i * 23) % 72, 1, 1);
+      for (let a = 0; a < 80; a++) { const t = (a / 80) * Math.PI * 2; if (Math.sin(t) < -0.15) rect(g, '#ffe9a8', 48 + 32 * Math.cos(t), 36 + 10 * Math.sin(t), 2, 1); }
+      disc(g, '#ff9f5a', 48, 36, 14); disc(g, '#ffbf7a', 44, 31, 7); rect(g, '#e0763a', 38, 40, 20, 2);
+      for (let a = 0; a < 80; a++) { const t = (a / 80) * Math.PI * 2; if (Math.sin(t) >= -0.15) rect(g, '#ffe9a8', 48 + 32 * Math.cos(t), 36 + 10 * Math.sin(t), 2, 1); }
+      disc(g, '#79c0ff', 77, 41, 4); disc(g, '#ff9bce', 20, 33, 3);
+    },
+    menubar(g) {
+      bands(g, ['#5a7de0', '#6d88e6', '#8a94ea', '#a7a0f0']);
+      rect(g, '#f4f4fa', 0, 0, 96, 9); rect(g, '#2a2440', 4, 3, 4, 4);
+      for (let i = 0; i < 5; i++) rect(g, i === 2 ? '#e2433f' : '#4a4a66', 60 + i * 7, 3, 4, 4);
+      rect(g, '#2a2440', 51, 12, 36, 40); rect(g, '#ffffff', 50, 10, 36, 40);
+      rect(g, '#ffd15c', 54, 14, 28, 9); rect(g, '#2a2440', 57, 17, 3, 3); rect(g, '#2a2440', 62, 17, 3, 3); rect(g, '#2a2440', 70, 17, 3, 3); rect(g, '#2a2440', 75, 17, 3, 3);
+      rows(g, '#b8b8cc', 54, 28, 26, 6, 4); disc(g, '#ffe9a8', 20, 50, 9); rect(g, '#c8d0ff', 6, 26, 24, 2);
+    },
+    lens(g) {
+      bands(g, ['#fff0c0', '#ffe4a0', '#ffd97a']);
+      rows(g, '#c9a55a', 8, 12, 80, 14, 4);
+      disc(g, '#3a2a2a', 42, 32, 19); disc(g, '#d6f1ff', 42, 32, 15); disc(g, '#ffffff', 36, 25, 4);
+      rect(g, '#3b6fd6', 31, 30, 22, 3); rect(g, '#e2433f', 31, 37, 16, 3);
+      line(g, '#3a2a2a', 55, 45, 74, 62, 5);
+    },
+    tunnel(g) {
+      ['#1a1030', '#2c1850', '#472470', '#6a3590', '#9a55b0', '#d98ac0', '#ffd27a'].forEach((c, i) => rect(g, c, i * 7, i * 5, 96 - i * 14, 72 - i * 10));
+      rect(g, '#fff6dc', 44, 32, 8, 8); line(g, '#1a1030', 0, 71, 42, 40); line(g, '#1a1030', 95, 71, 53, 40);
+      rect(g, '#e2433f', 43, 30, 10, 2);
+    },
+    dumbphone(g) {
+      bands(g, ['#c9eeda', '#b3e4cb', '#9fdabd']);
+      rect(g, '#7fb89c', 30, 60, 40, 4); rect(g, '#2f3340', 55, 4, 4, 10); rect(g, '#2f3340', 34, 12, 28, 50); rect(g, '#454a5c', 36, 14, 24, 46);
+      rect(g, '#a8dc8a', 39, 17, 18, 13); rect(g, '#2f3340', 42, 21, 6, 2); rect(g, '#2f3340', 42, 25, 10, 2);
+      for (let y = 0; y < 4; y++) for (let x = 0; x < 3; x++) rect(g, '#f0ecf8', 39 + x * 7, 34 + y * 6, 4, 4);
+      rect(g, '#ffd15c', 72, 20, 2, 6); rect(g, '#ffd15c', 76, 16, 2, 10); rect(g, '#ffd15c', 80, 12, 2, 14);
+    },
+    crabs(g) {
+      bands(g, ['#1d2350', '#252b62', '#2e3676', '#3a418c']);
+      disc(g, '#fff3c8', 76, 16, 9); disc(g, '#252b62', 80, 13, 8);
+      for (let i = 0; i < 14; i++) rect(g, '#cfd6ff', (i * 29) % 96, (i * 17) % 40, 1, 1);
+      rect(g, '#5a3a2a', 6, 54, 84, 5); rect(g, '#6fae5a', 4, 50, 10, 5); rect(g, '#6fae5a', 80, 56, 12, 5);
+      for (const [x, c, d] of [[36, '#b97a4a', '#8a5a3a'], [60, '#9a8fb0', '#6f6488']]) {
+        disc(g, c, x, 40, 11, 1.25); rect(g, c, x - 10, 26, 4, 5); rect(g, c, x + 6, 26, 4, 5); disc(g, d, x, 46, 6, 1.1);
+        disc(g, '#fffaf0', x - 5, 36, 5); disc(g, '#fffaf0', x + 5, 36, 5); disc(g, '#2a2440', x - 5, 36, 2); disc(g, '#2a2440', x + 5, 36, 2);
+        rect(g, '#ffd15c', x - 1, 39, 3, 4); rect(g, '#ffd15c', x - 6, 53, 4, 2); rect(g, '#ffd15c', x + 3, 53, 4, 2);
+      }
+    },
+    wrecks(g) {
+      bands(g, ['#f1c5a0', '#e6ae94', '#d4958c', '#b97a80']);
+      disc(g, '#fff0c0', 72, 30, 11); rect(g, '#8f6a6a', 0, 56, 96, 16); rect(g, '#a57d76', 0, 56, 96, 2);
+      for (const [x, h] of [[14, 38], [30, 22], [48, 30], [66, 12]]) { rect(g, '#f2eadc', x, 58 - h, 10, h); rect(g, '#d4c8b4', x + 7, 58 - h, 3, h); rect(g, '#f2eadc', x - 2, 58 - h - 3, 14, 3); rect(g, '#d4c8b4', x + 3, 58 - h + 2, 1, h - 2); }
+      rect(g, '#f2eadc', 74, 60, 16, 6); rect(g, '#d4c8b4', 78, 66, 8, 4); rect(g, '#6fae5a', 12, 54, 8, 3); rect(g, '#6fae5a', 46, 26, 6, 2);
+    },
+    fossils(g) {
+      bands(g, ['#d6e8c8', '#c6dcb6', '#b6d0a4']);
+      rect(g, '#7fae6a', 0, 54, 96, 18); rect(g, '#9ac67e', 0, 54, 96, 2);
+      for (const [x, w, h] of [[14, 14, 34], [38, 18, 44], [66, 13, 28]]) { disc(g, '#9a9aa8', x + w / 2, 56 - h + w / 2, w / 2); rect(g, '#9a9aa8', x, 56 - h + w / 2, w, h - w / 2); rect(g, '#7c7c8c', x + w - 4, 56 - h + w / 2, 4, h - w / 2); rect(g, '#6fae5a', x + 1, 56 - h + 2, w - 5, 2); }
+      rect(g, '#5c5c6c', 44, 26, 2, 16); rect(g, '#5c5c6c', 49, 26, 2, 8); line(g, '#5c5c6c', 50, 34, 45, 38, 2); disc(g, '#5c5c6c', 45, 25, 2); disc(g, '#5c5c6c', 50, 25, 2);
+    },
+  };
+  function painting(mark) {
+    const [c, g] = canvasOf(96, 72);
+    (ART[mark.id] || ((ctx) => bands(ctx, ['#888', '#aaa'])))(g);
+    if (mark.status === 'lab') {
+      // Still on the easel: one corner is bare canvas with the pencil lines showing.
+      for (let y = 0; y < 30; y++) rect(g, '#f8f0dc', 96 - y, 42 + y, y, 1);
+      for (let i = 0; i < 4; i++) line(g, '#b9ae98', 72 + i * 6, 71, 95, 48 + i * 6);
+    } else if (mark.status === 'wreck') {
+      const img = g.getImageData(0, 0, 96, 72);
+      for (let i = 0; i < img.data.length; i += 4) {
+        const grey = (img.data[i] + img.data[i + 1] + img.data[i + 2]) / 3;
+        for (let k = 0; k < 3; k++) img.data[i + k] = Math.round(img.data[i + k] * 0.45 + grey * 0.5 + 12);
+      }
+      g.putImageData(img, 0, 0);
+    }
+    return c;
+  }
+  return { painting, bands, rows, line };
+})();

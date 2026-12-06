@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# All checks for the site: generated files are current, data is valid, JS parses,
+# and commit identity follows the repository rule.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+REQUIRED_EMAIL="kurage@superfastjellyfish.org"
+
+uv run build.py --check
+uv run --with pytest --with numpy --with 'markdown>=3.6' pytest -q tests
+for file in js/*.js; do
+  node --check "$file"
+done
+
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if [[ -z "${CI:-}" ]]; then
+    local_email="$(git config --get user.email || true)"
+    hooks_path="$(git config --get core.hooksPath || true)"
+    if [[ "$local_email" != "$REQUIRED_EMAIL" ]]; then
+      echo "error: git user.email is '${local_email:-unset}', expected '$REQUIRED_EMAIL' (run: git config user.email '$REQUIRED_EMAIL')" >&2
+      exit 1
+    fi
+    if [[ "$hooks_path" != ".githooks" ]]; then
+      echo "error: git core.hooksPath is '${hooks_path:-unset}', expected '.githooks' (run: git config core.hooksPath .githooks)" >&2
+      exit 1
+    fi
+  fi
+  if git rev-parse --verify HEAD >/dev/null 2>&1; then
+    bad_commits="$(git log --format=$'%h\t%ae\t%ce' | awk -F'\t' -v req="$REQUIRED_EMAIL" '$2 != req || ($3 != req && $3 != "noreply@github.com")')"
+    if [[ -n "$bad_commits" ]]; then
+      echo "error: found commits not authored as <$REQUIRED_EMAIL>:" >&2
+      echo "$bad_commits" >&2
+      exit 1
+    fi
+  fi
+fi
+
+echo "checkup: ok"

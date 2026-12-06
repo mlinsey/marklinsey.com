@@ -1,0 +1,134 @@
+{
+  "landmarks": [
+    {
+      "id": "ownthread",
+      "name": "Ownthread",
+      "district": "main",
+      "status": "live",
+      "blurb": "Design your own clothes online. Describe a garment and it becomes a tech pack a factory can sew.",
+      "links": [
+        {"label": "ownthread.com", "url": "https://www.ownthread.com"}
+      ]
+    },
+    {
+      "id": "beanmap",
+      "name": "BeanMap",
+      "district": "main",
+      "status": "active",
+      "blurb": "A city-by-city directory of the house espresso and espresso machine at each coffee shop, starting in Manhattan — with public evidence logs."
+    },
+    {
+      "id": "tsukiland",
+      "name": "TsukiLand",
+      "district": "main",
+      "status": "live",
+      "blurb": "This personal homepage: a hilltop town with a playable courtyard for each project, explored as Tsuki the French bulldog.",
+      "links": [
+        {"label": "GitHub", "url": "https://github.com/mlinsey/marklinsey.com"}
+      ]
+    },
+    {
+      "id": "blog",
+      "name": "The Gazette",
+      "district": "main",
+      "status": "log",
+      "blurb": "The blog. Notes on what I am building, including the bits that go sideways.",
+      "links": [
+        {"label": "All entries", "url": "blog/index.html"}
+      ]
+    },
+    {
+      "id": "hq",
+      "name": "Superfast Jellyfish",
+      "district": "main",
+      "status": "live",
+      "blurb": "The one-person company behind most of this town. Mission: give people more control over what they see online.",
+      "links": [
+        {"label": "superfastjellyfish.org", "url": "https://superfastjellyfish.org"},
+        {"label": "X / Twitter", "url": "https://x.com/sufastjellyfish"},
+        {"label": "Email", "url": "mailto:kurage@superfastjellyfish.org"}
+      ]
+    },
+    {
+      "id": "github",
+      "name": "The Source Well",
+      "district": "main",
+      "status": "live",
+      "blurb": "Guards the source. Most projects live in private repos, but the public front door is here.",
+      "links": [
+        {"label": "github.com/mlinsey", "url": "https://github.com/mlinsey"}
+      ]
+    },
+    {
+      "id": "lantern-reader",
+      "name": "Lantern Reader",
+      "district": "lantern",
+      "status": "live",
+      "blurb": "A news reader with an algorithm you can edit yourself.",
+      "links": [
+        {"label": "lanternreader.com", "url": "https://lanternreader.com"}
+      ]
+    },
+    {
+      "id": "lantern-podcasts",
+      "name": "Lantern Podcasts",
+      "district": "lantern",
+      "status": "live",
+      "blurb": "Daily shows, about ten minutes each, every one on a single niche: the day's top five stories and the reactions to them.",
+      "links": [
+        {"label": "lanternpodcasts.com", "url": "https://www.lanternpodcasts.com"}
+      ]
+    },
+    {
+      "id": "lanternos",
+      "name": "LanternOS",
+      "district": "lantern",
+      "status": "active",
+      "blurb": "The brilliant dumbphone: an intentional, agent-first Android launcher and personal app shell with focus modes, a voice agent bar, and calm notification digests."
+    },
+    {
+      "id": "lens",
+      "name": "Lens",
+      "district": "lantern",
+      "status": "active",
+      "blurb": "An Android experiment: a rendering layer you control, sitting on top of any app."
+    },
+    {
+      "id": "crossboard",
+      "name": "Crossboard",
+      "district": "workshop",
+      "status": "active",
+      "blurb": "Chess, shogi, and xiangqi paired on one board. Shogi drops captured pieces back in; chess and xiangqi captures stay gone.",
+      "links": [
+        {"label": "Engine fork on GitHub", "url": "https://github.com/mlinsey/Fairy-Stockfish"}
+      ]
+    },
+    {
+      "id": "commander",
+      "name": "Commander",
+      "district": "workshop",
+      "status": "active",
+      "blurb": "A 3D real-time strategy game in the browser that you command by voice and natural language. Shout at your army. It mostly listens."
+    },
+    {
+      "id": "crash",
+      "name": "Crash School",
+      "district": "workshop",
+      "status": "active",
+      "blurb": "Self-built crash courses, graded by an LLM.",
+      "items": [
+        {"name": "Crash Research", "blurb": "Four 12-week courses in AI research and safety, with practical experiments."},
+        {"name": "Crash Robotics", "blurb": "A robotics track, with manipulation as the core thread."},
+        {"name": "Crash Atelier", "blurb": "Fashion school compressed into twelve weeks."},
+        {"name": "Crash iOS", "blurb": "The courses as a native iPhone app: offline lessons, online grading."}
+      ]
+    },
+    {
+      "id": "bench",
+      "name": "MyBench",
+      "district": "workshop",
+      "status": "active",
+      "blurb": "A personal benchmark for coding models. Real tasks, a code review with a little bad advice planted in it, and two blind judges."
+    }
+  ]
+}

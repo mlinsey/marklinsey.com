@@ -1,0 +1,537 @@
+// Building blocks for Tsuki's town: cel materials, painted surfaces, primitive
+// shapes, common props and a registry of small animations.
+window.Kit = (() => {
+  'use strict';
+  const T = window.THREE;
+  const { mulberry, canvasOf, rect, disc, mix } = window.Play.kit;
+  const { painting, line } = window.Paintings;
+  const rand = mulberry(23);
+  const ticks = []; // (t, dt) => void, run every frame
+  const anim = (fn) => ticks.push(fn);
+  const solids = []; // { x, z, r, tall } circles nobody can walk into
+
+  // ---------- materials ----------
+
+  const cache = new Map();
+  const memo = (key, make) => {
+    if (!cache.has(key)) cache.set(key, make());
+    return cache.get(key);
+  };
+  // Four broad values with a narrow transition at each boundary to keep moving
+  // silhouettes clean. The cool hemisphere light remains visible in cast shadow.
+  const shades = new Uint8Array(128 * 4);
+  for (let i = 0; i < 128; i++) {
+    const level = i < 45 ? 18 : i < 73 ? 76 : i < 102 ? 176 : 248;
+    shades.set([level, level, level, 255], i * 4);
+  }
+  const ramp = new T.DataTexture(shades, 128, 1, T.RGBAFormat);
+  ramp.minFilter = ramp.magFilter = T.LinearFilter;
+  ramp.needsUpdate = true;
+  const toon = (options) => new T.MeshToonMaterial({ ...options, gradientMap: ramp });
+  const mat = (color) => memo('m' + color, () => toon({ color }));
+  // The WebP art is embedded so this static scene also opens directly from disk.
+  const images = {};
+  const artReady = Promise.all(Object.entries(window.TsukiArt).map(([name, url]) => {
+    const image = new Image();
+    image.src = url;
+    images[name] = image;
+    return image.decode();
+  }));
+  const paintedTexture = (name, rx = 1, ry = 1) => memo(['paint', name, rx, ry].join(), () => {
+    const texture = new T.Texture(images[name]);
+    texture.wrapS = texture.wrapT = T.MirroredRepeatWrapping;
+    if (name === 'slate' || name === 'masonry') texture.wrapT = T.RepeatWrapping;
+    texture.repeat.set(rx, ry);
+    texture.anisotropy = 4;
+    texture.needsUpdate = true;
+    return texture;
+  });
+  const glow = (color) => memo('g' + color, () => new T.MeshBasicMaterial({ color }));
+  const glass = (color, opacity = 0.4) => new T.MeshBasicMaterial({ color, transparent: true, opacity, side: T.DoubleSide, depthWrite: false });
+  const asMat = c => (typeof c === 'string' ? mat(c) : c);
+  const dark = (c, t = 0.2) => mix(c, '#1a1030', t);
+  const light = (c, t = 0.25) => mix(c, '#ffffff', t);
+
+  const pixelTexture = (c) => {
+    const tex = new T.CanvasTexture(c);
+    tex.magFilter = T.LinearFilter;
+    tex.anisotropy = 4;
+    return tex;
+  };
+  // 32x32 tiling wall and roof textures, tinted on request.
+  const PAINT = {
+    plaster(g, a, b) {
+      rect(g, a, 0, 0, 32, 32);
+      const wash = mulberry(271);
+      for (let i = 0; i < 170; i++) {
+        g.fillStyle = i % 3 ? dark(a, wash() * 0.046) : light(a, wash() * 0.16);
+        g.beginPath();
+        g.ellipse(wash() * 32, wash() * 32, 0.4 + wash() * 2, 0.13 + wash() * 0.5, -0.4, 0, Math.PI * 2);
+        g.fill();
+      }
+      rect(g, b, 0, 0, 32, 1);
+      rect(g, dark(b), 0, 1, 32, 1);
+      rect(g, b, 0, 0, 1, 32);
+      rect(g, light(b, 0.18), 1, 0, 1, 32);
+    },
+    stripe(g, a, b) {
+      for (let x = 0; x < 4; x++) rect(g, x % 2 ? b : a, x * 8, 0, 8, 32);
+      rect(g, dark(a, 0.2), 0, 29, 32, 3);
+    },
+    canvas(g, a, b) {
+      rect(g, a, 0, 0, 32, 32);
+      for (let i = 0; i < 4; i++) rect(g, b, 0, i * 8 + 7, 32, 1);
+    },
+  };
+  const skin = (kind, a, b, rx = 1, ry = 1) => memo([kind, a, b, rx, ry].join(), () => {
+    const source = { stone: 'masonry', brick: 'masonry', plank: 'oak', shingle: 'slate', cobble: 'paving' }[kind];
+    if (source) return toon({ color: a, map: paintedTexture(source, rx, ry) });
+    const [c, g] = canvasOf(128, 128);
+    g.scale(4, 4);
+    PAINT[kind](g, a, b || dark(a, 0.25));
+    const tex = pixelTexture(c);
+    tex.wrapS = tex.wrapT = T.RepeatWrapping;
+    tex.repeat.set(rx, ry);
+    return toon({ map: tex });
+  });
+  // One-off pixel art on a flat material.
+  const art = (w, h, draw, lit = true) => {
+    const [c, g] = canvasOf(w, h);
+    draw(g, c);
+    const tex = pixelTexture(c);
+    const material = lit ? toon({ map: tex, transparent: true, alphaTest: 0.5, side: T.DoubleSide }) : new T.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5, side: T.DoubleSide });
+    material.userData = { canvas: c, ctx: g, tex };
+    return material;
+  };
+  const text = (g, str, x, y, color, size = 9) => {
+    g.font = 'bold ' + size + 'px monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = color;
+    g.fillText(str, x, y);
+  };
+
+  // ---------- shapes ----------
+
+  function add(parent, geo, material, x = 0, y = 0, z = 0) {
+    const m = new T.Mesh(geo, material);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  }
+  const geos = new Map();
+  const geo = (key, make) => {
+    if (!geos.has(key)) geos.set(key, make());
+    return geos.get(key);
+  };
+  const UNIT = new T.BoxGeometry(1, 1, 1);
+  const B = (g, c, w, h, d, x, y, z, ry = 0) => {
+    const m = add(g, UNIT, asMat(c), x, y, z);
+    m.scale.set(w, h, d);
+    m.rotation.y = ry;
+    return m;
+  };
+  const C = (g, c, rt, rb, h, x, y, z, sides = 8) => add(g, geo(['c', rt, rb, h, sides].join(), () => new T.CylinderGeometry(rt, rb, h, sides)), asMat(c), x, y, z);
+  const S = (g, c, r, x, y, z, sx = 1, sy = 1, sz = 1) => {
+    const m = add(g, geo('s' + r, () => new T.SphereGeometry(r, 16, 10)), asMat(c), x, y, z);
+    m.scale.set(sx, sy, sz);
+    return m;
+  };
+  const N = (g, c, r, h, x, y, z, sides = 4) => {
+    const m = add(g, geo(['n', r, h, sides].join(), () => new T.ConeGeometry(r, h, sides)), asMat(c), x, y, z);
+    if (sides === 4) m.rotation.y = Math.PI / 4;
+    return m;
+  };
+  const PL = (g, material, w, h, x, y, z, ry = 0) => {
+    const m = add(g, geo('p' + w + ',' + h, () => new T.PlaneGeometry(w, h)), material, x, y, z);
+    m.rotation.y = ry;
+    m.castShadow = false;
+    return m;
+  };
+  const R = (g, c, r, tubeR, x, y, z) => add(g, geo(['t', r, tubeR].join(), () => new T.TorusGeometry(r, tubeR, 8, 24)), asMat(c), x, y, z);
+  const G = (parent, x = 0, y = 0, z = 0, ry = 0) => {
+    const g = new T.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = ry;
+    parent.add(g);
+    return g;
+  };
+  const prism = (w, h, d) => {
+    const s = new T.Shape();
+    s.moveTo(-w / 2, 0);
+    s.lineTo(w / 2, 0);
+    s.lineTo(0, h);
+    s.closePath();
+    const g = new T.ExtrudeGeometry(s, { depth: d, bevelEnabled: false });
+    g.translate(0, 0, -d / 2);
+    return g;
+  };
+
+  // ---------- parts of buildings ----------
+
+  // A textured block whose front face sits at z = 0 unless told otherwise.
+  function block(g, w, h, d, kind, a, b, x = 0, y = 0, z = 0) {
+    const front = skin(kind, a, b, Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
+    const side = skin(kind, a, b, Math.max(1, Math.round(d / 2)), Math.max(1, Math.round(h / 2)));
+    const top = mat(dark(a, 0.15));
+    const m = add(g, UNIT, [side, side, top, top, front, front], x, y + h / 2, z - d / 2);
+    m.scale.set(w, h, d);
+    return m;
+  }
+  // A pitched roof. ridge 'x' shows its slope to the street, 'z' shows its gable.
+  function roof(g, w, d, h, color, y, ridge = 'x', x = 0, z = 0) {
+    const m = add(g, ridge === 'x' ? prism(d + 0.7, h, w + 0.7) : prism(w + 0.7, h, d + 0.7), skin('shingle', color, null, 0.42, 0.52), x, y, z - d / 2);
+    const pos = m.geometry.attributes.position;
+    const uv = m.geometry.attributes.uv;
+    const norm = m.geometry.attributes.normal;
+    for (let i = 0; i < pos.count; i++) {
+      uv.setXY(i, Math.abs(norm.getZ(i)) > 0.9 ? pos.getX(i) : pos.getZ(i), pos.getY(i));
+    }
+    if (ridge === 'x') m.rotation.y = Math.PI / 2;
+    const trim = dark(color, 0.25);
+    if (ridge === 'x') {
+      B(g, trim, w + 0.9, 0.16, 0.2, x, y + h, z - d / 2);
+      B(g, trim, w + 0.8, 0.14, 0.14, x, y + 0.05, z + 0.36);
+    } else {
+      B(g, trim, 0.2, 0.16, d + 0.9, x, y + h, z - d / 2);
+    }
+    return m;
+  }
+  const hip = (g, w, d, h, color, y, x = 0, z = 0) => {
+    const m = add(g, geo('hip', () => new T.ConeGeometry(0.7072, 1, 4).rotateY(Math.PI / 4)), skin('shingle', color, null, 6, 1), x, y + h / 2, z - d / 2);
+    m.scale.set(w + 0.7, h, d + 0.7);
+    return m;
+  };
+  // Arched glass, stone reveals and leadwork, drawn at sign resolution so
+  // close approaches show the reflected sky and the bevel around the glass.
+  const WINDOW = (frame, lit) => memo('win' + frame + lit, () => art(120, 144, g => {
+    const arch = (x, y, w, h, r) => {
+      g.beginPath();
+      g.moveTo(x, y + h);
+      g.lineTo(x, y + r);
+      g.quadraticCurveTo(x + w * 0.1, y, x + w / 2, y);
+      g.quadraticCurveTo(x + w * 0.9, y, x + w, y + r);
+      g.lineTo(x + w, y + h);
+      g.closePath();
+      g.fill();
+    };
+    g.fillStyle = '#514946';
+    arch(4, 3, 112, 130, 35);
+    g.fillStyle = frame;
+    arch(7, 4, 106, 123, 32);
+    g.fillStyle = '#5b5248';
+    arch(14, 12, 92, 109, 27);
+    const pane = g.createLinearGradient(0, 16, 42, 120);
+    pane.addColorStop(0, lit ? '#ffe5ab' : '#54838c');
+    pane.addColorStop(0.53, lit ? '#ebbd78' : '#95c6c4');
+    pane.addColorStop(1, lit ? '#ab7953' : '#546d72');
+    g.fillStyle = pane;
+    arch(18, 16, 84, 101, 23);
+    g.save();
+    g.clip();
+    g.fillStyle = 'rgba(249,245,210,.27)';
+    g.beginPath();
+    g.moveTo(64, 12); g.lineTo(91, 12); g.lineTo(20, 104); g.lineTo(15, 80); g.fill();
+    g.fillStyle = '#6a6055';
+    g.fillRect(58, 12, 5, 112); g.fillRect(10, 52, 100, 5); g.fillRect(12, 86, 100, 4);
+    g.fillStyle = light(frame);
+    g.fillRect(57, 12, 2, 112); g.fillRect(10, 51, 100, 2);
+    g.restore();
+    rect(g, '#735844', 0, 127, 120, 11);
+    rect(g, '#c8ae83', 0, 126, 120, 4);
+  }));
+  const win = (g, x, y, z = 0.04, ry = 0, s = 1, frame = '#fff6dc', lit = false) => {
+    const m = PL(g, WINDOW(frame, lit), 0.95 * s, 1.07 * s, x, y, z, ry);
+    return m;
+  };
+  const DOOR = color => memo('door' + color, () => art(96, 160, g => {
+    rect(g, '#56463a', 0, 0, 96, 160);
+    rect(g, light(color, 0.18), 3, 2, 90, 158);
+    rect(g, dark(color, 0.27), 7, 6, 82, 154);
+    rect(g, color, 11, 10, 74, 150);
+    for (const y of [22, 92]) for (const x of [18, 51]) {
+      rect(g, dark(color, 0.42), x, y, 27, 55);
+      rect(g, light(color, 0.24), x + 2, y + 2, 24, 52);
+      rect(g, dark(color, 0.08), x + 4, y + 4, 20, 48);
+      g.strokeStyle = dark(color, 0.17);
+      g.beginPath();
+      g.moveTo(x + 8, y + 8); g.bezierCurveTo(x + 3, y + 21, x + 17, y + 32, x + 9, y + 46);
+      g.stroke();
+    }
+    rect(g, '#614d33', 71, 74, 11, 16);
+    g.fillStyle = '#e8c990';
+    g.beginPath(); g.arc(76, 80, 4, 0, 2 * Math.PI); g.fill();
+  }));
+  const door = (g, x, color, z = 0.04, s = 1) => {
+    PL(g, DOOR(color), 1.1 * s, 1.8 * s, x, 0.9 * s + 0.08, z);
+    B(g, '#c9bfa8', 1.5 * s, 0.14, 0.5, x, 0.07, z + 0.2);
+  };
+  const awning = (g, w, x, y, z, a, b = '#ffffff') => {
+    const pieces = Math.max(5, Math.round(w / .34)), vertices = [], colors = [];
+    function triangle(a, b, c, tint) {
+      vertices.push(...a, ...b, ...c);
+      for (let k = 0; k < 3; k++) colors.push(tint.r, tint.g, tint.b);
+    }
+    for (let i = 0; i < pieces; i++) {
+      const x0 = w * (i / pieces - .5), x1 = x0 + w / pieces;
+      const tint = new T.Color(i % 2 ? b : a);
+      const drape = t => [0.08 - .45*t - .13*Math.sin(t*Math.PI), .95*t];
+      for (let j = 0; j < 6; j++) {
+        const [y0,z0] = drape(j/6), [y1,z1] = drape((j+1)/6);
+        triangle([x0,y0,z0],[x0,y1,z1],[x1,y1,z1],tint);
+        triangle([x0,y0,z0],[x1,y1,z1],[x1,y0,z0],tint);
+      }
+      const [y0,z0] = drape(1), mid = (x0 + x1) / 2;
+      triangle([x0,y0,z0],[x0,y0-.13,z0],[mid,y0-.22,z0+.025],tint);
+      triangle([x0,y0,z0],[mid,y0-.22,z0+.025],[x1,y0,z0],tint);
+      triangle([x1,y0,z0],[mid,y0-.22,z0+.025],[x1,y0-.13,z0],tint);
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(vertices,3));
+    geo.setAttribute('color', new T.Float32BufferAttribute(colors,3));
+    geo.computeVertexNormals();
+    return add(g, geo, toon({vertexColors:true, side:T.DoubleSide}), x,y,z);
+  };
+  function chimney(g, x, y, z, smokes = true) {
+    B(g, '#b0715a', 0.5, 1.2, 0.5, x, y, z);
+    B(g, '#8a5a4a', 0.64, 0.14, 0.64, x, y + 0.62, z);
+    if (!smokes) return;
+    const puffs = [0, 1, 2, 3].map(() => add(g, geo('puff', () => new T.IcosahedronGeometry(0.22, 1)), memo('smoke', () => new T.MeshLambertMaterial({ color: '#ffffff', flatShading: true, emissive: '#b8bfd0' })), x, y, z));
+    puffs.forEach((p) => { p.castShadow = false; });
+    anim((t) => puffs.forEach((p, i) => {
+      const k = (t * 0.28 + i / 4) % 1;
+      p.position.set(x + Math.sin(k * 5 + i) * 0.25 + k * 0.5, y + 0.8 + k * 2.4, z);
+      p.scale.setScalar(Math.sin(k * Math.PI) * 1.5 + 0.01);
+    }));
+  }
+  // The project's painting in a frame: every building wears one as its sign.
+  function plaque(g, mark, w, x, y, z, ry = 0, frame = '#ffd15c') {
+    const h = w * 0.75;
+    const p = G(g, x, y, z, ry);
+    const picture = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: pixelTexture(painting(mark)) }));
+    picture.position.z = 0.09;
+    p.add(picture);
+    const t = w * 0.085;
+    B(p, frame, w + t * 2, t, 0.16, 0, h / 2 + t / 2, 0.02);
+    B(p, dark(frame, 0.2), w + t * 2, t, 0.16, 0, -h / 2 - t / 2, 0.02);
+    B(p, frame, t, h, 0.16, -w / 2 - t / 2, 0, 0.02);
+    B(p, dark(frame, 0.2), t, h, 0.16, w / 2 + t / 2, 0, 0.02);
+    B(p, '#3a2a2a', w, h, 0.06, 0, 0, 0);
+    mark.sign = p;
+    return p;
+  }
+  // The same, on its own post: for projects without a wall to hang it on.
+  function easel(g, mark, x, z, ry = 0, w = 1.5) {
+    const e = G(g, x, 0, z, ry);
+    B(e, '#8a5a3a', 0.12, 1.5, 0.12, -w * 0.3, 0.75, -0.1).rotation.z = 0.1;
+    B(e, '#8a5a3a', 0.12, 1.5, 0.12, w * 0.3, 0.75, -0.1).rotation.z = -0.1;
+    B(e, '#8a5a3a', 0.12, 1.6, 0.12, 0, 0.75, -0.5).rotation.x = 0.4;
+    plaque(e, mark, w, 0, 1.75, 0, 0, '#fff4d6').rotation.x = -0.1;
+    return e;
+  }
+
+  // ---------- props ----------
+
+  const crate = (g, x, z, s = 0.7, y = 0, c = '#b98a56') => {
+    const m = add(g, UNIT, skin('plank', c, dark(c, 0.3)), x, y + s / 2, z);
+    m.scale.setScalar(s);
+    m.rotation.y = rand() * 0.6;
+    return m;
+  };
+  const barrel = (g, x, z) => window.TownModels.place(g, 'CoopersBarrel', x, 0, z);
+  const planter = (g, x, z, w = 1, blush = false) => {
+    const box = window.TownModels.place(g, blush ? 'BlushBox' : 'GeraniumBox', x, 0, z);
+    box.scale.x = w;
+    return box;
+  };
+  const shrubLeaf = new T.IcosahedronGeometry(1, 1);
+  const bush = (g, x, z, s = .6, c = '#849968') => {
+    const count = 25;
+    const tuft = new T.InstancedMesh(shrubLeaf, mat('#ffffff'), count);
+    const transform = new T.Object3D();
+    const base = new T.Color(c), sunlit = new T.Color('#c3bb80');
+    // Phyllotactic spacing gives the clipped shrubs a scalloped silhouette.
+    for (let i = 0; i < count; i++) {
+      const level = (i + .5) / count, reach = s * .67 * Math.sqrt(1 - level * level);
+      const theta = i * 2.39996;
+      transform.position.set(x + Math.cos(theta) * reach, s * (.27 + level * .65), z + Math.sin(theta) * reach);
+      transform.rotation.set(0, theta, .18 * Math.sin(theta));
+      transform.scale.set(s * .43, s * .32, s * .39);
+      transform.updateMatrix();
+      tuft.setMatrixAt(i, transform.matrix);
+      tuft.setColorAt(i, base.clone().lerp(sunlit, level * .42 + .09 * Math.cos(theta)).multiplyScalar(.85 + .15 * level));
+    }
+    tuft.castShadow = tuft.receiveShadow = true;
+    g.add(tuft);
+  };
+  const lamp = (g, x, z, h = 2.6) => {
+    const collar = h - .20;
+    const post = window.TownModels.place(g, 'LanternStandard', x, 0, z);
+    post.scale.y = collar / 1.97;
+    return window.TownModels.place(g, 'StreetLantern', x, collar, z);
+  };
+  const bench = (g, x, z, ry = 0) => window.TownModels.place(g, 'GardenSeat', x, 0, z, ry);
+  const books = (g, x, y, z, n = 4) => {
+    for (let i = 0; i < n; i++) B(g, ['#e2433f', '#3b6fd6', '#ffd15c', '#5fb850', '#b48cff'][i % 5], 0.5 - (i % 2) * 0.06, 0.1, 0.36, x + (i % 2) * 0.03, y + 0.05 + i * 0.1, z, (i * 0.4) % 0.5);
+  };
+  // A waving flag on a pole.
+  function flag(g, x, z, h, a, b, w = 1.1) {
+    C(g, '#e9e2d2', 0.04, 0.05, h, x, h / 2, z, 6);
+    S(g, '#ffd15c', 0.09, x, h + 0.05, z);
+    const cloth = new T.PlaneGeometry(w, w * 0.6, 8, 1);
+    cloth.translate(w / 2, 0, 0);
+    const m = add(g, cloth, art(16, 10, (c) => {
+      rect(c, a, 0, 0, 16, 10);
+      rect(c, b, 0, 4, 16, 2);
+      disc(c, b, 5, 5, 3);
+    }), x, h - w * 0.36, z);
+    const pos = cloth.attributes.position;
+    anim((t) => {
+      for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) * 5 - t * 5 + x) * 0.12 * pos.getX(i));
+      pos.needsUpdate = true;
+    });
+    return m;
+  }
+  // A small painted board that swings from a bracket.
+  function hangSign(g, x, y, z, draw, c = '#b98a56') {
+    B(g, '#3a2a2a', 0.08, 0.08, 0.9, x, y + 0.42, z + 0.4);
+    const s = G(g, x, y + 0.4, z + 0.7);
+    const board = art(16, 14, (c2) => {
+      rect(c2, dark(c, 0.3), 0, 0, 16, 14);
+      rect(c2, c, 1, 1, 14, 12);
+      draw(c2);
+    });
+    const m = PL(s, board, 0.7, 0.62, 0, -0.42, 0, Math.PI / 2);
+    m.castShadow = true;
+    B(s, '#3a2a2a', 0.03, 0.14, 0.03, 0, -0.06, -0.2);
+    B(s, '#3a2a2a', 0.03, 0.14, 0.03, 0, -0.06, 0.2);
+    anim((t) => { s.rotation.z = Math.sin(t * 1.7 + x * 3) * 0.14; });
+    return s;
+  }
+  const pennants = (g, x0, y0, z0, x1, y1, z1, n = 7, sag = 0.4) => {
+    const colors = ['#e2433f', '#ffd15c', '#3b6fd6', '#7ee787', '#ff9bce'];
+    const verts = [];
+    const cols = [];
+    const pts = [];
+    const at = (t) => new T.Vector3(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - sag * 4 * t * (1 - t), z0 + (z1 - z0) * t);
+    for (let i = 0; i < n; i++) {
+      const a = at((i + 0.15) / n);
+      const b = at((i + 0.85) / n);
+      verts.push(a.x, a.y, a.z, b.x, b.y, b.z, (a.x + b.x) / 2, (a.y + b.y) / 2 - 0.34, (a.z + b.z) / 2);
+      const c = new T.Color(colors[i % colors.length]);
+      for (let k = 0; k < 3; k++) cols.push(c.r, c.g, c.b);
+      pts.push(at(i / n), at((i + 1) / n));
+    }
+    const geoF = new T.BufferGeometry();
+    geoF.setAttribute('position', new T.Float32BufferAttribute(verts, 3));
+    geoF.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
+    g.add(new T.Mesh(geoF, memo('pennant', () => new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }))));
+    g.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(pts), memo('string', () => new T.LineBasicMaterial({ color: '#5a3a2a' }))));
+  };
+
+  // Bake direct, solid-colour siblings into their pivot's local coordinates.
+  // Named GLB instances retain their shared geometry and original vertex paint.
+  const batchPaint = toon({vertexColors: true});
+  function batchScenery(group) {
+    const buckets = new Map();
+    for (const m of group.children.slice()) {
+      if (m.isGroup) { batchScenery(m); continue; }
+      if (!m.isMesh || m.children.length || m.name) continue;
+      const geo = m.geometry;
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      const extent = geo.boundingBox.getSize(new T.Vector3()).multiply(m.scale);
+      if (Math.max(extent.x, extent.y, extent.z) < .3) m.castShadow = false;
+      if (!m.material.isMeshToonMaterial || m.material.map || m.material.vertexColors ||
+          m.material.transparent || m.scale.x * m.scale.y * m.scale.z <= 0) continue;
+      const key = m.castShadow;
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(m);
+    }
+    for (const [shadow, parts] of buckets) {
+      if (parts.length < 2) continue;
+      const positions = [], normals = [], colors = [], indices = [];
+      const v = new T.Vector3(), normal = new T.Matrix3();
+      for (const m of parts) {
+        m.updateMatrix();
+        normal.getNormalMatrix(m.matrix);
+        const {position, normal: n} = m.geometry.attributes;
+        const base = positions.length / 3, tint = m.material.color;
+        for (let i = 0; i < position.count; i++) {
+          v.fromBufferAttribute(position, i).applyMatrix4(m.matrix);
+          positions.push(v.x, v.y, v.z);
+          v.fromBufferAttribute(n, i).applyNormalMatrix(normal);
+          normals.push(v.x, v.y, v.z);
+          colors.push(tint.r, tint.g, tint.b);
+        }
+        const ix = m.geometry.index;
+        for (let i = 0; i < (ix ? ix.count : position.count); i++) indices.push(base + (ix ? ix.getX(i) : i));
+        group.remove(m);
+      }
+      const geo = new T.BufferGeometry();
+      for (const [key, data] of [['position', positions], ['normal', normals], ['color', colors]]) {
+        geo.setAttribute(key, new T.Float32BufferAttribute(data, 3));
+      }
+      geo.setIndex(indices);
+      add(group, geo, batchPaint).castShadow = shadow;
+    }
+  }
+  // A billboard speech bubble for the toys: a few bold words that read from
+  // the camera. say('') hides it; each distinct text is drawn once.
+  function bubble(parent, x, y, z, width = 1.7, tone = {paper: '#fff6dc', ink: '#2d3a37', edge: '#c99b55'}) {
+    const W = 512, H = 200;
+    const sprite = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthWrite: false }));
+    sprite.position.set(x, y, z);
+    sprite.scale.set(width, width * H / W, 1);
+    sprite.visible = false;
+    sprite.renderOrder = 4;
+    parent.add(sprite);
+    const drawn = new Map();
+    sprite.userData.text = '';
+    sprite.userData.say = (words) => {
+      sprite.userData.text = words || '';
+      sprite.visible = !!words;
+      if (!words) return;
+      if (!drawn.has(words)) {
+        const [c, g] = canvasOf(W, H);
+        g.fillStyle = tone.paper;
+        g.strokeStyle = tone.edge;
+        g.lineWidth = 8;
+        g.beginPath();
+        // roundRect is missing before Safari 16 and Firefox 112; a square bubble beats a frozen town.
+        if (g.roundRect) g.roundRect(8, 8, W - 16, H - 52, 34);
+        else g.rect(8, 8, W - 16, H - 52);
+        g.moveTo(W / 2 - 26, H - 46);
+        g.lineTo(W / 2, H - 10);
+        g.lineTo(W / 2 + 26, H - 46);
+        g.fill();
+        g.stroke();
+        g.fillRect(W / 2 - 22, H - 52, 44, 10);
+        g.fillStyle = tone.ink;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        // Wrap to at most three lines, shrinking the type for longer lines.
+        let size = 64, lines;
+        do {
+          g.font = 'bold ' + size + 'px Georgia, serif';
+          lines = [''];
+          for (const word of words.split(' ')) {
+            const next = lines.at(-1) ? lines.at(-1) + ' ' + word : word;
+            if (g.measureText(next).width > W - 70 && lines.at(-1)) lines.push(word);
+            else lines[lines.length - 1] = next;
+          }
+          size -= 4;
+        } while ((lines.length * size * 1.1 > H - 80 || lines.some(l => g.measureText(l).width > W - 60)) && size > 20);
+        const lead = (size + 4) * 1.06;
+        lines.forEach((l, i) => g.fillText(l, W / 2, (H - 44) / 2 + 4 + (i - (lines.length - 1) / 2) * lead));
+        const tex = pixelTexture(c);
+        drawn.set(words, tex);
+      }
+      sprite.material.map = drawn.get(words);
+      sprite.material.needsUpdate = true;
+    };
+    return sprite;
+  }
+  return { T, batchScenery, bubble, rand, ticks, anim, solids, mat, toon, artReady, paintedTexture, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
+})();

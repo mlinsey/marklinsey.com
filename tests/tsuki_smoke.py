@@ -1,0 +1,1108 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["playwright", "pillow"]
+# ///
+"""Render the standalone town in Chrome: uv run tests/tsuki_smoke.py."""
+from io import BytesIO
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from PIL import Image
+
+from playwright.sync_api import sync_playwright
+
+
+ROOT = Path(__file__).resolve().parents[1]
+TOYS = (
+    "ownthread", "beanmap", "tsukiland", "blog",
+    "lantern-reader", "lantern-podcasts", "lanternos", "lens",
+    "crossboard", "commander", "crash", "bench",
+)
+
+
+def track_frames(page):
+    page.add_init_script("""const raf = requestAnimationFrame.bind(window);
+        window.frameTimes = [];
+        window.requestAnimationFrame = callback => raf(time => {
+            if (callback.name === 'frame') frameTimes.push(time);
+            callback(time);
+        });""")
+
+
+def check_resume(page):
+    page.evaluate("""() => {
+        Object.defineProperty(document, 'hidden', {value: true, configurable: true});
+        document.dispatchEvent(new Event('visibilitychange'));
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+        frameTimes.length = 0;
+    }""")
+    page.wait_for_function("frameTimes.length >= 6")
+    assert page.evaluate("new Set(frameTimes).size === frameTimes.length")
+
+
+def check_list(browser):
+    page = browser.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("https://**/*", lambda route: route.abort())
+    page.goto((ROOT / "list.html").as_uri())
+    names = page.evaluate("[...document.querySelectorAll('h3')].map(h => h.firstChild.textContent.trim())")
+    assert names[0] == "Ownthread", names
+    for expected in (
+        "Ownthread", "BeanMap", "TsukiLand", "Superfast Jellyfish", "The Source Well",
+        "Lantern Reader", "Lantern Podcasts", "LanternOS", "Lens",
+        "Crossboard", "Commander", "Crash School", "MyBench",
+    ):
+        assert expected in names, (expected, names)
+    # Legacy #list links redirect cleanly to list.html.
+    page.goto((ROOT / "index.html").as_uri() + "#list")
+    page.wait_for_url("**/list.html")
+    assert not errors, errors
+
+
+def check_landscape_cards(browser):
+    portrait = {"width": 390, "height": 844}
+    page = browser.new_page(viewport=portrait, is_mobile=True, has_touch=True, reduced_motion="reduce")
+    page.route("https://**/*", lambda route: route.abort())
+    for landmark in ("crossboard", "ownthread"):
+        page.set_viewport_size(portrait)
+        page.goto((ROOT / "index.html").as_uri() + "#" + landmark)
+        link = page.locator("#talk .talk-links a").first
+        link.wait_for()
+        for width, height in ((667, 320), (750, 348)):
+            page.set_viewport_size({"width": width, "height": height})
+            assert page.locator("#stage").bounding_box() == {
+                "x": 0, "y": 0, "width": width, "height": height,
+            }, (landmark, width, height)
+            # Allow a long card to scroll internally, then check the link can receive a tap.
+            page.locator("#talk").evaluate("card => card.scrollTop = card.scrollHeight")
+            assert link.evaluate("""link => {
+                const r = link.getBoundingClientRect();
+                return link.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+            }"""), (landmark, width, height)
+
+
+def check_town(browser, width, height, density, motion):
+    page = browser.new_page(
+        viewport={"width": width, "height": height}, device_scale_factor=density, reduced_motion=motion
+    )
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    def record_console(message):
+        if message.type == "error" and ("THREE" in message.text or "WebGL" in message.text):
+            errors.append(message.text)
+
+    page.on("console", record_console)
+    page.route("https://**/*", lambda route: route.abort())
+    track_frames(page)
+    page.goto((ROOT / "index.html").as_uri())
+    page.wait_for_function("window.__play && __play.fps > 0")
+    check_resume(page)
+    if (width, height) == (1280, 800):
+
+        # Recompute the overlap in screen space when an artist moves a building or changes the lens.
+        page.evaluate("""() => {
+          const marks = __play.marks.filter(m => m.button.style.left !== '-9999px');
+          for (let i = 0; i < marks.length; i++) for (let j = i+1; j < marks.length; j++) {
+            const a = marks[i].button.getBoundingClientRect(), b = marks[j].button.getBoundingClientRect();
+            const left = Math.max(0,a.left,b.left), top = Math.max(0,a.top,b.top);
+            const right = Math.min(innerWidth,a.right,b.right), bottom = Math.min(innerHeight,a.bottom,b.bottom);
+            if (right-left < 2 || bottom-top < 2) continue;
+            const hits = document.elementsFromPoint((left+right)/2,(top+bottom)/2)
+                .filter(el => el.matches('.mark'));
+            if (hits.length < 2) continue;
+            const depth = el => {
+              const m = __play.marks.find(m => m.button === el), c = __play.cam;
+              return (m.x-__play.player.x)*Math.sin(c.yaw) - (m.z-__play.player.z)*Math.cos(c.yaw);
+            };
+            // Compare roofs with clearly separated depths. Pitch accounts for minor
+            // differences between ground centres and higher roof centres.
+            if (hits.some(el => depth(el) < depth(hits[0])-2)) throw Error('Far roof intercepts the near roof');
+            return;
+          }
+          throw Error('Expected two overlapping projected buildings');
+        }""")
+        cdp = page.context.new_cdp_session(page)
+        for scale in (2, 1):
+            cdp.send("Emulation.setDeviceMetricsOverride", {
+                "width": width, "height": height, "deviceScaleFactor": scale, "mobile": False,
+            })
+            page.wait_for_function("scale => scale === 2 ? scene.width > innerWidth : scene.width === innerWidth", arg=scale)
+        # Start on a pickable roof, even if part of its button sits offscreen.
+        x, y = page.evaluate("""() => {
+            for (let y = 80; y < innerHeight - 80; y += 10)
+                for (let x = 16; x < innerWidth - 120; x += 10)
+                    if (document.elementFromPoint(x, y)?.closest('.mark')) return [x, y];
+            throw Error('No pickable building');
+        }""")
+        yaw = page.evaluate("__play.cam.yaw")
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 90, y, steps=4)
+        page.mouse.up()
+        page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+        assert abs(page.evaluate("__play.cam.yaw") - yaw) > .3
+        assert page.evaluate("__play.target === null")
+        page.evaluate("yaw => __play.cam.yaw = yaw", yaw)
+    assert page.evaluate("!!__play.actor")
+    # Inspect actual scene nodes in the direct-file walk.
+    page.evaluate("""() => {
+        const scene = __play.actor.hero.parent;
+        for (const name of ['TownGateway', 'LanternHeron', 'WindmillSails', 'RibbonSpool',
+            'LaneElm', 'PondMallard', 'ReaderBeacon', 'JudgesScales']) {
+            if (!scene.getObjectByName(name)?.geometry?.attributes.color) throw Error('Missing ' + name);
+        }
+        if (!__play.marks.every(m => m.group.getObjectByName('YardPennon'))) throw Error('Yard standards');
+    }""")
+    assert set(page.evaluate("[...__play.actor.actions.keys()]")) >= {
+        "idle", "walk", "trot", "run", "sit", "rise", "jump", "land", "brake", "turn", "sniff", "discover"
+    }
+    # A malformed sculpt can disappear even when the rest of the town renders.
+    page.evaluate("""() => {
+        const {hero} = __play.actor;
+        let skins = 0, shapes = 0, brindled = false;
+        hero.traverse(node => {
+            if (!node.isMesh) return;
+            const {geometry} = node;
+            if (node.isSkinnedMesh) skins++;
+            if (node.morphTargetInfluences?.length) shapes++;
+            const {position, normal, color} = geometry.attributes;
+            if (node.material.name === 'Tsuki short coat' && node.material.map && color) {
+                let darkest = 1, lightest = 0;
+                for (let i = 0; i < color.count; i++) {
+                    const red = color.getX(i);
+                    darkest = Math.min(darkest, red);
+                    lightest = Math.max(lightest, red);
+                }
+                brindled = darkest < .70 && lightest - darkest > .10;
+            }
+            for (const attr of [position, normal, color].filter(Boolean)) {
+                if (attr.count !== position.count || !attr.array.every(Number.isFinite)) {
+                    throw Error("Invalid Tsuki mesh attributes");
+                }
+            }
+            if (geometry.index && geometry.index.array.some(i => i >= position.count)) {
+                throw Error("Tsuki triangle references a missing vertex");
+            }
+        });
+        if (!skins || !shapes) throw Error("Missing exported skin or facial shapes");
+        if (!brindled) throw Error("The grain texture must multiply the torso's brindle pigment");
+    }""")
+    if motion == "no-preference":
+        # Exercise actual scene changes as well as the messages in the DOM.
+        # Use fresh groups so the player's discoveries still happen on entry.
+        page.evaluate("""() => {
+            function visibleScene(group) {
+                group.updateMatrixWorld(true);
+                const rows = [];
+                group.traverseVisible(node => {
+                    if (!node.isMesh) return;
+                    if (!node.matrixWorld.elements.every(Number.isFinite)) throw Error('Invalid prop transform');
+                    rows.push([node.id, node.matrixWorld.elements, node.material.color?.getHex(), node.material.opacity]);
+                });
+                return JSON.stringify(rows);
+            }
+            for (const {id} of __play.marks) {
+                const group = new THREE.Group();
+                const exhibit = TsukiExhibits[id](group, () => {});
+                exhibit.tick(0, 0);
+                const rider = id === 'github' && group.getObjectByName('FerryOctopus');
+                if (id === 'github' && (!rider || rider.visible)) throw Error('Expected octopus hidden in shaft');
+                const still = visibleScene(group);
+                exhibit.tick(1.4, 1/60);
+                const animated = visibleScene(group);
+                if (still === animated) throw Error(id + ' has no visible animation');
+                exhibit.egg.reveal();
+                exhibit.tick(1.4, 0);
+                const found = visibleScene(group);
+                if (found === animated) throw Error(id + ' discovery did not change the scene');
+                exhibit.egg.reveal();
+                exhibit.tick(1.4, 0);
+                if (visibleScene(group) !== found) throw Error(id + ' repeat discovery changed the scene');
+                if (rider) {
+                    const start = rider.position.clone();
+                    exhibit.tick(1.5, 1.5);
+                    if (!rider.visible || rider.position.y <= start.y + 1) throw Error('Octopus did not climb');
+                    exhibit.tick(10, 8.5);
+                    const docked = visibleScene(group);
+                    exhibit.tick(20, 10);
+                    if (visibleScene(group) !== docked) throw Error('Ferry drifted from dock');
+                }
+            }
+        }""")
+    pixels = page.locator("#scene").evaluate("c => [c.width, c.height]")
+    assert pixels[0] >= width and pixels[1] >= height
+    assert pixels[0] * pixels[1] <= 2_600_000
+    center = page.screenshot(clip={"x": width // 4, "y": height // 4,
+                                   "width": width // 2, "height": height // 2})
+    with Image.open(BytesIO(center)) as image:
+        assert all(high - low > 32 for low, high in image.convert("RGB").getextrema())
+    # Picking uses CSS coordinates while the canvas buffer uses device pixels.
+    page.mouse.click(width * 0.47, height * 0.78)
+    page.wait_for_function("__play.target !== null")
+    yaw = page.evaluate("__play.cam.yaw")
+    page.mouse.move(width * 0.35, height * 0.81)
+    page.mouse.down()
+    page.mouse.move(width * 0.52, height * 0.81, steps=4)
+    page.mouse.up()
+    page.wait_for_function("yaw => Math.abs(__play.cam.yaw - yaw) > 0.1", arg=yaw)
+    start = page.evaluate("__play.player.z")
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("start => __play.player.z < start - 0.3", arg=start)
+    page.keyboard.up("ArrowUp")
+    page.keyboard.press("Space")
+    page.wait_for_function("!__play.player.grounded")
+    page.wait_for_function("__play.player.grounded")
+    # A building across the fountain must get a walkable route even though
+    # the straight line from Tsuki's starting point crosses the basin.
+    page.evaluate("""() => {
+        Object.assign(__play.player, {x: 4, z: 10, vx: 0, vz: 0});
+        document.querySelector('.mark[data-id="hq"]').focus();
+    }""")
+    page.wait_for_function("__play.target !== null")
+    page.evaluate("""() => {
+        const {player, target, solids} = __play;
+        let from = player;
+        for (const to of target.path) {
+            const dx = to.x-from.x, dz = to.z-from.z;
+            for (const s of solids) {
+                const t = Math.max(0, Math.min(1, ((s.x-from.x)*dx+(s.z-from.z)*dz)/(dx*dx+dz*dz || 1)));
+                if (Math.hypot(from.x + t*dx - s.x, from.z + t*dz - s.z) < s.r + 0.395) {
+                    throw Error('Route runs through scenery');
+                }
+            }
+            from = to;
+        }
+    }""")
+    page.evaluate("""() => {
+        const route = TsukiPaths({x:0,z:0,rx:12,rz:12}, (x,z) => Math.hypot(x,z)/12, [{x:0,z:0,r:2.7}]);
+        const nearRim = {x:0,z:3.15};
+        for (const start of [{x:0,z:3.6}, {x:0,z:-4}]) {
+            const end = route(start, nearRim).at(-1);
+            if (!end || end.z !== nearRim.z || end.x !== nearRim.x) throw Error('Walkable tap moved away from fountain rim');
+        }
+    }""")
+    ids = page.evaluate("__play.marks.map(m => m.id)")
+    assert len(ids) == 14
+    assert page.evaluate("__play.marks.find(m => m.id === 'github').group.getObjectByName('VillageWell') !== undefined")
+    assert page.evaluate("['lawn','work','old'].map(z=>__play.marks.filter(m=>m.zone===z).length)") == [6,4,4]
+    for landmark in ids:
+        page.evaluate("id => location.hash = id", landmark)
+        page.wait_for_function("id => __play.active?.id === id", arg=landmark)
+        assert page.locator("#talk .speech-area").text_content().startswith("Mark · ")
+        assert page.locator("#town-announcement").text_content().startswith("Mark at ")
+        assert page.locator("#talk h2").inner_text() == page.evaluate("__play.active.name")
+        assert page.evaluate("__play.active.blurb === document.querySelector('.talk-text .measure').textContent")
+        if motion == "reduce":
+            assert page.locator(".spoken").inner_text() == page.evaluate("__play.active.blurb")
+            assert page.locator(".speech").evaluate("node => getComputedStyle(node).animationName") == "none"
+        # Place Tsuki on a walkable patch within sniffing distance. The first
+        # discovery shows a separate message and leaves the project card intact.
+        page.evaluate("""() => {
+            const m = __play.active, egg = m.exhibit.egg;
+            const x = m.x + m.nz * egg.x + m.nx * egg.z, z = m.z - m.nx * egg.x + m.nz * egg.z;
+            for (let r = 0; r <= 2; r += 0.2) {
+                for (let i = 0; i < 24; i++) {
+                    const sx = x + r * Math.cos(i*Math.PI/12), sz = z + r * Math.sin(i*Math.PI/12);
+                    if (TsukiPlots.contains(m, sx, sz) && __play.solids.every(s => Math.hypot(sx-s.x, sz-s.z) > s.r+0.41)) {
+                        Object.assign(__play.player, {x: sx, z: sz, vx: 0, vz: 0});
+                        return;
+                    }
+                }
+            }
+            throw Error('Unreachable discovery in ' + m.id);
+        }""")
+        if landmark in TOYS:
+            # A toy plot starts its game instead of revealing; Skip reveals at once.
+            page.wait_for_function("id => __play.toy?.id === id && __play.toy.state === 'playing'", arg=landmark)
+            assert page.locator("#toy").is_visible() and not page.evaluate("__play.active.exhibit.egg.found")
+            if motion == "reduce":
+                page.locator("#toy-skip").click()
+            else:
+                page.keyboard.press("x")
+            page.wait_for_function("__play.toy.state === 'done'")
+            assert page.locator("#toy").is_hidden()
+        else:
+            assert page.evaluate("__play.toy === null && !__play.active.exhibit.toy")
+        page.wait_for_function("__play.active?.exhibit.egg.found")
+        if landmark == "ownthread" and motion != "reduce":
+            # Leave before the loom opens the pocket, then come back for Mark's line.
+            page.evaluate("location.hash = 'github'")
+            page.wait_for_function("__play.active?.id === 'github'")
+            page.evaluate("location.hash = 'ownthread'")
+            page.wait_for_function("__play.active?.id === 'ownthread'")
+        page.wait_for_function("!document.querySelector('#find').hidden && document.querySelector('#find strong')?.textContent === __play.active.exhibit.egg.title")
+        assert page.locator("#find .find-speaker").text_content() == "Mark"
+        assert page.locator("#find strong").inner_text() == page.evaluate("__play.active.exhibit.egg.title")
+        assert page.locator("#talk").is_visible()
+    page.evaluate("""() => {
+        const fact = __play.facts[7];
+        Object.assign(__play.player, {x: fact.x, z: fact.z, vx: 0, vz: 0});
+    }""")
+    page.wait_for_function("__play.found.has(7)")
+    assert page.locator("#find .find-speaker").text_content() == "Mark"
+    assert page.locator("#find span").text_content() == page.evaluate("__play.facts[7].fact")
+    # Cross the threshold under normal keyboard control, metres before the door.
+    page.evaluate("""() => {
+        const m = __play.marks.find(m => m.id === 'lantern-reader');
+        Object.assign(__play.player, { x: m.x + m.nx * 14, z: m.z, vx: 0, vz: 0 });
+        __play.cam.yaw = m.yaw;
+    }""")
+    page.wait_for_function("__play.active === null")
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("__play.active?.id === 'lantern-reader'")
+    page.keyboard.up("ArrowUp")
+    assert page.evaluate("Math.hypot(__play.player.x - __play.active.x, __play.player.z - __play.active.z) > 9")
+    assert page.locator("#talk a").first.get_attribute("href") == "https://lanternreader.com"
+    if motion != "reduce":
+        assert page.locator(".speech").evaluate("node => getComputedStyle(node).animationName") == "scroll-in"
+        page.wait_for_function("document.querySelector('.spoken').textContent === __play.active.blurb")
+    # Focusing a building sends Tsuki around its gate and across the plot.
+    page.locator('.mark[data-id="lantern-reader"]').focus()
+    # Preserve a manually held view through the last steps of a route.
+    page.evaluate("Object.assign(__play.cam, {yaw: 0.7, hold: 12})")
+    page.wait_for_function("__play.target === null && __play.active && Math.hypot(__play.player.x - __play.active.sx, __play.player.z - __play.active.sz) < .4")
+    assert abs(page.evaluate("__play.cam.yaw") - 0.7) < 0.01
+    assert not errors, errors
+
+
+# ---------- toys ----------
+
+TOY_HELPERS = """
+    window.__marker = () => {
+        const m = __play.active, e = m.exhibit.egg;
+        return {x: m.x + m.nz*e.x + m.nx*e.z, z: m.z - m.nx*e.x + m.nz*e.z};
+    };
+    // Point the camera at a goal each frame so a held arrow key walks there.
+    window.__steer = goal => {
+        const token = window.__steer.token = {};
+        (function aim() {
+            if (window.__steer.token !== token) return;
+            const p = __play.player, g = goal === 'marker' ? __marker() : goal;
+            Object.assign(__play.cam, {yaw: Math.atan2(g.x - p.x, p.z - g.z), hold: 1, face: null});
+            requestAnimationFrame(aim);
+        })();
+    };
+    window.__unsteer = () => { window.__steer.token = null; __play.cam.hold = 0; };
+    // The exhibit's moving parts, for checking what animates and what holds still.
+    // With prop set, only the prop that carries the speech bubble.
+    window.__snapshot = (prop) => {
+        const rows = [];
+        let root = __play.active.group;
+        if (prop) root.traverse(node => { if (node.isSprite) root = node.parent; });
+        root.updateMatrixWorld(true);
+        root.traverseVisible(node => { if (node.isMesh) rows.push(node.matrixWorld.elements.map(v => v.toFixed(4))); });
+        return JSON.stringify(rows);
+    };
+    // The notification or order showing in a speech bubble over the exhibit.
+    window.__bubble = () => {
+        let text = '';
+        __play.active.group.traverseVisible(node => { if (node.isSprite && node.userData.text) text = node.userData.text; });
+        return text;
+    };
+"""
+
+
+def count_audio(page):
+    # Record every audio context, so sound can be shown to wait for a gesture.
+    page.add_init_script("""for (const name of ['AudioContext', 'webkitAudioContext']) {
+        const Real = window[name];
+        if (!Real) continue;
+        window[name] = class extends Real { constructor(...a) { super(...a); window.__audioContexts = (window.__audioContexts || 0) + 1; } };
+    }""")
+
+
+def open_toy_page(browser, landmark, width=1280, height=800, motion="no-preference", touch=False):
+    page = browser.new_page(viewport={"width": width, "height": height}, reduced_motion=motion,
+                            has_touch=touch, is_mobile=touch, device_scale_factor=3 if touch else 1)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("https://**/*", lambda route: route.abort())
+    count_audio(page)
+    page.goto((ROOT / "index.html").as_uri() + "#" + landmark)
+    page.wait_for_function("id => window.__play?.active?.id === id && __play.fps > 0", arg=landmark)
+    page.evaluate(TOY_HELPERS)
+    return page, errors
+
+
+def walk_to_marker(page):
+    """Walk from the doorstep to the brass marker with the arrow key."""
+    page.evaluate("__steer('marker')")
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("__play.toy !== null", timeout=15000)
+    page.keyboard.up("ArrowUp")
+    page.evaluate("__unsteer()")
+
+
+def stand_at_marker(page):
+    page.evaluate("() => { const m = __marker(); Object.assign(__play.player, {x: m.x, z: m.z, vx: 0, vz: 0}); }")
+    page.wait_for_function("__play.toy?.state === 'playing'")
+
+
+def line(page):
+    return page.locator("#toy-line").inner_text()
+
+
+def finish_with_barks(page, press):
+    for barks in range(1, 4):
+        press()
+        page.wait_for_timeout(400)
+        if line(page).startswith("They heard “FORM UP!”"):
+            # The winning line holds for a beat before the discovery.
+            assert page.evaluate("__play.toy.state") == "playing" and page.evaluate("__bubble()") == "FORM UP!"
+            page.wait_for_function("__play.toy.state === 'done'")
+            return barks
+        assert line(page).startswith("They heard"), "The first bark is always misheard"
+    raise AssertionError("The order did not land within three barks")
+
+
+def walk_to(page, spot):
+    page.evaluate("spot => __steer(spot)", spot)
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("s => Math.hypot(__play.player.x - s.x, __play.player.z - s.z) < .5", arg=spot, timeout=10000)
+    page.keyboard.up("ArrowUp")
+    page.evaluate("__unsteer()")
+
+
+def check_toys_by_keyboard(browser):
+    # Commander: B commands the army; the first bark is misheard, the third lands.
+    page, errors = open_toy_page(browser, "commander")
+    assert page.evaluate("!window.__audioContexts"), "No sound may be prepared before a gesture"
+    assert "B barks" in page.locator(".controls").inner_text()
+    walk_to_marker(page)
+    assert page.evaluate("__play.toy") == {"id": "commander", "state": "playing", "spots": []}
+    assert page.locator("#toy-heading").inner_text() == "Bark an order. They mostly listen."
+    assert line(page) == "Eight soldiers, awaiting orders."
+    assert page.locator("#town-announcement").text_content() == "Commander. Bark an order. They mostly listen. Eight soldiers, awaiting orders."
+    # Only one dark panel while a toy plays; the project card steps aside but stays reachable by Tab.
+    assert page.evaluate("getComputedStyle(document.querySelector('#talk')).opacity") == "0"
+    assert page.evaluate("getComputedStyle(document.querySelector('#talk')).display") != "none"
+    assert page.evaluate("document.activeElement === document.body"), "The card must not take focus"
+    assert page.evaluate("!window.__audioContexts")
+    buttons = page.locator("#toy .toy-row button").all_inner_texts()
+    assert buttons[0].startswith("Bark") and buttons[1] == "Use your mic"
+    height = page.locator("#toy").bounding_box()["height"]
+    page.keyboard.press("b")
+    page.wait_for_function("__play.actor.barking")
+    assert page.evaluate("window.__audioContexts === 1")
+    page.wait_for_function("document.querySelector('#toy-line').textContent.startsWith('They heard')")
+    first = page.evaluate("__bubble()")
+    assert first.endswith("?") and page.evaluate("__play.toy.state") == "playing"
+    assert page.locator("#town-announcement").text_content() == line(page)
+    assert abs(page.locator("#toy").bounding_box()["height"] - height) < 1, "The card keeps its height"
+    # Leaving mid-toy puts the game away; returning to the marker restarts it.
+    page.evaluate("location.hash = 'crash'")
+    page.wait_for_function("__play.active?.id === 'crash' && __play.toy === null")
+    assert page.locator("#toy").is_hidden() and page.locator("#talk").is_visible()
+    page.evaluate("location.hash = 'commander'")
+    page.wait_for_function("__play.active?.id === 'commander'")
+    walk_to_marker(page)
+    assert line(page) == "Eight soldiers, awaiting orders." and page.evaluate("__bubble()") == ""
+    page.wait_for_timeout(400)
+    page.evaluate("Math.random = () => 0")
+    assert finish_with_barks(page, lambda: page.keyboard.press("b")) == 3
+    page.wait_for_function("__play.active.exhibit.egg.found && document.querySelector('#find strong')?.textContent === __play.active.exhibit.egg.title")
+    assert page.locator("#toy").is_hidden() and page.locator("#talk").is_visible()
+    assert not errors, errors
+
+    # The Bench: walk to each slip, read it, and bark beside the planted one.
+    page, errors = open_toy_page(browser, "bench")
+    walk_to_marker(page)
+    toy = page.evaluate("__play.toy")
+    assert toy["state"] == "playing" and len(toy["spots"]) == 3
+    assert page.locator("#toy-buttons button").all_inner_texts() == ["1", "2", "3"]
+    # Away from the slips, on the same plot, a bark accuses nobody.
+    page.evaluate("() => Object.assign(__play.player, {x: __play.active.sx, z: __play.active.sz, vx: 0, vz: 0})")
+    page.wait_for_timeout(100)
+    page.keyboard.press("b")
+    page.wait_for_function("document.querySelector('#toy-line').textContent === 'Bark beside a slip to accuse it.'")
+    read = set()
+    for i, spot in enumerate(toy["spots"], 1):
+        walk_to(page, spot)
+        page.wait_for_function("n => document.querySelector('#toy-line').textContent.startsWith('Slip ' + n + ': “')", arg=i)
+        read.add(line(page).split("“")[1].rstrip("”"))
+        yaw = page.evaluate("__play.cam.yaw")
+        page.wait_for_timeout(250)
+        page.keyboard.press("b")
+        page.wait_for_timeout(300)
+        if line(page).startswith("Guilty"):
+            page.wait_for_function("__play.toy.state === 'done'")
+            break
+        # A wrong guess clears the slip without swinging the camera.
+        assert f"slip {i}" in line(page).lower() and page.evaluate("__play.toy.state") == "playing"
+        assert abs(page.evaluate("__play.cam.yaw") - yaw) < 0.05
+    else:
+        raise AssertionError("The planted slip was never caught")
+    # The plain-language set comes first.
+    assert read <= {"Show the error where it happens.", "Give the mystery button a label.", "Hide the error so the screen looks fixed."}
+    assert "Hide the error so the screen looks fixed." in read
+    page.wait_for_function("document.querySelector('#find strong')?.textContent === 'The Slip Gets Caught'")
+    assert not errors, errors
+
+    # LanternOS: sit and stay; moving resets the stay.
+    page, errors = open_toy_page(browser, "lanternos")
+    walk_to_marker(page)
+    assert page.locator("#toy-heading").inner_text() == "Sit. Stay. Ignore the phone." and page.locator("#toy-meter").is_visible()
+    page.wait_for_function("__play.actor.current === 'sit'", timeout=6000)
+    page.wait_for_function("__bubble() !== ''")
+    assert page.evaluate("__bubble()") not in line(page), "The bubble carries the notification"
+    page.wait_for_timeout(1500)
+    page.keyboard.down("ArrowLeft")
+    page.wait_for_timeout(350)
+    page.keyboard.up("ArrowLeft")
+    page.wait_for_function("document.querySelector('#toy-line').textContent === 'Almost! Stay…'")
+    assert page.evaluate("__play.toy.state") == "playing" and not page.evaluate("window.__audioContexts")
+    start = page.evaluate("performance.now()")
+    page.wait_for_function("document.querySelector('#toy-line').textContent === 'The phone gives up. Shh. Listen.'", timeout=15000)
+    assert page.evaluate("start => performance.now() - start", start) < 10000
+    assert page.evaluate("__play.toy.state") == "playing", "The win line gets its beat"
+    page.wait_for_function("document.querySelector('#find strong')?.textContent === 'A Little More Quiet'")
+    assert not page.evaluate("window.__audioContexts"), "Staying still makes no sound"
+    assert not errors, errors
+
+    # Skipping straight after a buzz leaves a phone that settles and stays put.
+    page, errors = open_toy_page(browser, "lanternos")
+    stand_at_marker(page)
+    page.wait_for_function("__bubble() !== ''")
+    page.keyboard.press("x")
+    page.wait_for_function("__play.toy.state === 'done'")
+    page.wait_for_timeout(6000)
+    settled = page.evaluate("__snapshot(true)")
+    page.wait_for_timeout(600)
+    assert page.evaluate("__snapshot(true)") == settled, "The phone keeps moving after Skip"
+    assert not errors, errors
+
+
+def check_toys_by_touch(browser):
+    tap = lambda page, selector: page.locator(selector).tap()
+    page, errors = open_toy_page(browser, "commander", 390, 844, touch=True)
+    assert page.locator(".controls").inner_text().strip() == "Tap to walk · drag to look"
+    assert page.locator(".bark-fab").is_visible()
+    tap(page, ".bark-fab")
+    page.wait_for_function("__play.actor.barking")
+    tap(page, "#marker-cue")
+    page.wait_for_function("__play.toy?.id === 'commander' && __play.toy.state === 'playing'")
+    assert page.locator("#marker-cue").is_hidden()
+    assert page.locator(".bark-fab").is_hidden() and page.locator("#toy .toy-bark").is_visible()
+    assert 2 <= finish_with_barks(page, lambda: tap(page, "#toy .toy-bark")) <= 3
+    page.wait_for_function("__play.active.exhibit.egg.found")
+    assert page.locator(".bark-fab").is_visible()
+    page.reload()
+    page.wait_for_function("window.__play?.active?.id === 'commander'")
+    assert page.locator("#marker-cue").is_hidden()
+    assert not errors, errors
+
+    # The Bench's doorstep holds a bone, so arrive from the next plot straight onto the marker.
+    page, errors = open_toy_page(browser, "crash", 390, 844, touch=True)
+    page.evaluate("""() => {
+        const m = __play.marks.find(m => m.id === 'bench'), e = m.exhibit.egg;
+        Object.assign(__play.player, {x: m.x + m.nz*e.x + m.nx*e.z, z: m.z - m.nx*e.x + m.nz*e.z, vx: 0, vz: 0});
+    }""")
+    page.wait_for_function("__play.toy?.id === 'bench' && __play.toy.state === 'playing'")
+    assert page.evaluate("__play.found.size") == 0
+    # A bone found mid-toy waits until the toy is over, and its note stacks below the card.
+    bone = page.evaluate("""() => __play.facts.findIndex(f => TsukiPlots.contains(__play.active, f.x, f.z))""")
+    assert bone >= 0
+    page.evaluate("i => Object.assign(__play.player, {x: __play.facts[i].x, z: __play.facts[i].z, vx: 0, vz: 0})", bone)
+    page.wait_for_function("i => __play.found.has(i)", arg=bone)
+    assert page.evaluate("__play.toy?.state") == "playing" and page.locator("#find").is_hidden()
+    assert page.evaluate("""() => {
+        const find = document.querySelector('#find');
+        find.hidden = false;
+        const below = find.getBoundingClientRect().top >= document.querySelector('#toy').getBoundingClientRect().bottom;
+        find.hidden = true;
+        return below;
+    }""")
+    for i in range(3):
+        page.locator("#toy-buttons button").nth(i).tap()
+        page.wait_for_function("n => document.querySelector('#toy-line').textContent.startsWith('Slip ' + n)", arg=i + 1, timeout=10000)
+        page.wait_for_function("__play.target === null")
+        tap(page, "#toy .toy-bark")
+        page.wait_for_timeout(300)
+        if line(page).startswith("Guilty"):
+            break
+    page.wait_for_function("__play.toy.state === 'done'")
+    page.wait_for_function("document.querySelector('#find strong')?.textContent === 'The Slip Gets Caught'")
+    page.wait_for_function("document.querySelector('#find strong')?.textContent.startsWith('Bone')", timeout=12000)
+    assert not errors, errors
+
+    page, errors = open_toy_page(browser, "lanternos", 390, 844, touch=True)
+    stand_at_marker(page)
+    page.wait_for_timeout(1500)
+    # A tap on the ground walks Tsuki off, which breaks the stay; Sit stops her.
+    x, y = page.evaluate("""() => {
+        const {player: p, camera} = __play;
+        for (const side of [1.5, -1.5, 1, -1, 2, -2]) {
+            const v = new THREE.Vector3(p.x + side * Math.cos(__play.cam.yaw), p.y, p.z + side * Math.sin(__play.cam.yaw)).project(camera);
+            const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight;
+            if (document.elementFromPoint(x, y)?.id === 'scene') return [x, y];
+        }
+        throw Error('No open ground beside Tsuki');
+    }""")
+    page.touchscreen.tap(x, y)
+    page.wait_for_function("document.querySelector('#toy-line').textContent === 'Almost! Stay…'")
+    page.locator("#toy-buttons button", has_text="Sit").tap()
+    page.wait_for_function("__play.target === null && __play.player.speed < .3", timeout=2000)
+    page.wait_for_function("__play.toy.state === 'done'", timeout=15000)
+    assert not errors, errors
+    # Skip by tap, on a fresh visit.
+    page, errors = open_toy_page(browser, "bench", 390, 844, touch=True)
+    stand_at_marker(page)
+    tap(page, "#toy-skip")
+    page.wait_for_function("__play.toy.state === 'done' && __play.active.exhibit.egg.found")
+    assert not errors, errors
+
+
+def check_gazette_interview(browser):
+    page, errors = open_toy_page(browser, "blog")
+    walk_to_marker(page)
+    assert page.evaluate("__bubble()") == "On the record?"
+    page.keyboard.press("b")
+    page.wait_for_function("__bubble() === '“Woof.”'")
+    page.wait_for_function("__play.active.exhibit.egg.found")
+    page.wait_for_function("""() => {
+        const front = __play.active.group.getObjectByName('GazetteInterview');
+        return front.visible && front.parent.visible && front.parent.scale.y > .99;
+    }""")
+    assert not errors, errors
+    page.close()
+
+
+def check_beanmap_shot(browser):
+    page, errors = open_toy_page(browser, "beanmap", 390, 844, motion="reduce", touch=True)
+    stand_at_marker(page)
+    assert page.evaluate("__bubble()") == "CHELSEA"
+    page.get_by_role("button", name="Inspect SoHo").tap()
+    page.wait_for_function("__bubble() === 'SOHO'")
+    page.locator(".toy-bark").tap()
+    page.wait_for_function("__bubble() === 'VERIFIED!'")
+    page.wait_for_function("__play.active.exhibit.egg.found")
+    assert page.evaluate("__play.active.group.getObjectByName('BeanMapVerified').visible")
+    assert not errors, errors
+    page.close()
+
+
+def check_tsukiland_diorama(browser):
+    page, errors = open_toy_page(browser, "tsukiland", motion="reduce")
+    stand_at_marker(page)
+    assert page.evaluate("__bubble()") == "MAIN STREET"
+    page.get_by_role("button", name="Inspect Lantern Quarter").click()
+    page.wait_for_function("__bubble() === 'LANTERN QUARTER'")
+    page.keyboard.press("b")
+    page.wait_for_function("__bubble() === 'TSUKILAND!'")
+    page.wait_for_function("__play.active.exhibit.egg.found")
+    assert not errors, errors
+    page.close()
+
+
+def check_lens_swap(browser):
+    page, errors = open_toy_page(browser, "lens", motion="reduce")
+    stand_at_marker(page)
+    assert page.evaluate("__bubble()") == "ROSE LENS"
+    before = page.evaluate("__snapshot()")
+    page.get_by_role("button", name="Try the Calm lens").click()
+    page.wait_for_function("__bubble() === 'SEAFOAM LENS'")
+    page.wait_for_function("before => __snapshot() !== before", arg=before)
+    page.keyboard.press("b")
+    page.wait_for_function("__bubble() === 'LOCKED!'")
+    page.wait_for_function("__play.active.exhibit.egg.found")
+    assert not errors, errors
+    page.close()
+
+
+def check_feed_filter(browser):
+    page, errors = open_toy_page(browser, "lantern-reader", motion="reduce")
+    stand_at_marker(page)
+    raised = """feed => ['Field','Letters','Tides'].every(name => {
+        const leaf = __play.active.group.getObjectByName('Edition' + name);
+        return (leaf.rotation.x === 0) === (name === feed);
+    })"""
+    page.wait_for_function(raised, arg="Field")
+    for feed, headline in [("Letters", "Dear Dog, please return my stick"), ("Tides", "Puddle reaches record depth")]:
+        page.get_by_role("button", name="Tune to " + feed).click()
+        assert page.evaluate("__bubble()") == headline
+        page.wait_for_function(raised, arg=feed)
+    page.keyboard.press("b")
+    page.wait_for_function("__play.active.exhibit.egg.found")
+    assert page.evaluate(raised, "Tides"), "The saved filter should match the preview"
+    assert not errors, errors
+    page.close()
+
+
+def check_podcast_jingle(browser):
+    page, errors = open_toy_page(browser, "lantern-podcasts")
+    walk_to_marker(page)
+    assert not page.evaluate("window.__audioContexts")
+    cue = page.get_by_role("button", name="Cue the horn section")
+    for _ in range(2):
+        cue.click()
+        page.wait_for_function("__bubble() === 'DO!'")
+        page.wait_for_function("__bubble() === 'YOUR SOLO!'")
+    assert page.evaluate("window.__audioContexts === 1")
+    before = page.evaluate("__snapshot()")
+    page.keyboard.press("b")
+    page.wait_for_function("__bubble() === 'WOOF!'")
+    page.wait_for_function("before => __snapshot() !== before", arg=before)
+    page.wait_for_function("__play.active.exhibit.egg.found")
+    assert not errors, errors
+    page.close()
+
+
+def check_pocket_fitting(browser):
+    page, errors = open_toy_page(browser, "ownthread", 390, 844, motion="reduce", touch=True)
+    stand_at_marker(page)
+    page.get_by_role("button", name="Walk to the green button").tap()
+    page.wait_for_function("__bubble() === 'PIN HERE'")
+    page.get_by_role("button", name="Walk to the red button").tap()
+    page.wait_for_function("__bubble() === 'FAMILY SIZE'")
+    page.wait_for_function("__play.active.exhibit.egg.found")
+    assert not errors, errors
+    page.close()
+
+
+def check_knight_drop(browser):
+    page, errors = open_toy_page(browser, "crossboard", motion="reduce")
+    stand_at_marker(page)
+    left = page.get_by_role("button", name="Move the knight one file left")
+    right = page.get_by_role("button", name="Move the knight one file right")
+    page.keyboard.press("b")
+    page.wait_for_function("__bubble() === 'MISSED'")
+    for _ in range(4):
+        left.click()
+    assert "file 5" in line(page)
+    page.wait_for_function("!__play.actor.barking")
+    page.keyboard.press("b")
+    page.wait_for_function("__bubble() === 'OCCUPIED'")
+    right.focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    assert "file 7" in line(page)
+    page.wait_for_function("!__play.actor.barking")
+    page.keyboard.press("b")
+    page.wait_for_function("__bubble() === 'CHECK!'")
+    page.wait_for_function("__play.active.exhibit.egg.found")
+    assert not errors, errors
+    page.close()
+
+
+def check_homework_press(browser):
+    page, errors = open_toy_page(browser, "crash", 390, 844, touch=True)
+    stand_at_marker(page)
+    bark = page.locator(".toy-bark")
+    bark.tap()
+    page.wait_for_function("document.querySelector('#toy-line').textContent.startsWith('Nothing under the die')")
+    for course, grade in [("Fashion", "F: SEE ME"), ("Fashion", "A+: COUTURE"),
+                          ("Robotics", "A+: LIFELIKE"), ("AI", "A: ON TOPIC")]:
+        page.get_by_role("button", name="Hand in your " + course + " homework").tap()
+        assert page.evaluate("__bubble()") == course.upper() + " HOMEWORK"
+        page.wait_for_function("!__play.actor.barking")
+        bark.tap()
+        page.wait_for_function("grade => __bubble() === grade", arg=grade)
+        if grade[0] == "A":
+            assert page.get_by_role("button", name=course + " homework: passed").is_visible()
+    page.wait_for_function("__play.active.exhibit.egg.found")
+    assert page.evaluate("""() => {
+        const scene = __play.active.group;
+        return scene.getObjectByName('GraduationGrade').material === scene.getObjectByName('HomeworkGradeA').material;
+    }"""), "Graduation keeps the A earned on the last submission"
+    assert not errors, errors
+    page.close()
+
+
+def check_toy_edges(browser):
+    # A microphone that fails after permission is granted is released at once.
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("https://**/*", lambda route: route.abort())
+    page.add_init_script("""
+        window.__stopped = 0;
+        const stream = { getTracks: () => [{ stop: () => { window.__stopped++; } }] };
+        Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async () => stream } });
+        AudioContext.prototype.createMediaStreamSource = () => { throw Error('no source'); };
+    """)
+    page.goto((ROOT / "index.html").as_uri() + "#commander")
+    page.wait_for_function("window.__play?.active?.id === 'commander' && __play.fps > 0")
+    page.evaluate(TOY_HELPERS)
+    stand_at_marker(page)
+    mic = page.locator("#toy-buttons button", has_text="Use your mic")
+    mic.click()
+    page.wait_for_function("window.__stopped === 1")
+    assert mic.is_hidden()
+    assert not errors, errors
+
+    # Leaving during the win beat keeps the win; the army doesn't start over.
+    page, errors = open_toy_page(browser, "commander")
+    stand_at_marker(page)
+    for _ in range(3):
+        page.keyboard.press("b")
+        page.wait_for_timeout(400)
+        if line(page).startswith("They heard “FORM UP!”"):
+            break
+    assert page.evaluate("__play.toy.state") == "playing", "Still in the win beat"
+    page.evaluate("location.hash = 'crash'")
+    page.wait_for_function("__play.active?.id === 'crash' && __play.toy === null")
+    assert page.evaluate("__play.marks.find(m => m.id === 'commander').exhibit.egg.found")
+    page.evaluate("location.hash = 'commander'")
+    page.wait_for_function("document.querySelector('#find strong')?.textContent === 'Wheel Into Formation'")
+    assert page.evaluate("__play.toy") is None
+    assert not errors, errors
+
+    # Bench: no FINE stamps before the toy; Skip during the win beat files the slip instead of
+    # freezing it in mid-air, and is announced.
+    def bench(skip_at_win):
+        page, errors = open_toy_page(browser, "bench")
+        page.evaluate("Math.random = () => 0.99")  # The same planted slip in both runs.
+        page.wait_for_timeout(300)
+        idle = len(page.evaluate("JSON.parse(__snapshot())"))
+        stand_at_marker(page)
+        assert len(page.evaluate("JSON.parse(__snapshot())")) == idle, "No stamps show before the first accusation"
+        for spot in page.evaluate("__play.toy.spots"):
+            page.evaluate("s => Object.assign(__play.player, {x: s.x, z: s.z, vx: 0, vz: 0})", spot)
+            page.wait_for_function("document.querySelector('#toy-line').textContent.startsWith('Slip ')")
+            page.wait_for_timeout(400)  # Barks are at least 0.34 s apart.
+            page.keyboard.press("b")
+            page.wait_for_function("!document.querySelector('#toy-line').textContent.startsWith('Slip ')")
+            if line(page).startswith("Guilty!"):
+                if skip_at_win:
+                    page.keyboard.press("x")
+                    assert page.evaluate("__play.toy.state") == "done"
+                break
+        page.wait_for_function("__play.toy.state === 'done'")
+        page.wait_for_timeout(6000)
+        assert not errors, errors
+        return page, len(page.evaluate("JSON.parse(__snapshot())"))
+    _, won = bench(False)
+    skipped, count = bench(True)
+    assert count == won, "The guilty slip must not stay frozen in mid-air"
+    assert skipped.evaluate("__play.active.exhibit.egg.found")
+
+    # The bark's pop doesn't pile up on a held pose (a sit, with reduced motion).
+    page, errors = open_toy_page(browser, "crash", motion="reduce")
+    page.wait_for_function("__play.actor.current === 'sit'", timeout=8000)
+    page.wait_for_timeout(300)
+    jaw = "__play.actor.hero.getObjectByName('jaw').quaternion.toArray()"
+    before = page.evaluate(jaw)
+    page.keyboard.press("b")
+    page.wait_for_function("__play.actor.barking")
+    page.wait_for_function("!__play.actor.barking")
+    page.wait_for_timeout(200)
+    after = page.evaluate(jaw)
+    assert max(abs(a - b) for a, b in zip(before, after)) < 1e-6, (before, after)
+    assert not errors, errors
+
+    # A skip is announced in the page's status region.
+    page, errors = open_toy_page(browser, "lanternos")
+    stand_at_marker(page)
+    page.keyboard.press("x")
+    page.wait_for_function("__play.toy.state === 'done'")
+    assert page.locator("#town-announcement").text_content() == "Skipped."
+    assert not errors, errors
+
+
+def check_toys_reduced(browser):
+    page, errors = open_toy_page(browser, "commander", motion="reduce")
+    stand_at_marker(page)
+    still = page.evaluate("__snapshot()")
+    page.keyboard.press("b")
+    page.wait_for_function("document.querySelector('#toy-line').textContent.startsWith('They heard')")
+    gag = page.evaluate("__snapshot()")
+    assert gag != still, "A misheard order must show"
+    page.wait_for_timeout(700)
+    assert page.evaluate("__snapshot()") == gag, "Reduced motion holds the pose"
+    page.evaluate("location.hash = 'crash'")
+    page.wait_for_function("__play.toy === null")
+    page.evaluate("location.hash = 'commander'")
+    page.wait_for_function("__play.active?.id === 'commander'")
+    assert page.evaluate("__snapshot()") == still, "Leaving puts the army back"
+    stand_at_marker(page)
+    page.evaluate("Math.random = () => 0.99")
+    page.keyboard.press("b")
+    page.wait_for_timeout(400)
+    page.keyboard.press("b")
+    page.wait_for_function("__play.toy.state === 'done'")
+    final = page.evaluate("__snapshot()")
+    assert final != still, "The army ends in its saluting line"
+    page.wait_for_timeout(500)
+    assert page.evaluate("__snapshot()") == final
+    assert not errors, errors
+
+    page, errors = open_toy_page(browser, "lanternos", motion="reduce")
+    stand_at_marker(page)
+    page.wait_for_function("__bubble() !== ''")
+    buzzing = page.evaluate("__snapshot()")
+    page.wait_for_timeout(400)
+    assert page.evaluate("__snapshot()") == buzzing, "The phone may not rattle with reduced motion"
+    page.wait_for_function("__play.toy.state === 'done'", timeout=15000)
+    assert not errors, errors
+
+
+def check_hosted(browser, town_glb_missing=False):
+    page = browser.new_page()
+    requested = []
+    # Record every progress reading the loading card shows.
+    page.add_init_script("""addEventListener('DOMContentLoaded', () => {
+        window.__progress = [];
+        const node = document.querySelector('#progress');
+        new MutationObserver(() => __progress.push(node.textContent)).observe(node, {childList: true, characterData: true, subtree: true});
+    })""")
+    def serve(route):
+        file = ROOT / urlsplit(route.request.url).path.lstrip("/")
+        requested.append(file.name)
+        if file.suffix == ".glb":
+            assert page.locator("#loading").is_visible()
+            assert page.locator("#loading a").get_attribute("href") == "list.html"
+            assert page.locator(".controls").is_hidden()
+            if town_glb_missing and file.name == "town.glb":
+                return route.abort()
+        if file.is_file():
+            route.fulfill(path=file)
+        else:
+            route.fulfill(status=404, body="")
+    page.route("http://tsuki.test/**", serve)
+    page.route("https://**/*", lambda route: route.abort())
+    page.goto("http://tsuki.test/index.html#ownthread")
+    page.wait_for_function("window.__play?.active?.id === 'ownthread'")
+    assert page.locator("#loading").is_hidden() and page.locator(".controls").is_visible()
+    assert page.evaluate("__progress.length > 0 && __progress.every(t => /^(\\d{1,2}%|\\d+\\.\\d MB)$/.test(t))"), page.evaluate("__progress")
+    assert page.evaluate("!!__play.actor") and "tsuki.glb" in requested and "tsuki-file.js" not in requested
+    if town_glb_missing:
+        assert "town-file.js" in requested and page.evaluate("!!__play.actor.hero.parent.getObjectByName('LanternHeron')")
+    else:
+        assert "town.glb" in requested and "town-file.js" not in requested
+
+
+def check_pointer_focus(browser):
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    page.route("https://**/*", lambda route: route.abort())
+    page.goto((ROOT / "index.html").as_uri())
+    page.wait_for_function("window.__play && __play.fps > 0")
+    # A press on the scene clears focus, so Enter cannot follow a stale link.
+    page.get_by_role("link", name="Blog", exact=True).focus()
+    x, y = page.evaluate("""() => {
+        for (let y = 40; y < 200; y += 10)
+            for (let x = 200; x < innerWidth - 200; x += 20)
+                if (document.elementFromPoint(x, y)?.id === 'scene') return [x, y];
+        throw Error('No open sky');
+    }""")
+    page.mouse.click(x, y)
+    assert page.evaluate("document.activeElement === document.body")
+    # A click on a building focuses its button without a second route.
+    x, y = page.evaluate("""() => {
+        for (let y = 80; y < innerHeight - 80; y += 10)
+            for (let x = 16; x < innerWidth - 120; x += 10)
+                if (document.elementFromPoint(x, y)?.closest('.mark')) return [x, y];
+        throw Error('No pickable building');
+    }""")
+    page.mouse.click(x, y)
+    assert page.evaluate("document.activeElement.classList.contains('mark')")
+    page.wait_for_function("__play.target !== null")
+
+
+def check_no_script(browser):
+    context = browser.new_context(java_script_enabled=False)
+    page = context.new_page()
+    page.goto((ROOT / "index.html").as_uri())
+    assert page.locator("#loading").is_hidden()
+    for name in ["Blog", "List"]:
+        assert page.get_by_role("link", name=name, exact=True).is_visible()
+    fallback = page.locator("p.nogl", has_text="takes JavaScript")
+    assert fallback.is_visible()
+    assert fallback.locator("a").get_attribute("href") == "list.html"
+    fallback.locator("a").click()
+    page.wait_for_url("**/list.html")
+    context.close()
+
+
+if __name__ == "__main__":
+    # Each scenario gets its own browser: in Chrome 157 with Playwright 1.65,
+    # closing one page can take a shared browser down with it.
+    with sync_playwright() as playwright:
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_list(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_landscape_cards(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_town(browser, 1280, 800, 1, "no-preference")
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_town(browser, 390, 844, 3, "reduce")
+        with playwright.chromium.launch(channel="chrome") as browser:
+            # Moving a project onto Main Street extends the street past six plots.
+            extra = browser.new_page()
+            extra.route("https://**/*", lambda route: route.abort())
+            extra.route("**/js/data.js", lambda route: route.fulfill(
+                content_type="application/javascript",
+                body=(ROOT / "js/data.js").read_text() + "\nSITE.landmarks.find(m => m.id === 'commander').district = 'main';\n"
+                     + "SITE.landmarks.push({...SITE.landmarks[1], id:'guest', name:'Guest', blurb:'New project.'});",
+            ))
+            extra.goto((ROOT / "index.html").as_uri() + "#commander")
+            extra.wait_for_function("window.__play?.active?.id === 'commander'")
+            assert extra.evaluate("__play.active.zone === 'lawn' && __play.marks.every(m => Number.isFinite(m.z))")
+            extra.evaluate("location.hash = 'guest'")
+            extra.wait_for_function("__play.active?.id === 'guest'")
+            assert extra.locator("#talk h2").inner_text() == "Guest"
+            assert extra.locator(".measure").text_content() == "New project."
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_toys_by_keyboard(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_toys_by_touch(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_toys_reduced(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_feed_filter(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_podcast_jingle(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_pocket_fitting(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_knight_drop(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_homework_press(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_toy_edges(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_gazette_interview(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_beanmap_shot(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_tsukiland_diorama(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_lens_swap(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_hosted(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_hosted(browser, town_glb_missing=True)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_pointer_focus(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            check_no_script(browser)
+        with playwright.chromium.launch(channel="chrome") as browser:
+            # The linked binary and the file-safe copy are exercised through their normal entry points.
+            missing_model = browser.new_page()
+            errors = []
+            missing_model.on("pageerror", lambda error: errors.append(str(error)))
+            missing_model.route("**/assets/tsuki-file.js", lambda route: route.abort())
+            missing_model.route("https://**/*", lambda route: route.abort())
+            missing_model.goto((ROOT / "index.html").as_uri() + "#ownthread")
+            missing_model.wait_for_function("window.__play?.active?.id === 'ownthread'")
+            assert missing_model.evaluate("__play.actor === null && !document.querySelector('#scene').hidden")
+            assert not errors, errors
+        with playwright.chromium.launch(channel="chrome") as browser:
+            missing_art = browser.new_page()
+            missing_art.route("**/assets/tsuki-art.js", lambda route: route.abort())
+            missing_art.route("https://**/*", lambda route: route.abort())
+            missing_art.goto((ROOT / "index.html").as_uri())
+            missing_art.locator("#nogl a").wait_for(state="visible")
+            assert "Something went wrong" in missing_art.locator("#nogl").inner_text()
+        with playwright.chromium.launch(channel="chrome", args=["--disable-webgl", "--disable-3d-apis"]) as browser:
+            page = browser.new_page()
+            page.route("https://**/*", lambda route: route.abort())
+            page.goto((ROOT / "index.html").as_uri())
+            page.locator("#nogl").wait_for()
+            assert "WebGL" in page.locator("#nogl").inner_text()
+            for selector in [".controls", ".hud-found", "#loading"]:
+                assert page.locator(selector).is_hidden()
+            for name in ["Blog", "List"]:
+                assert page.get_by_role("link", name=name, exact=True).is_visible()
+    print("Directory, town, model loading, input, discoveries, toys and fallback scenarios passed.")

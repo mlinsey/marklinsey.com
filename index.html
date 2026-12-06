@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TsukiLand · Mark Linsey</title>
+  <meta name="description" content="TsukiLand — Mark Linsey's homepage: a hilltop town with explorable project grounds, explored as Tsuki the French bulldog.">
+  <link rel="icon" href="assets/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Spectral:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/play.css">
+  <script>if (location.hash === '#list') location.replace('list.html');</script>
+  <style>
+    :root {
+      --ink: #95bcb7; --panel: rgb(28 46 43 / 0.94); --line: rgb(235 220 178 / 0.42);
+      --accent: #f3d69b; --accent-ink: #24372e; --soft: #d7e0cf;
+      --pixel: 'Spectral', Georgia, serif;
+    }
+    .stage { --s: 2; }
+    #scene { width: 100%; height: 100%; image-rendering: auto; touch-action: none; cursor: grab; }
+    .mark { touch-action: none; transition: none; }
+    .hud { padding: clamp(12px, 2vw, 28px); gap: 6px; }
+    .hud .hud-where {
+      padding: 0 0 5px 0; border: 0; border-bottom: 1px solid #f7e9c4; border-radius: 0;
+      background: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+      color: #fff9e7; font: 600 clamp(18px, 2.3vw, 31px)/1.05 var(--pixel); letter-spacing: 0;
+      text-shadow: 0 1px 3px #243e43, 0 2px 9px #2b4e59; text-transform: none;
+    }
+    .hud-found, .hud-btn, .controls { border-radius: 5px; }
+    .hud-btn { font-weight: 500; }
+    .controls { max-width: calc(100% - 24px); text-align: center; white-space: normal; }
+    .touch-controls { display: none; }
+    .marker-cue {
+      position: absolute; z-index: 1; transform: translate(-50%, calc(-100% - 7px));
+      min-height: 44px; padding: 6px 13px; border: 1px solid #d7c59c; border-radius: 12px;
+      background: var(--accent-ink); color: #fff1cf; font: 600 14px/1.2 var(--ui);
+      white-space: nowrap; touch-action: none; cursor: pointer;
+    }
+    .marker-cue::after {
+      content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+      border: 6px solid transparent; border-top-color: #d7c59c;
+    }
+    .talk { width: min(690px, calc(100% - 24px)); padding: 0; border: 0; background: none; box-shadow: none;
+      backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; border-radius: 20px; }
+    .speech { display: grid; grid-template-columns: 80px 1fr; gap: 16px; padding: 16px 20px;
+      background: linear-gradient(120deg, #304b49, #203936 75%); border: 2px solid #d7c59c; border-radius: 20px;
+      box-shadow: inset 0 0 0 3px #354944; animation: scroll-in .44s cubic-bezier(.16,.86,.28,1) both; }
+    .speaker { align-self: start; margin-top: 2px; width: 80px; height: 80px; border-radius: 50%;
+      border: 2px solid #e1d0a9; background: radial-gradient(ellipse at 32% 22%, #f3deae, var(--plot-color));
+      display: grid; place-items: center; color: #293c35; font: 600 clamp(28px,5vw,48px)/1 var(--pixel); }
+    .find-speaker { color: #e4d5ae; font: 600 11px/1.3 var(--ui); letter-spacing: .12em; text-transform: uppercase; }
+    .speaker.speaking span { animation: speaker-nod .33s ease-in-out infinite alternate; }
+    .speech .speech-area { margin: 0 0 3px; color: #e4d5ae; font: 600 11px/1.3 var(--ui); letter-spacing: .12em; text-transform: uppercase; }
+    .speech h2 { padding: 0; margin: 0 0 5px; font: 600 clamp(22px,3vw,32px)/1.08 var(--pixel); letter-spacing: 0; color: #fff1cf; }
+    .speech .talk-text { display: grid; color: #f4efe3; line-height: 1.42; margin: 0 0 8px; }
+    .talk-text > span { grid-area: 1/1; }
+    .talk-text .measure { visibility: hidden; }
+    .speech .talk-note, .speech .talk-links { margin: 4px 0 0; }
+    .speech details { font-size: .9em; margin: 6px 0; }
+    .speech summary { color: #edd5a1; cursor: pointer; }
+    .speech .btn { padding: 6px 10px; border-radius: 5px; font-size: 13px; }
+    /* The toy card and the discovery note share one column, so they stack rather than overlap. */
+    .notes { position: absolute; top: clamp(64px,9vh,96px); left: clamp(12px,2vw,28px); z-index: 3; display: flex; flex-direction: column;
+      align-items: flex-start; gap: 8px; width: min(380px, calc(100% - 24px)); pointer-events: none; }
+    .find { display: grid; gap: 3px; max-width: 320px; padding: 10px 14px; border-left: 3px solid #eed093; border-radius: 3px 12px 12px 3px;
+      background: #253e38ef; color: #fff5df; font: 400 14px/1.35 var(--ui); pointer-events: none; }
+    .find strong { font: 600 18px/1.12 var(--pixel); color: #f8dc9e; }
+    .toy { width: 100%; margin: 0; padding: 11px 14px 12px; pointer-events: auto; border: 2px solid #d7c59c; border-radius: 14px; background: #203936f2; color: #fff5df;
+      box-shadow: 0 10px 30px rgb(0 0 0 / .3); font: 400 15px/1.35 var(--ui); animation: toy-in .3s cubic-bezier(.16,.86,.28,1) both; }
+    .toy p { margin: 0; }
+    .toy-heading { margin: 0; color: #fff1cf; font: 600 clamp(17px,2vw,20px)/1.2 var(--pixel); }
+    /* One status line with room for three lines, so the buttons never jump. */
+    .toy-line { min-height: calc(3 * 1.35em); margin-top: 5px !important; color: #f4efe3; }
+    .toy-meter { height: 12px; margin-top: 6px; border-radius: 6px; background: #ffffff26; overflow: hidden; }
+    .toy-meter span { display: block; width: 0; height: 100%; background: linear-gradient(90deg, #f0a64e, #f6cf6e); }
+    .toy-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 9px; }
+    .toy-choices { display: contents; }
+    .toy-btn { min-height: 36px; padding: 6px 12px; border: 1px solid #f3d69b; border-radius: 999px; background: none; color: #fff5df;
+      font: 600 14px/1 var(--ui); cursor: pointer; touch-action: manipulation; }
+    .toy-btn kbd { margin-left: 3px; padding: 1px 5px; border-radius: 4px; background: #ffffff1f; font: 600 11px/1.3 var(--ui); }
+    .toy-bark { background: #f3d69b; color: #24372e; }
+    .toy-bark kbd { background: #24372e22; }
+    .toy-skip { margin-left: auto; border-color: #ffffff55; color: #e4d5ae; }
+    .toy-btn:hover, .toy-btn:focus-visible { background: #fff5df; color: #24372e; outline: none; }
+    .bark-fab { display: none; position: absolute; right: 12px; top: 50%; z-index: 3; width: 64px; height: 64px; border: 2px solid #d7c59c;
+      border-radius: 50%; background: #f3d69b; color: #24372e; font: 700 15px/1 var(--ui); box-shadow: 0 6px 18px rgb(0 0 0 / .3);
+      cursor: pointer; touch-action: manipulation; }
+    .bark-fab:active, .toy-btn:where(:not([aria-disabled="true"])):active { transform: scale(.94); }
+    .toy-btn[aria-disabled="true"] { opacity: .65; border-style: dashed; cursor: default; background: none; color: #fff5df; }
+    .toy-btn[aria-disabled="true"]:focus-visible { outline: 2px solid #fff5df; }
+    @media (hover: none) and (pointer: coarse) {
+      .bark-fab { display: block; }
+      .toy-btn kbd { display: none; }
+      .controls { width: max-content; }
+      .keyboard-controls { display: none; }
+      .touch-controls { display: inline; }
+    }
+    .game-on .bark-fab, .game-on .mark.is-near:not(:focus-visible) .mark-name { display: none; }
+    /* The project card steps aside during a toy but stays in the Tab order; focusing a link brings it back. */
+    .game-on .talk:not(:focus-within) { opacity: 0; pointer-events: none; }
+    .game-on .notes { z-index: 5; }
+    @keyframes toy-in { from { opacity: 0; transform: translateY(-10px); } }
+    @keyframes scroll-in { from { opacity: 0; transform: translateY(80%) rotate(1deg); } 76% { transform: translateY(-3px); } }
+    @keyframes speaker-nod { from { transform: translateY(2px) rotate(-3deg); } to { transform: translateY(-1px) rotate(2deg); } }
+    @media (max-width: 599px), (orientation: landscape) and (max-height: 420px) {
+      .speech { grid-template-columns: 48px 1fr; gap: 9px; padding: 11px 13px; border-radius: 16px; }
+      .speaker { width: 48px; height: 48px; }
+      .speech .speech-area { font-size: 10px; }
+    }
+    @media (max-width: 599px) {
+      .game-on .notes { top: 54px; left: 8px; width: calc(100% - 16px); }
+      .toy { padding: 9px 11px 10px; }
+      .toy-row { margin-top: 7px; }
+    }
+    @media (prefers-reduced-motion: reduce) { .speech, .speaker.speaking span, .toy { animation: none; } .bark-fab:active, .toy-btn:active { transform: none; } }
+    [hidden] { display: none !important; }
+    .nogl { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; color: #24372e; font: 500 18px/1.5 var(--ui); }
+    #loading { z-index: 2; }
+    .loading-card { background: var(--panel); color: var(--soft); padding: 20px 28px; border: 1px solid var(--line); border-radius: 12px; }
+    .loading-card p { margin: 0 0 8px; color: var(--accent); font: 600 24px/1.2 var(--pixel); }
+    .loading-card a { font-size: 15px; }
+    .nogl a { font-weight: 700; }
+  </style>
+  <noscript><style>#scene, #loading { display: none; }</style></noscript>
+</head>
+<body>
+  <a class="skip" href="list.html">Skip the game: plain list of everything</a>
+  <main id="stage" class="stage" aria-label="TsukiLand: a hilltop town with a themed area for each of Mark’s core projects, explored as Tsuki the French bulldog">
+    <h1 class="visually-hidden">TsukiLand — Mark Linsey</h1>
+    <div id="loading" class="nogl">
+      <div class="loading-card">
+        <p role="status">Tsuki is on her way… <span id="progress" aria-hidden="true"></span></p>
+        <a href="list.html">Skip to the plain list</a>
+      </div>
+    </div>
+    <noscript><p class="nogl">Exploring TsukiLand takes JavaScript. <a href="list.html">Skip to the plain list</a></p></noscript>
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <div id="world" class="world"></div>
+    <button type="button" id="marker-cue" class="marker-cue" hidden>Tap to play</button>
+    <nav class="hud" aria-label="Site">
+      <p id="hud-where" class="hud-where"></p>
+      <p class="hud-found" hidden title="Biscuits found"><span aria-hidden="true">&#129460;</span><span class="visually-hidden">Biscuits found: </span><span id="hud-found">0/8</span></p>
+      <a class="hud-btn" href="blog/index.html">Blog</a>
+      <a class="hud-btn" href="list.html">List</a>
+    </nav>
+    <p class="controls" hidden>
+      <span class="touch-controls">Tap to walk &middot; drag to look</span>
+      <span class="keyboard-controls"><span class="keys">&larr; &uarr; &rarr;</span> or tap to walk<span class="controls-extra"> &middot; <span class="keys">Space</span> jumps &middot; <span class="keys">C</span> strolls &middot; <span class="keys">Shift</span> runs &middot; <span class="keys">B</span> barks &middot; drag to look around &middot; sniff out the biscuits</span></span>
+    </p>
+    <section id="talk" class="talk" aria-label="Project dialogue" hidden></section>
+    <p id="town-announcement" class="visually-hidden" role="status"></p>
+    <div class="notes">
+      <section id="toy" class="toy" aria-labelledby="toy-heading" hidden>
+        <h2 id="toy-heading" class="toy-heading"></h2>
+        <p id="toy-line" class="toy-line"></p>
+        <div id="toy-meter" class="toy-meter" hidden><span></span></div>
+        <div class="toy-row">
+          <button type="button" class="toy-btn toy-bark" data-bark>Bark <kbd>B</kbd></button>
+          <span id="toy-buttons" class="toy-choices"></span>
+          <button type="button" id="toy-skip" class="toy-btn toy-skip">Skip <kbd>X</kbd></button>
+        </div>
+      </section>
+      <aside id="find" class="find" role="status" hidden></aside>
+    </div>
+    <button type="button" class="bark-fab" data-bark hidden>Bark</button>
+    <div id="nogl" class="nogl" hidden>
+      <p>TsukiLand needs WebGL, which this browser has switched off.</p>
+      <p><a href="list.html">Here is everything as a plain list.</a></p>
+    </div>
+  </main>
+  <script src="js/vendor/three.min.js"></script>
+  <script src="js/vendor/tsuki-gltf.min.js"></script>
+  <script src="js/tsuki-models.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/paintings.js"></script>
+  <script src="assets/tsuki-art.js"></script>
+  <script src="js/tsuki-kit.js"></script>
+  <script src="js/tsuki-garden.js"></script>
+  <script src="js/tsuki-town.js"></script>
+  <script src="js/tsuki-actor.js"></script>
+  <script src="js/tsuki-dog.js"></script>
+  <script src="js/tsuki-stonework.js"></script>
+  <script src="js/tsuki-plots.js"></script>
+  <script src="js/tsuki-studio-main.js"></script>
+  <script src="js/tsuki-studio-workshop.js"></script>
+  <script src="js/tsuki-studio-quarter.js"></script>
+  <script src="js/tsuki-path.js"></script>
+  <script src="js/tsuki.js"></script>
+</body>
+</html>

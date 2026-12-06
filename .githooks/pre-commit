@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Enforce that every commit in this repository is authored and committed as
+# kurage <kurage@superfastjellyfish.org>.
+set -euo pipefail
+
+REQUIRED_EMAIL="kurage@superfastjellyfish.org"
+
+extract_email() {
+  sed -n 's/.*<\([^>]*\)>.*/\1/p'
+}
+
+author_email="$(git var GIT_AUTHOR_IDENT | extract_email)"
+committer_email="$(git var GIT_COMMITTER_IDENT | extract_email)"
+
+if [[ "$author_email" != "$REQUIRED_EMAIL" || "$committer_email" != "$REQUIRED_EMAIL" ]]; then
+  cat >&2 <<EOF
+error: commits in this repo must be authored and committed as <$REQUIRED_EMAIL>.
+  got author:    <$author_email>
+  got committer: <$committer_email>
+
+Fix your local repo config:
+  git config user.name "kurage"
+  git config user.email "$REQUIRED_EMAIL"
+EOF
+  exit 1
+fi

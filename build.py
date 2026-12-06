@@ -1,0 +1,334 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["markdown>=3.6"]
+# ///
+"""Build the generated parts of the site.
+
+Sources: data/projects.json and posts/*.md.
+Outputs: js/data.js, list.html, blog/index.html, blog/<slug>.html,
+assets/tsuki-file.js and assets/town-file.js.
+
+    uv run build.py          # write the outputs
+    uv run build.py --check  # validate, and fail if the outputs are stale
+"""
+
+from __future__ import annotations
+
+import base64
+import html
+import json
+import re
+import sys
+from datetime import date
+from pathlib import Path
+
+import markdown
+
+ROOT = Path(__file__).parent
+DISTRICTS = (
+    ("main", "Main Street", "flagships and town"),
+    ("lantern", "Lantern Quarter", "Lantern and calm computing"),
+    ("workshop", "Workshop Row", "games, courses, and evals"),
+)
+DISTRICT_IDS = {key for key, _, _ in DISTRICTS}
+STATUSES = {"live", "active", "log"}
+STATUS_LABELS = {"live": "Live", "active": "Active", "log": "Blog"}
+SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+
+
+class SiteError(Exception):
+    """The site's source data is invalid."""
+
+
+def check_url(url: object, where: str, root: Path, generated_pages: set[str]) -> None:
+    if not isinstance(url, str) or not url:
+        raise SiteError(f"{where}: missing url")
+    if url.startswith(("https://", "mailto:")):
+        return
+    if url.startswith("blog/"):
+        if url not in generated_pages:
+            raise SiteError(f"{where}: {url!r} is no blog page this build generates")
+        return
+    if "://" in url or url.startswith("/"):
+        raise SiteError(f"{where}: {url!r} must be https, mailto or a relative path")
+    if url in generated_pages:
+        return
+    if not (root / url).exists():
+        raise SiteError(f"{where}: local file {url!r} does not exist")
+
+
+def generated_page_urls(posts: list[dict]) -> set[str]:
+    return {"list.html", "blog/index.html"} | {f"blog/{post['slug']}.html" for post in posts}
+
+
+def validate_site(site: dict, root: Path = ROOT, generated_pages: set[str] | None = None) -> None:
+    if generated_pages is None:
+        generated_pages = generated_page_urls(load_posts(root))
+    seen: set[str] = set()
+    for mark in site.get("landmarks", []):
+        where = f"landmark {mark.get('id', '?')!r}"
+        for key in ("id", "name", "blurb"):
+            if not isinstance(mark.get(key), str) or not mark[key].strip():
+                raise SiteError(f"{where}: missing {key}")
+        if mark["id"] in seen:
+            raise SiteError(f"{where}: duplicate id")
+        seen.add(mark["id"])
+        if mark.get("district") not in DISTRICT_IDS:
+            raise SiteError(f"{where}: unknown district {mark.get('district')!r}")
+        if mark.get("status") not in STATUSES:
+            raise SiteError(f"{where}: unknown status {mark.get('status')!r}")
+        for link in mark.get("links", []):
+            if not link.get("label"):
+                raise SiteError(f"{where}: link without a label")
+            check_url(link.get("url"), where, root, generated_pages)
+        for item in mark.get("items", []):
+            if not item.get("name") or not item.get("blurb"):
+                raise SiteError(f"{where}: item needs a name and a blurb")
+            if "url" in item:
+                check_url(item["url"], where, root, generated_pages)
+    if not seen:
+        raise SiteError("no landmarks")
+
+
+def parse_post(path: Path) -> dict:
+    text = path.read_text()
+    match = re.match(r"^---\n(.*?)\n---\n(.*)$", text, flags=re.S)
+    if not match:
+        raise SiteError(f"{path.name}: needs a '---' front matter block")
+    meta: dict[str, str] = {}
+    for line in match.group(1).splitlines():
+        if not line.strip():
+            continue
+        key, sep, value = line.partition(":")
+        if not sep:
+            raise SiteError(f"{path.name}: bad front matter line {line!r}")
+        meta[key.strip()] = value.strip()
+    for key in ("title", "date", "summary"):
+        if not meta.get(key):
+            raise SiteError(f"{path.name}: front matter needs {key}")
+    try:
+        day = date.fromisoformat(meta["date"])
+    except ValueError as error:
+        raise SiteError(f"{path.name}: date must be YYYY-MM-DD") from error
+    if not SLUG.match(path.stem):
+        raise SiteError(f"{path.name}: file name must be lowercase-with-dashes")
+    return {
+        "slug": path.stem,
+        "title": meta["title"],
+        "date": day.isoformat(),
+        "summary": meta["summary"],
+        "body": markdown.markdown(match.group(2), extensions=["fenced_code", "smarty"]),
+    }
+
+
+def load_posts(root: Path = ROOT) -> list[dict]:
+    posts = [parse_post(path) for path in sorted((root / "posts").glob("*.md"))]
+    return sorted(posts, key=lambda post: (post["date"], post["slug"]), reverse=True)
+
+
+FONTS = (
+    '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
+    '  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
+    '  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Spectral:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">'
+)
+
+
+def page(title: str, description: str, body: str, *, root_prefix: str = "../", footer: str | None = None) -> str:
+    foot = footer or (
+        f'<a href="{root_prefix}index.html">Back to TsukiLand</a>'
+        f' · <a href="{root_prefix}blog/index.html">The Gazette</a>'
+        f' · <a href="{root_prefix}list.html">Plain list of projects</a>'
+    )
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{html.escape(title)}</title>
+  <meta name="description" content="{html.escape(description, quote=True)}">
+  <link rel="icon" href="{root_prefix}assets/icon.svg">
+  {FONTS}
+  <link rel="stylesheet" href="{root_prefix}css/site.css">
+</head>
+<body>
+  <main class="paper">
+{body}
+    <p class="paper-foot">{foot}</p>
+  </main>
+</body>
+</html>
+"""
+
+
+def render_link(label: str, url: str) -> str:
+    external = url.startswith(("https://", "http://"))
+    attrs = f'href="{html.escape(url, quote=True)}"'
+    if external:
+        attrs += ' target="_blank" rel="noopener"'
+    suffix = ' <span class="ext" aria-hidden="true">↗</span>' if external else ""
+    return f"<a {attrs}>{html.escape(label)}{suffix}</a>"
+
+
+def render_post(post: dict) -> str:
+    body = f"""    <header class="paper-head">
+      <p class="paper-kicker"><a href="index.html">The Gazette</a></p>
+      <h1>{html.escape(post['title'])}</h1>
+      <p class="post-date"><time datetime="{post['date']}">{post['date']}</time></p>
+    </header>
+    <article class="prose">
+{post['body']}
+    </article>"""
+    return page(f"{post['title']} · TsukiLand", post["summary"], body)
+
+
+def render_blog_index(posts: list[dict]) -> str:
+    entries = "\n".join(
+        f"""        <li class="entry">
+          <h3><a href="{post['slug']}.html">{html.escape(post['title'])}</a></h3>
+          <p><time datetime="{post['date']}">{post['date']}</time> · {html.escape(post['summary'])}</p>
+        </li>"""
+        for post in posts
+    )
+    body = f"""    <header class="paper-head">
+      <p class="paper-kicker">TsukiLand press</p>
+      <h1>The Gazette</h1>
+      <p class="paper-lede">Mark Linsey's blog.</p>
+    </header>
+    <section class="zone-list">
+      <ul class="entries">
+{entries}
+      </ul>
+    </section>"""
+    return page("The Gazette · TsukiLand", "Mark Linsey's blog.", body)
+
+
+def render_list(site: dict, posts: list[dict]) -> str:
+    sections: list[str] = []
+    for district_id, heading, sub in DISTRICTS:
+        rows: list[str] = []
+        for mark in site["landmarks"]:
+            if mark["district"] != district_id or mark["id"] == "blog":
+                continue
+            tag = f'<span class="tag tag-{mark["status"]}">{html.escape(STATUS_LABELS[mark["status"]])}</span>'
+            links = mark.get("links", [])
+            town_link = {"label": "Visit in town", "url": f"index.html#{mark['id']}"}
+            all_links = [*links, town_link]
+            links_html = " ".join(render_link(l["label"], l["url"]) for l in all_links)
+            items_html = ""
+            if mark.get("items"):
+                sub_rows = "\n".join(
+                    f"""            <li><strong>{html.escape(item['name'])}</strong> — {html.escape(item['blurb'])}{(' ' + render_link('Link', item['url'])) if item.get('url') else ''}</li>"""
+                    for item in mark["items"]
+                )
+                items_html = f'\n          <ul class="sub-entries">\n{sub_rows}\n          </ul>'
+            rows.append(
+                f"""        <li class="entry">
+          <h3>{html.escape(mark['name'])} {tag}</h3>
+          <p>{html.escape(mark['blurb'])}</p>{items_html}
+          <p class="entry-links">{links_html}</p>
+        </li>"""
+            )
+        sections.append(
+            f"""    <section class="zone-list">
+      <h2>{html.escape(heading)} <small>{html.escape(sub)}</small></h2>
+      <ul class="entries">
+{chr(10).join(rows)}
+      </ul>
+    </section>"""
+        )
+
+    post_rows = "\n".join(
+        f"""        <li class="entry">
+          <h3><a href="blog/{post['slug']}.html">{html.escape(post['title'])}</a></h3>
+          <p><time datetime="{post['date']}">{post['date']}</time> · {html.escape(post['summary'])}</p>
+        </li>"""
+        for post in posts
+    )
+    sections.append(
+        f"""    <section class="zone-list">
+      <h2>The Gazette <small>notes and dispatches</small></h2>
+      <ul class="entries">
+{post_rows}
+      </ul>
+    </section>"""
+    )
+
+    body = f"""    <header class="paper-head">
+      <p class="paper-kicker">Town directory</p>
+      <h1>TsukiLand</h1>
+      <p class="paper-lede">Mark Linsey's core projects, without the walking. <a href="index.html">Explore the town with Tsuki</a></p>
+    </header>
+{chr(10).join(sections)}"""
+    footer = '<a href="index.html">Explore TsukiLand</a> · <a href="blog/index.html">The Gazette</a>'
+    return page(
+        "Directory · TsukiLand",
+        "Plain list of Mark Linsey's core projects and blog posts in TsukiLand.",
+        body,
+        root_prefix="",
+        footer=footer,
+    )
+
+
+def build_outputs(root: Path = ROOT) -> dict[Path, str]:
+    site = json.loads((root / "data" / "projects.json").read_text())
+    posts = load_posts(root)
+    validate_site(site, root, generated_page_urls(posts))
+    site["posts"] = [
+        {"title": p["title"], "date": p["date"], "summary": p["summary"], "url": f"blog/{p['slug']}.html"}
+        for p in posts
+    ]
+    data = json.dumps(site, indent=2, ensure_ascii=False)
+    outputs = {
+        root / "js" / "data.js": f"// Generated by build.py from data/projects.json and posts/. Do not edit.\nwindow.SITE = {data};\n",
+        root / "list.html": render_list(site, posts),
+        root / "blog" / "index.html": render_blog_index(posts),
+    }
+    for name, key in [("tsuki", "TsukiModelBytes"), ("town", "TownModelBytes")]:
+        model = (root / "assets" / f"{name}.glb").read_bytes()
+        packed = base64.b64encode(model).decode("ascii")
+        outputs[root / "assets" / f"{name}-file.js"] = (
+            f"// Generated from {name}.glb for direct-file playback.\nwindow.{key} = '{packed}';\n"
+        )
+    for post in posts:
+        outputs[root / "blog" / f"{post['slug']}.html"] = render_post(post)
+    return outputs
+
+
+def stale_files(outputs: dict[Path, str], root: Path = ROOT) -> list[str]:
+    problems = [
+        f"{path.relative_to(root)} is out of date"
+        for path, text in outputs.items()
+        if not path.exists() or path.read_text() != text
+    ]
+    problems += [
+        f"{path.relative_to(root)} has no post behind it"
+        for path in (root / "blog").glob("*.html")
+        if path not in outputs
+    ]
+    return problems
+
+
+def main(argv: list[str]) -> int:
+    try:
+        outputs = build_outputs()
+    except SiteError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    if "--check" in argv:
+        problems = stale_files(outputs)
+        for problem in problems:
+            print(f"error: {problem} (run: uv run build.py)", file=sys.stderr)
+        return 1 if problems else 0
+    for path, text in outputs.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        print(f"wrote {path.relative_to(ROOT)}")
+    for path in (ROOT / "blog").glob("*.html"):
+        if path not in outputs:
+            path.unlink()
+            print(f"removed {path.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

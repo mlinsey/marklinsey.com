@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Refuse to push any commit whose author email is not kurage@superfastjellyfish.org.
+set -euo pipefail
+
+REQUIRED_EMAIL="kurage@superfastjellyfish.org"
+ZERO_SHA="0000000000000000000000000000000000000000"
+
+bad=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [[ "$local_sha" == "$ZERO_SHA" ]]; then
+    continue
+  fi
+  if [[ "$remote_sha" == "$ZERO_SHA" ]]; then
+    range="$local_sha"
+  else
+    range="${remote_sha}..${local_sha}"
+  fi
+  while IFS=$'\t' read -r sha ae ce; do
+    [[ -z "$sha" ]] && continue
+    if [[ "$ae" != "$REQUIRED_EMAIL" ]] || [[ "$ce" != "$REQUIRED_EMAIL" && "$ce" != "noreply@github.com" ]]; then
+      echo "error: refusing to push $sha ($local_ref): author=<$ae> committer=<$ce> (required: <$REQUIRED_EMAIL>)" >&2
+      bad=1
+    fi
+  done < <(git log --format=$'%H\t%ae\t%ce' "$range")
+done
+
+exit "$bad"

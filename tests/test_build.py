@@ -1,0 +1,116 @@
+import copy
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+import build  # noqa: E402
+
+
+@pytest.fixture
+def site():
+    return json.loads((ROOT / "data" / "projects.json").read_text())
+
+
+def test_real_site_is_valid_and_built(site):
+    build.validate_site(site)
+    assert build.stale_files(build.build_outputs()) == []
+
+
+def test_ownthread_is_first_landmark(site):
+    assert site["landmarks"][0]["id"] == "ownthread"
+
+
+def test_every_landmark_has_town_copy_and_building(site):
+    script = "global.window = {}; require('./js/tsuki-plots.js'); console.log(JSON.stringify(Object.keys(window.TsukiPlots.entries)))"
+    entries = json.loads(subprocess.check_output(["node", "-e", script], cwd=ROOT))
+    ids = {mark["id"] for mark in site["landmarks"]}
+    missing = ids - set(entries)
+    assert not missing, f"Missing town entries in js/tsuki-plots.js: {sorted(missing)}"
+
+    town_src = (ROOT / "js" / "tsuki-town.js").read_text()
+    for landmark_id in sorted(ids):
+        token = f"'{landmark_id}'(" if "-" in landmark_id else f"{landmark_id}("
+        assert token in town_src, f"Missing town builder for {landmark_id!r} in js/tsuki-town.js"
+
+
+def test_list_page_contains_all_projects_and_posts(site):
+    list_html = (ROOT / "list.html").read_text()
+    for mark in site["landmarks"]:
+        if mark["id"] == "blog":
+            continue
+        assert mark["name"] in list_html
+        for item in mark.get("items", []):
+            assert item["name"] in list_html
+    for post in build.load_posts():
+        assert post["title"] in list_html
+    assert list_html.index("Ownthread") < list_html.index("BeanMap")
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        (lambda m: m.update(district="abyss"), "unknown district"),
+        (lambda m: m.update(status="vaporware"), "unknown status"),
+        (lambda m: m.update(links=[{"label": "x", "url": "http://insecure.example"}]), "must be https"),
+        (lambda m: m.update(links=[{"label": "x", "url": "missing/file.html"}]), "does not exist"),
+        (lambda m: m.update(links=[{"label": "x", "url": "blog/no-such-post.html"}]), "no blog page"),
+        (lambda m: m.update(links=[{"label": "x", "url": "blog/https://example.com"}]), "no blog page"),
+        (lambda m: m.update(items=[{"name": "n", "blurb": "b", "url": "blog/no-such-post.html"}]), "no blog page"),
+        (lambda m: m.update(blurb=" "), "missing blurb"),
+    ],
+)
+def test_bad_landmarks_are_rejected(site, change, message):
+    broken = copy.deepcopy(site)
+    change(broken["landmarks"][0])
+    with pytest.raises(build.SiteError, match=message):
+        build.validate_site(broken)
+
+
+def test_links_to_generated_post_pages_are_accepted(site):
+    slug = build.load_posts()[0]["slug"]
+    site["landmarks"][0]["links"] = [{"label": "x", "url": f"blog/{slug}.html"}]
+    site["landmarks"][0]["items"] = [{"name": "n", "blurb": "b", "url": f"blog/{slug}.html"}]
+    build.validate_site(site)
+
+
+def test_duplicate_ids_are_rejected(site):
+    site["landmarks"].append(copy.deepcopy(site["landmarks"][0]))
+    with pytest.raises(build.SiteError, match="duplicate id"):
+        build.validate_site(site)
+
+
+def test_post_front_matter_and_markdown(tmp_path):
+    post = tmp_path / "a-post.md"
+    post.write_text("---\ntitle: A post\ndate: 2026-01-02\nsummary: Short.\n---\n\nHello *there*.\n")
+    parsed = build.parse_post(post)
+    assert parsed["slug"] == "a-post"
+    assert parsed["date"] == "2026-01-02"
+    assert "<em>there</em>" in parsed["body"]
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("no front matter", "front matter block"),
+        ("---\ntitle: T\ndate: 2026-01-02\n---\nbody", "needs summary"),
+        ("---\ntitle: T\ndate: tomorrow\nsummary: S\n---\nbody", "YYYY-MM-DD"),
+    ],
+)
+def test_bad_posts_are_rejected(tmp_path, text, message):
+    post = tmp_path / "a-post.md"
+    post.write_text(text)
+    with pytest.raises(build.SiteError, match=message):
+        build.parse_post(post)
+
+
+def test_posts_are_listed_newest_first(tmp_path):
+    (tmp_path / "posts").mkdir()
+    for slug, day in [("old", "2025-01-01"), ("new", "2026-06-01")]:
+        (tmp_path / "posts" / f"{slug}.md").write_text(f"---\ntitle: {slug}\ndate: {day}\nsummary: s\n---\nbody")
+    assert [p["slug"] for p in build.load_posts(tmp_path)] == ["new", "old"]
