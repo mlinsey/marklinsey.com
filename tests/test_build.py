@@ -67,6 +67,10 @@ def test_list_page_contains_all_projects_and_posts(site):
         (lambda m: m.update(links=[{"label": "x", "url": "blog/https://example.com"}]), "no blog page"),
         (lambda m: m.update(items=[{"name": "n", "blurb": "b", "url": "blog/no-such-post.html"}]), "no blog page"),
         (lambda m: m.update(blurb=" "), "missing blurb"),
+        (lambda m: m.update(id="Not A Slug"), "lowercase-with-dashes"),
+        (lambda m: m.update(id="ownthread\n"), "lowercase-with-dashes"),
+        (lambda m: m.update(links=[{"label": {"text": "x"}, "url": "https://example.com"}]), "link: missing label"),
+        (lambda m: m.update(items=[{"name": " ", "blurb": "b"}]), "item: missing name"),
         # In js/data.js "__proto__" sets the prototype, so values under it would skip validation.
         (lambda m: m.update({"__proto__": {"links": [{"label": "x", "url": "javascript:alert(1)"}]}}), "__proto__"),
         (lambda m: m.update(items=[{"name": "n", "blurb": "b", "__proto__": {"url": "javascript:alert(1)"}}]), "__proto__"),
@@ -113,6 +117,14 @@ def test_bad_posts_are_rejected(tmp_path, text, message):
     post = tmp_path / "a-post.md"
     post.write_text(text)
     with pytest.raises(build.SiteError, match=message):
+        build.parse_post(post)
+
+
+def test_post_file_name_must_be_exactly_a_slug(tmp_path):
+    # A pattern ending in $ also matches before a trailing newline.
+    post = tmp_path / "a-post\n.md"
+    post.write_text("---\ntitle: T\ndate: 2026-01-02\nsummary: S\n---\nbody")
+    with pytest.raises(build.SiteError, match="lowercase-with-dashes"):
         build.parse_post(post)
 
 

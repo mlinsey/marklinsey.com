@@ -74,9 +74,9 @@ def validate_site(site: dict, root: Path = ROOT, generated_pages: set[str] | Non
     seen: set[str] = set()
     for mark in site.get("landmarks", []):
         where = f"landmark {mark.get('id', '?')!r}"
-        for key in ("id", "name", "blurb"):
-            if not isinstance(mark.get(key), str) or not mark[key].strip():
-                raise SiteError(f"{where}: missing {key}")
+        require_text(mark, ("id", "name", "blurb"), where)
+        if not SLUG.fullmatch(mark["id"]):
+            raise SiteError(f"{where}: id must be lowercase-with-dashes")
         if mark["id"] in seen:
             raise SiteError(f"{where}: duplicate id")
         seen.add(mark["id"])
@@ -85,16 +85,20 @@ def validate_site(site: dict, root: Path = ROOT, generated_pages: set[str] | Non
         if mark.get("status") not in STATUSES:
             raise SiteError(f"{where}: unknown status {mark.get('status')!r}")
         for link in mark.get("links", []):
-            if not link.get("label"):
-                raise SiteError(f"{where}: link without a label")
+            require_text(link, ("label",), f"{where} link")
             check_url(link.get("url"), where, generated_pages)
         for item in mark.get("items", []):
-            if not item.get("name") or not item.get("blurb"):
-                raise SiteError(f"{where}: item needs a name and a blurb")
+            require_text(item, ("name", "blurb"), f"{where} item")
             if "url" in item:
                 check_url(item["url"], where, generated_pages)
     if not seen:
         raise SiteError("no landmarks")
+
+
+def require_text(thing: dict, keys: tuple[str, ...], where: str) -> None:
+    for key in keys:
+        if not isinstance(thing.get(key), str) or not thing[key].strip():
+            raise SiteError(f"{where}: missing {key}")
 
 
 def parse_post(path: Path) -> dict:
@@ -117,7 +121,7 @@ def parse_post(path: Path) -> dict:
         day = date.fromisoformat(meta["date"])
     except ValueError as error:
         raise SiteError(f"{path.name}: date must be YYYY-MM-DD") from error
-    if not SLUG.match(path.stem):
+    if not SLUG.fullmatch(path.stem):
         raise SiteError(f"{path.name}: file name must be lowercase-with-dashes")
     return {
         "slug": path.stem,
