@@ -55,7 +55,20 @@ def generated_page_urls(posts: list[dict]) -> set[str]:
     return {"list.html", "blog/index.html"} | {f"blog/{post['slug']}.html" for post in posts}
 
 
+def reject_proto_keys(value: object) -> None:
+    # js/data.js is a JS object literal, where a "__proto__" key sets the prototype instead of
+    # adding a field, so values under it would reach the page without being validated.
+    if isinstance(value, dict):
+        if "__proto__" in value:
+            raise SiteError('"__proto__" cannot be a key in data/projects.json')
+        value = list(value.values())
+    if isinstance(value, list):
+        for child in value:
+            reject_proto_keys(child)
+
+
 def validate_site(site: dict, root: Path = ROOT, generated_pages: set[str] | None = None) -> None:
+    reject_proto_keys(site)
     if generated_pages is None:
         generated_pages = generated_page_urls(load_posts(root))
     seen: set[str] = set()

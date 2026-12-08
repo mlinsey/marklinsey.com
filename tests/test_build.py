@@ -67,6 +67,9 @@ def test_list_page_contains_all_projects_and_posts(site):
         (lambda m: m.update(links=[{"label": "x", "url": "blog/https://example.com"}]), "no blog page"),
         (lambda m: m.update(items=[{"name": "n", "blurb": "b", "url": "blog/no-such-post.html"}]), "no blog page"),
         (lambda m: m.update(blurb=" "), "missing blurb"),
+        # In js/data.js "__proto__" sets the prototype, so values under it would skip validation.
+        (lambda m: m.update({"__proto__": {"links": [{"label": "x", "url": "javascript:alert(1)"}]}}), "__proto__"),
+        (lambda m: m.update(items=[{"name": "n", "blurb": "b", "__proto__": {"url": "javascript:alert(1)"}}]), "__proto__"),
     ],
 )
 def test_bad_landmarks_are_rejected(site, change, message):
