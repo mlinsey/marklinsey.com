@@ -17,7 +17,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BLEND_OUT = os.path.join(ROOT, "art", "tsuki.blend")
 GLB_OUT = os.path.join(ROOT, "assets", "tsuki.glb")
 ARGS = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
-RENDER_DIR = ((ARGS[ARGS.index("--render")+1:] or ["/tmp"])[0] if "--render" in ARGS else None)
+# --render needs its directory: writing fixed file names into a shared /tmp is unsafe.
+if ARGS[-1:] == ["--render"]:
+    sys.exit("make_tsuki.py: --render needs a directory")
+RENDER_DIR = ARGS[ARGS.index("--render")+1] if "--render" in ARGS else None
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 # The brindle comes from Perlin noise, whose permutation Blender shuffles at
