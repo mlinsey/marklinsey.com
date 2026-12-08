@@ -52,6 +52,21 @@ def test_list_page_contains_all_projects_and_posts(site):
     assert list_html.index("Ownthread") < list_html.index("BeanMap")
 
 
+def test_generated_pages_escape_post_and_project_text():
+    hostile = '"><script>alert(1)</script> & co'
+    post = {"slug": "a-post", "title": hostile, "date": "2026-01-02", "summary": hostile, "body": "<p>Hi</p>"}
+    mark = {
+        "id": "x", "name": hostile, "blurb": hostile, "district": "main", "status": "live",
+        "links": [{"label": hostile, "url": "https://example.com/?q=" + hostile}],
+        "items": [{"name": hostile, "blurb": hostile, "url": "https://example.com/?q=" + hostile}],
+    }
+    pages = [build.render_post(post), build.render_blog_index([post]), build.render_list({"landmarks": [mark]}, [post])]
+    for page in pages:
+        assert "<script" not in page
+        assert '"&gt;' not in page  # a quote left raw would end the attribute early
+        assert "&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt; &amp; co" in page
+
+
 @pytest.mark.parametrize(
     "change, message",
     [
