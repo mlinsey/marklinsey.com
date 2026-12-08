@@ -1090,6 +1090,7 @@ def check_pointer_focus(browser):
 def check_no_script(browser):
     context = browser.new_context(java_script_enabled=False)
     page = context.new_page()
+    page.route(lambda url: url.startswith(("http:", "https:")), lambda route: route.abort())
     page.goto((ROOT / "index.html").as_uri())
     assert page.locator("#loading").is_hidden()
     for name in ["Blog", "List"]:
