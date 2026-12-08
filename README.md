@@ -74,6 +74,8 @@ git config user.email "kurage@superfastjellyfish.org"
 git config core.hooksPath .githooks
 ```
 
+Ship a reviewed pull request by fast-forwarding main to it as kurage (`git push origin <branch>:main`); GitHub then marks the PR merged. Don't use GitHub's merge or Update branch buttons, `gh pr merge`, or the Pages custom-domain Save button: each writes a commit as the clicking account, which `./checkup.sh` rejects for good because it checks all history.
+
 Run the browser smoke tests in installed Google Chrome with `uv run tests/tsuki_smoke.py`.
 
 ## Vendored scripts
