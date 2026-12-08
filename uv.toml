@@ -1,0 +1,4 @@
+# Supply-chain cooldown: resolve only PyPI releases at least a week old, transitive ones
+# included. Applies to every uv command run from this directory (uv 0.9.17 or newer).
+# For a release you need sooner, pass --exclude-newer "1 day" to that one command.
+exclude-newer = "7 days"
