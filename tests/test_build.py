@@ -3,6 +3,7 @@ import json
 import re
 import subprocess
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -23,17 +24,49 @@ def test_real_site_is_valid_and_built(site):
     assert build.stale_files(build.build_outputs()) == []
 
 
+class PageResources(HTMLParser):
+    """The link/script URLs a page loads, and the CSS in its <style> blocks and style attributes."""
+
+    def __init__(self, text):
+        super().__init__()
+        self.urls, self.css, self.in_style = [], [], False
+        self.feed(text)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        for name, value in attrs:
+            if tag in ("link", "script") and name in ("href", "src") and value is not None:
+                self.urls.append(value)
+            if name == "style" and value:
+                self.css.append(value)
+        self.in_style = tag == "style"
+
+    def handle_endtag(self, tag):
+        self.in_style = False
+
+    def handle_data(self, data):
+        if self.in_style:
+            self.css.append(data)
+
+
+def assert_css_is_local(css, base, where):
+    assert "@import" not in css.lower(), where
+    for _, url in re.findall(r"url\(\s*(['\"]?)(.*?)\1\s*\)", css, flags=re.I):
+        assert (base / url).is_file(), f"{where}: {url} is missing"
+
+
 def test_pages_load_nothing_from_other_origins():
-    # Fonts are self-hosted, so opening a page sends nothing to a third party.
+    # Fonts are self-hosted, so opening a page sends nothing to a third party:
+    # every stylesheet, script and CSS url() is a file in the repo.
     pages = [ROOT / "index.html", ROOT / "list.html", *sorted((ROOT / "blog").glob("*.html"))]
-    external = re.compile(r"<(?:link|script)\b[^>]*\b(?:href|src)\s*=\s*[\"']?\s*(?:https?:)?//", re.I)
     for page in pages:
-        assert not external.search(page.read_text()), page.name
+        found = PageResources(page.read_text())
+        for url in found.urls:
+            assert (page.parent / url).is_file(), f"{page.name}: {url} is not a file in the repo"
+        for css in found.css:
+            assert_css_is_local(css, page.parent, page.name)
     for sheet in (ROOT / "css").glob("*.css"):
-        text = sheet.read_text()
-        assert "@import" not in text.lower(), sheet.name
-        for _, url in re.findall(r"url\(\s*(['\"]?)(.*?)\1\s*\)", text, flags=re.I):
-            assert (sheet.parent / url).is_file(), f"{sheet.name}: {url} is missing"
+        assert_css_is_local(sheet.read_text(), sheet.parent, sheet.name)
 
 
 # .gitattributes hides this file's diff from git and the model reviewers,
