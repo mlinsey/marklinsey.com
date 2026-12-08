@@ -156,6 +156,7 @@ def test_post_front_matter_and_markdown(tmp_path):
         ("---\ntitle: T\ndate: 2026-01-02\n---\nbody", "needs summary"),
         ("---\ntitle: T\ndate: tomorrow\nsummary: S\n---\nbody", "YYYY-MM-DD"),
         ("---\ntitle: T\ndate: 2026-01-02\nsummary: S\n---\n<BASE target=\"_blank\">", "<base> element"),
+        ("---\ntitle: T\ndate: 2026-01-02\nsummary: S\n---\n<div>\n<base", "<base> element"),
     ],
 )
 def test_bad_posts_are_rejected(tmp_path, text, message):
@@ -163,6 +164,12 @@ def test_bad_posts_are_rejected(tmp_path, text, message):
     post.write_text(text)
     with pytest.raises(build.SiteError, match=message):
         build.parse_post(post)
+
+
+def test_base_card_is_not_a_base_element(tmp_path):
+    post = tmp_path / "a-post.md"
+    post.write_text("---\ntitle: T\ndate: 2026-01-02\nsummary: S\n---\n<base-card>hi</base-card>")
+    assert "<base-card>" in build.parse_post(post)["body"]
 
 
 def test_generated_pages_cannot_run_script():

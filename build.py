@@ -125,7 +125,9 @@ def parse_post(path: Path) -> dict:
         raise SiteError(f"{path.name}: file name must be lowercase-with-dashes")
     body = markdown.markdown(match.group(2), extensions=["fenced_code", "smarty"])
     # The page's CSP blocks a <base> href but not its target, which would retarget every link.
-    if re.search(r"<base\b", body, flags=re.I):
+    # Match where an HTML tokenizer ends the tag name (whitespace, /, > or the end of the body),
+    # so <base-card> passes. <base> in a comment is still refused: comment parsing has bypasses.
+    if re.search(r"<base(?![^\t\n\f\r />])", body, flags=re.I):
         raise SiteError(f"{path.name}: posts cannot contain a <base> element")
     return {
         "slug": path.stem,
