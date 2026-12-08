@@ -123,12 +123,16 @@ def parse_post(path: Path) -> dict:
         raise SiteError(f"{path.name}: date must be YYYY-MM-DD") from error
     if not SLUG.fullmatch(path.stem):
         raise SiteError(f"{path.name}: file name must be lowercase-with-dashes")
+    body = markdown.markdown(match.group(2), extensions=["fenced_code", "smarty"])
+    # The page's CSP blocks a <base> href but not its target, which would retarget every link.
+    if re.search(r"<base\b", body, flags=re.I):
+        raise SiteError(f"{path.name}: posts cannot contain a <base> element")
     return {
         "slug": path.stem,
         "title": meta["title"],
         "date": day.isoformat(),
         "summary": meta["summary"],
-        "body": markdown.markdown(match.group(2), extensions=["fenced_code", "smarty"]),
+        "body": body,
     }
 
 
@@ -154,6 +158,7 @@ def page(title: str, description: str, body: str, *, root_prefix: str = "../", f
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{html.escape(title)}</title>
   <meta name="description" content="{html.escape(description, quote=True)}">

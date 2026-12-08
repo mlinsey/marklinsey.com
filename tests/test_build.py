@@ -126,6 +126,7 @@ def test_post_front_matter_and_markdown(tmp_path):
         ("no front matter", "front matter block"),
         ("---\ntitle: T\ndate: 2026-01-02\n---\nbody", "needs summary"),
         ("---\ntitle: T\ndate: tomorrow\nsummary: S\n---\nbody", "YYYY-MM-DD"),
+        ("---\ntitle: T\ndate: 2026-01-02\nsummary: S\n---\n<BASE target=\"_blank\">", "<base> element"),
     ],
 )
 def test_bad_posts_are_rejected(tmp_path, text, message):
@@ -133,6 +134,12 @@ def test_bad_posts_are_rejected(tmp_path, text, message):
     post.write_text(text)
     with pytest.raises(build.SiteError, match=message):
         build.parse_post(post)
+
+
+def test_generated_pages_cannot_run_script():
+    # Markdown passes raw HTML through, so every page build.py writes forbids script, plugins and <base>.
+    head = build.page("T", "d", "").split("</head>")[0]
+    assert """<meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; base-uri 'none'">""" in head
 
 
 def test_post_file_name_must_be_exactly_a_slug(tmp_path):
