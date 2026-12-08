@@ -1,4 +1,9 @@
 /* Paper pages: the TsukiLand plain directory (list.html) and The Gazette blog. */
+/* Self-hosted Google Fonts latin files, so a visit asks no third party for anything (licences in fonts/OFL.txt). */
+@font-face { font-family: 'Figtree'; src: url(fonts/Figtree.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: 'Spectral'; src: url(fonts/Spectral-500.woff2) format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Spectral'; src: url(fonts/Spectral-600.woff2) format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Spectral'; src: url(fonts/Spectral-500-italic.woff2) format('woff2'); font-weight: 500; font-style: italic; font-display: swap; }
 :root {
   --ink: #223834;
   --ink-soft: #435c56;

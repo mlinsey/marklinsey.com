@@ -141,13 +141,6 @@ def load_posts(root: Path = ROOT) -> list[dict]:
     return sorted(posts, key=lambda post: (post["date"], post["slug"]), reverse=True)
 
 
-FONTS = (
-    '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
-    '  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
-    '  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Spectral:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">'
-)
-
-
 def page(title: str, description: str, body: str, *, root_prefix: str = "../", footer: str | None = None) -> str:
     foot = footer or (
         f'<a href="{root_prefix}index.html">Back to TsukiLand</a>'
@@ -163,7 +156,6 @@ def page(title: str, description: str, body: str, *, root_prefix: str = "../", f
   <title>{html.escape(title)}</title>
   <meta name="description" content="{html.escape(description, quote=True)}">
   <link rel="icon" href="{root_prefix}assets/icon.svg">
-  {FONTS}
   <link rel="stylesheet" href="{root_prefix}css/site.css">
 </head>
 <body>

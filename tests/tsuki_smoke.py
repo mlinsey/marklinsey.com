@@ -20,6 +20,12 @@ TOYS = (
 )
 
 
+def check_fonts(page, fonts):
+    # The fonts are self-hosted; every https request is aborted, so this proves they load from disk.
+    assert page.evaluate("""fonts => Promise.all(fonts.map(font => document.fonts.load(font)))
+        .then(lists => lists.every(faces => faces.length > 0 && faces.every(face => face.status === 'loaded')))""", fonts), fonts
+
+
 def track_frames(page):
     page.add_init_script("""const raf = requestAnimationFrame.bind(window);
         window.frameTimes = [];
@@ -47,6 +53,7 @@ def check_list(browser):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("https://**/*", lambda route: route.abort())
     page.goto((ROOT / "list.html").as_uri())
+    check_fonts(page, ["400 16px Figtree", "700 16px Figtree", "500 16px Spectral", "600 16px Spectral", "italic 500 16px Spectral"])
     names = page.evaluate("[...document.querySelectorAll('h3')].map(h => h.firstChild.textContent.trim())")
     assert names[0] == "Ownthread", names
     for expected in (
@@ -98,6 +105,7 @@ def check_town(browser, width, height, density, motion):
     track_frames(page)
     page.goto((ROOT / "index.html").as_uri())
     page.wait_for_function("window.__play && __play.fps > 0")
+    check_fonts(page, ["400 16px Figtree", "700 16px Figtree", "600 16px Spectral"])
     check_resume(page)
     if (width, height) == (1280, 800):
 

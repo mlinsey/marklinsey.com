@@ -1,5 +1,6 @@
 import copy
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +21,19 @@ def site():
 def test_real_site_is_valid_and_built(site):
     build.validate_site(site)
     assert build.stale_files(build.build_outputs()) == []
+
+
+def test_pages_load_nothing_from_other_origins():
+    # Fonts are self-hosted, so opening a page sends nothing to a third party.
+    pages = [ROOT / "index.html", ROOT / "list.html", *sorted((ROOT / "blog").glob("*.html"))]
+    external = re.compile(r"<(?:link|script)\b[^>]*\b(?:href|src)\s*=\s*[\"']?\s*(?:https?:)?//", re.I)
+    for page in pages:
+        assert not external.search(page.read_text()), page.name
+    for sheet in (ROOT / "css").glob("*.css"):
+        text = sheet.read_text()
+        assert "@import" not in text.lower(), sheet.name
+        for _, url in re.findall(r"url\(\s*(['\"]?)(.*?)\1\s*\)", text, flags=re.I):
+            assert (sheet.parent / url).is_file(), f"{sheet.name}: {url} is missing"
 
 
 def test_ownthread_is_first_landmark(site):
