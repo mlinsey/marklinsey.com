@@ -40,21 +40,15 @@ class SiteError(Exception):
     """The site's source data is invalid."""
 
 
-def check_url(url: object, where: str, root: Path, generated_pages: set[str]) -> None:
+def check_url(url: object, where: str, generated_pages: set[str]) -> None:
+    # An allow-list: the town and list.html put these URLs straight into href.
     if not isinstance(url, str) or not url:
         raise SiteError(f"{where}: missing url")
-    if url.startswith(("https://", "mailto:")):
+    if url.startswith(("https://", "mailto:")) or url in generated_pages:
         return
     if url.startswith("blog/"):
-        if url not in generated_pages:
-            raise SiteError(f"{where}: {url!r} is no blog page this build generates")
-        return
-    if "://" in url or url.startswith("/"):
-        raise SiteError(f"{where}: {url!r} must be https, mailto or a relative path")
-    if url in generated_pages:
-        return
-    if not (root / url).exists():
-        raise SiteError(f"{where}: local file {url!r} does not exist")
+        raise SiteError(f"{where}: {url!r} is no blog page this build generates")
+    raise SiteError(f"{where}: {url!r} must be https://, mailto: or a page this build generates")
 
 
 def generated_page_urls(posts: list[dict]) -> set[str]:
@@ -80,12 +74,12 @@ def validate_site(site: dict, root: Path = ROOT, generated_pages: set[str] | Non
         for link in mark.get("links", []):
             if not link.get("label"):
                 raise SiteError(f"{where}: link without a label")
-            check_url(link.get("url"), where, root, generated_pages)
+            check_url(link.get("url"), where, generated_pages)
         for item in mark.get("items", []):
             if not item.get("name") or not item.get("blurb"):
                 raise SiteError(f"{where}: item needs a name and a blurb")
             if "url" in item:
-                check_url(item["url"], where, root, generated_pages)
+                check_url(item["url"], where, generated_pages)
     if not seen:
         raise SiteError("no landmarks")
 

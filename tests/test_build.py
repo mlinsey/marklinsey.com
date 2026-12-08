@@ -58,7 +58,11 @@ def test_list_page_contains_all_projects_and_posts(site):
         (lambda m: m.update(district="abyss"), "unknown district"),
         (lambda m: m.update(status="vaporware"), "unknown status"),
         (lambda m: m.update(links=[{"label": "x", "url": "http://insecure.example"}]), "must be https"),
-        (lambda m: m.update(links=[{"label": "x", "url": "missing/file.html"}]), "does not exist"),
+        (lambda m: m.update(links=[{"label": "x", "url": "index.html"}]), "must be https"),
+        (lambda m: m.update(links=[{"label": "x", "url": "javascript:alert(1)"}]), "must be https"),
+        (lambda m: m.update(links=[{"label": "x", "url": "JAVASCRIPT:alert(1)"}]), "must be https"),
+        (lambda m: m.update(links=[{"label": "x", "url": " javascript:alert(1)"}]), "must be https"),
+        (lambda m: m.update(items=[{"name": "n", "blurb": "b", "url": "data:text/html,<script>alert(1)</script>"}]), "must be https"),
         (lambda m: m.update(links=[{"label": "x", "url": "blog/no-such-post.html"}]), "no blog page"),
         (lambda m: m.update(links=[{"label": "x", "url": "blog/https://example.com"}]), "no blog page"),
         (lambda m: m.update(items=[{"name": "n", "blurb": "b", "url": "blog/no-such-post.html"}]), "no blog page"),
@@ -74,7 +78,7 @@ def test_bad_landmarks_are_rejected(site, change, message):
 
 def test_links_to_generated_post_pages_are_accepted(site):
     slug = build.load_posts()[0]["slug"]
-    site["landmarks"][0]["links"] = [{"label": "x", "url": f"blog/{slug}.html"}]
+    site["landmarks"][0]["links"] = [{"label": "x", "url": f"blog/{slug}.html"}, {"label": "y", "url": "list.html"}]
     site["landmarks"][0]["items"] = [{"name": "n", "blurb": "b", "url": f"blog/{slug}.html"}]
     build.validate_site(site)
 
