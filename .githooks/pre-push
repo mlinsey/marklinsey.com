@@ -15,13 +15,18 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   else
     range="${remote_sha}..${local_sha}"
   fi
+  # Capture first: a failure inside <(...) would be invisible to set -e and let the push through.
+  commits="$(git log --format=$'%H\t%ae\t%ce' "$range")" || {
+    echo "error: cannot list $range for $local_ref; run git fetch, then push again" >&2
+    exit 1
+  }
   while IFS=$'\t' read -r sha ae ce; do
     [[ -z "$sha" ]] && continue
     if [[ "$ae" != "$REQUIRED_EMAIL" ]] || [[ "$ce" != "$REQUIRED_EMAIL" && "$ce" != "noreply@github.com" ]]; then
       echo "error: refusing to push $sha ($local_ref): author=<$ae> committer=<$ce> (required: <$REQUIRED_EMAIL>)" >&2
       bad=1
     fi
-  done < <(git log --format=$'%H\t%ae\t%ce' "$range")
+  done <<< "$commits"
 done
 
 exit "$bad"
