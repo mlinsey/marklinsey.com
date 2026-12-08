@@ -64,7 +64,7 @@ Add `-- --render DIR` to the Blender command to write a turnaround and key frame
 ./checkup.sh
 ```
 
-Validates the data, confirms the generated files are current, runs the tests, syntax-checks the JavaScript, and verifies commit authorship (`kurage@superfastjellyfish.org`).
+Validates the data, confirms the generated files are current, checks the vendored scripts against their recorded hashes, runs the tests, syntax-checks the JavaScript, and verifies commit authorship (`kurage@superfastjellyfish.org`).
 
 On a fresh clone, enable the repo’s commit identity and hooks:
 
@@ -75,3 +75,29 @@ git config core.hooksPath .githooks
 ```
 
 Run the browser smoke tests in installed Google Chrome with `uv run tests/tsuki_smoke.py`.
+
+## Vendored scripts
+
+`index.html` loads two third-party scripts from `js/vendor/`. Git shows them as
+binary, so `js/vendor/SHA256SUMS` records their hashes and `./checkup.sh` fails
+when either file changes without that file changing too.
+
+- `three.min.js` is `build/three.min.js` from npm `three@0.149.0`, and
+  `three.LICENSE.txt` is that package's `LICENSE`.
+- `tsuki-gltf.min.js` is three.js r149's GLTFLoader bundled against the global
+  `THREE`. To rebuild it, run `npm install esbuild@0.28.2 three@0.149.0` in an
+  empty directory and create two files there. `entry.js` holds
+  `import { GLTFLoader } from './node_modules/three/examples/jsm/loaders/GLTFLoader.js'; window.TsukiGLTFLoader = GLTFLoader;`.
+  `shim.js` holds one `export const X = window.THREE.X;` line for each name
+  `GLTFLoader.js` imports from `three`, in source order, then the same for
+  `Float32BufferAttribute`, `InstancedBufferAttribute` and `TrianglesDrawMode`.
+  Then run:
+
+  ```sh
+  npx esbuild entry.js --bundle --minify --format=iife --alias:three=./shim.js \
+    --banner:js='/*! GLTFLoader and BufferGeometryUtils from three.js r149. MIT license, see three.LICENSE.txt. */' \
+    --outfile=tsuki-gltf.min.js
+  ```
+
+After replacing either script, run `shasum -a 256 js/vendor/*.min.js > js/vendor/SHA256SUMS`
+from the project root.

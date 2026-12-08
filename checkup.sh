@@ -7,6 +7,7 @@ cd "$(dirname "$0")"
 REQUIRED_EMAIL="kurage@superfastjellyfish.org"
 
 uv run build.py --check
+shasum -a 256 --check --quiet js/vendor/SHA256SUMS
 uv run --with pytest --with numpy --with 'markdown>=3.6' pytest -q tests
 for file in js/*.js; do
   node --check "$file"
