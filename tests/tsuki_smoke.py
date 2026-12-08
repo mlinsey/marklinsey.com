@@ -434,6 +434,34 @@ def open_toy_page(browser, landmark, width=1280, height=800, motion="no-preferen
     return page, errors
 
 
+HIDE_TAB = """() => {
+    Object.defineProperty(document, 'hidden', {value: true, configurable: true});
+    document.dispatchEvent(new Event('visibilitychange'));
+}"""
+SHOW_TAB = "() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); }"
+
+
+def open_mic_toy(browser, deferred=False):
+    """Commander at its marker, with a real MediaStream for a microphone; deferred waits for __grant()."""
+    page, errors = open_toy_page(browser, "commander")
+    page.evaluate("""deferred => {
+        window.__stopped = 0;
+        Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: () => new Promise(grant => {
+            window.__grant = () => {
+                const stream = new AudioContext().createMediaStreamDestination().stream;
+                for (const track of stream.getTracks()) {
+                    const stop = track.stop.bind(track);
+                    track.stop = () => { window.__stopped++; stop(); };
+                }
+                grant(stream);
+            };
+            if (!deferred) window.__grant();
+        }) } });
+    }""", deferred)
+    stand_at_marker(page)
+    return page, errors
+
+
 def walk_to_marker(page):
     """Walk from the doorstep to the brass marker with the arrow key."""
     page.evaluate("__steer('marker')")
@@ -838,6 +866,57 @@ def check_toy_edges(browser):
     mic.click()
     page.wait_for_function("window.__stopped === 1")
     assert mic.is_hidden()
+    assert not errors, errors
+
+    # A hidden tab never keeps the microphone. The toy starts over where Tsuki stands, offering the mic again,
+    # even once Tsuki has wandered off the marker.
+    page, errors = open_mic_toy(browser)
+    mic = page.locator("#toy-buttons button", has_text="Use your mic")
+    mic.click()
+    page.wait_for_function("document.querySelector('#toy-buttons button')?.textContent === 'Listening…'")
+    page.keyboard.press("b")
+    page.wait_for_function("document.querySelector('#toy-line').textContent.startsWith('They heard')")
+    page.evaluate("""() => {
+        const m = __marker(), a = __play.active;
+        Object.assign(__play.player, {x: (m.x + a.x) / 2, z: (m.z + a.z) / 2, vx: 0, vz: 0});
+    }""")
+    page.wait_for_timeout(300)
+    away = "Math.hypot(__play.player.x - __marker().x, __play.player.z - __marker().z) > 2.1"
+    assert page.evaluate(f"__play.active?.id === 'commander' && {away}"), "Off the marker, still in the plot"
+    page.evaluate(HIDE_TAB)
+    assert page.evaluate("window.__stopped === 1 && __play.toy?.state === 'playing'")
+    assert line(page) == "Eight soldiers, awaiting orders."
+    page.evaluate(SHOW_TAB)
+    assert mic.is_visible() and mic.is_enabled()
+    assert page.evaluate(f"__play.toy?.state === 'playing' && {away}")
+    assert not errors, errors
+
+    # A permission grant that arrives after the tab is hidden is released at once.
+    page, errors = open_mic_toy(browser, deferred=True)
+    mic = page.locator("#toy-buttons button", has_text="Use your mic")
+    mic.click()
+    page.evaluate(HIDE_TAB)
+    page.evaluate("__grant()")
+    page.wait_for_function("window.__stopped === 1")
+    assert page.evaluate("__play.toy?.state === 'playing'")
+    page.evaluate(SHOW_TAB)
+    assert mic.is_visible() and mic.is_enabled()
+    assert not errors, errors
+
+    # Hiding during the win beat releases the mic and keeps the win for the return.
+    page, errors = open_mic_toy(browser)
+    page.locator("#toy-buttons button", has_text="Use your mic").click()
+    page.wait_for_function("document.querySelector('#toy-buttons button')?.textContent === 'Listening…'")
+    for _ in range(3):
+        page.keyboard.press("b")
+        page.wait_for_timeout(400)
+        if line(page).startswith("They heard “FORM UP!”"):
+            break
+    assert line(page).startswith("They heard “FORM UP!”"), "Won before hiding"
+    page.evaluate(HIDE_TAB)
+    assert page.evaluate("window.__stopped === 1 && __play.toy?.state === 'playing'"), "Still in the win beat"
+    page.evaluate(SHOW_TAB)
+    page.wait_for_function("document.querySelector('#find strong')?.textContent === 'Wheel Into Formation'")
     assert not errors, errors
 
     # Leaving during the win beat keeps the win; the army doesn't start over.

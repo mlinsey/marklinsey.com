@@ -1047,8 +1047,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     let stream = null;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } });
-      if (run !== mine || mine.state !== 'playing') {
+      if (run !== mine || mine.state !== 'playing' || document.hidden) {
         for (const track of stream.getTracks()) track.stop();
+        if (run === mine && mine.state === 'playing') restartWithoutMic();
         return false;
       }
       audio ||= new (window.AudioContext || window.webkitAudioContext)();
@@ -1083,6 +1084,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     for (const track of mic.stream.getTracks()) track.stop();
     mic.source.disconnect();
     mic = null;
+  }
+  // A hidden tab never keeps the microphone. A won toy just finishes its win beat on return;
+  // otherwise the toy starts over where it stands, offering the mic again.
+  function restartWithoutMic() {
+    if (run.beat >= 0) return stopListening();
+    const mark = run.mark;
+    endToy();
+    startToy(mark);
   }
   for (const button of document.querySelectorAll('[data-bark]')) {
     button.addEventListener('click', (event) => {
@@ -1548,6 +1557,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   window.addEventListener('hashchange', route);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      if (mic) restartWithoutMic();
       cancelAnimationFrame(frameId);
       frameId = null;
     } else begin();
