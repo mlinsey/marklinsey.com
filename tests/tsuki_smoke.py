@@ -1107,15 +1107,19 @@ if __name__ == "__main__":
     # Each scenario gets its own browser: in Chrome 157 with Playwright 1.65,
     # closing one page can take a shared browser down with it.
     with sync_playwright() as playwright:
-        with playwright.chromium.launch(channel="chrome") as browser:
+        def launch(**options):
+            # Playwright turns Chrome's sandbox off unless asked; these pages run in Mark's own Chrome.
+            return playwright.chromium.launch(channel="chrome", chromium_sandbox=True, **options)
+
+        with launch() as browser:
             check_list(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_landscape_cards(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_town(browser, 1280, 800, 1, "no-preference")
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_town(browser, 390, 844, 3, "reduce")
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             # Moving a project onto Main Street extends the street past six plots.
             extra = browser.new_page()
             extra.route("https://**/*", lambda route: route.abort())
@@ -1131,41 +1135,41 @@ if __name__ == "__main__":
             extra.wait_for_function("__play.active?.id === 'guest'")
             assert extra.locator("#talk h2").inner_text() == "Guest"
             assert extra.locator(".measure").text_content() == "New project."
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_toys_by_keyboard(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_toys_by_touch(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_toys_reduced(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_feed_filter(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_podcast_jingle(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_pocket_fitting(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_knight_drop(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_homework_press(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_toy_edges(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_gazette_interview(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_beanmap_shot(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_tsukiland_diorama(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_lens_swap(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_hosted(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_hosted(browser, town_glb_missing=True)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_pointer_focus(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             check_no_script(browser)
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             # The linked binary and the file-safe copy are exercised through their normal entry points.
             missing_model = browser.new_page()
             errors = []
@@ -1176,14 +1180,14 @@ if __name__ == "__main__":
             missing_model.wait_for_function("window.__play?.active?.id === 'ownthread'")
             assert missing_model.evaluate("__play.actor === null && !document.querySelector('#scene').hidden")
             assert not errors, errors
-        with playwright.chromium.launch(channel="chrome") as browser:
+        with launch() as browser:
             missing_art = browser.new_page()
             missing_art.route("**/assets/tsuki-art.js", lambda route: route.abort())
             missing_art.route("https://**/*", lambda route: route.abort())
             missing_art.goto((ROOT / "index.html").as_uri())
             missing_art.locator("#nogl a").wait_for(state="visible")
             assert "Something went wrong" in missing_art.locator("#nogl").inner_text()
-        with playwright.chromium.launch(channel="chrome", args=["--disable-webgl", "--disable-3d-apis"]) as browser:
+        with launch(args=["--disable-webgl", "--disable-3d-apis"]) as browser:
             page = browser.new_page()
             page.route("https://**/*", lambda route: route.abort())
             page.goto((ROOT / "index.html").as_uri())
