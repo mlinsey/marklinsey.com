@@ -36,6 +36,21 @@ def test_pages_load_nothing_from_other_origins():
             assert (sheet.parent / url).is_file(), f"{sheet.name}: {url} is missing"
 
 
+# .gitattributes hides this file's diff from git and the model reviewers,
+# so it may hold only WebP data URIs: nothing in it can run.
+PAINTED_ART = re.compile(
+    rb"// Painted environment textures embedded for local-file WebGL playback\.\n"
+    rb"window\.TsukiArt = \{\n"
+    rb'(?:  [a-z][a-z0-9]*: "data:image/webp;base64,[A-Za-z0-9+/]+={0,2}",\n)+'
+    rb"\};\n"
+)
+
+
+def test_painted_art_is_only_webp_data():
+    art = (ROOT / "assets" / "tsuki-art.js").read_bytes()
+    assert PAINTED_ART.fullmatch(art), 'assets/tsuki-art.js may hold only `name: "data:image/webp;base64,...",` lines'
+
+
 def test_ownthread_is_first_landmark(site):
     assert site["landmarks"][0]["id"] == "ownthread"
 
