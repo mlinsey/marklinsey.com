@@ -106,12 +106,17 @@ def check_welcome(browser, motion):
         page.wait_for_function("!__play.target")
         page.evaluate("""() => {
             const plot = __play.marks.find(mark => mark.id === 'ownthread');
-            Object.assign(__play.player, {x: plot.sx, z: plot.sz, vx: 0, vz: 0});
+            const marker = plot.exhibit.egg;
+            const x = plot.x + plot.nz * marker.x + plot.nx * marker.z;
+            const z = plot.z - plot.nx * marker.x + plot.nz * marker.z;
+            Object.assign(__play.player, {x, z, vx: 0, vz: 0});
         }""")
         page.wait_for_function("__play.active?.id === 'ownthread'")
-        assert card.is_visible()
+        assert card.evaluate("node => getComputedStyle(node).opacity === '1' && !__play.toy")
         page.wait_for_function("!document.querySelector('#talk').classList.contains('welcome')")
         assert page.locator("#talk h2").inner_text() == "Ownthread"
+        page.wait_for_function("__play.toy?.state === 'playing'")
+        assert page.locator("#town-announcement").text_content().startswith("Ownthread.")
     else:
         # Letters within the same word arrive separately, in reading order.
         letters = page.wait_for_function("""() => {

@@ -1066,6 +1066,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   } catch { /* Keep the cue state in memory when storage is unavailable. */ }
   markerCue.addEventListener('click', event => {
     if (!active?.exhibit.toy || (event.detail && suppressClick)) return;
+    if (talk.classList.contains('welcome')) showTalk(active);
     const spot = local(active, active.exhibit.egg);
     setTarget(spot.x, spot.z);
     focusOnArrive = null;
@@ -1080,6 +1081,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     stage.classList.toggle('game-on', run?.state === 'playing');
   };
   function startToy(mark) {
+    // Crossing a play marker while Mark is speaking must not hide his greeting.
+    if (talk.classList.contains('welcome')) return;
     if (!hasPlayed) {
       hasPlayed = true;
       try {
