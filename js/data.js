@@ -18,8 +18,14 @@ window.SITE = {
       "id": "beanmap",
       "name": "BeanMap",
       "district": "main",
-      "status": "active",
-      "blurb": "A city-by-city directory of the house espresso and espresso machine at each coffee shop, starting in Manhattan — with public evidence logs."
+      "status": "live",
+      "blurb": "A city-by-city directory of the house espresso and espresso machine at each coffee shop, starting in Manhattan — with public evidence logs.",
+      "links": [
+        {
+          "label": "Visit Espresso Map",
+          "url": "https://espressomap.app/"
+        }
+      ]
     },
     {
       "id": "tsukiland",
@@ -125,9 +131,13 @@ window.SITE = {
       "id": "crossboard",
       "name": "Crossboard",
       "district": "workshop",
-      "status": "active",
+      "status": "live",
       "blurb": "Chess, shogi, and xiangqi paired on one board. Shogi drops captured pieces back in; chess and xiangqi captures stay gone.",
       "links": [
+        {
+          "label": "Play Crossboard",
+          "url": "https://crossboardgame.com/"
+        },
         {
           "label": "Engine fork on GitHub",
           "url": "https://github.com/mlinsey/Fairy-Stockfish"
@@ -138,8 +148,14 @@ window.SITE = {
       "id": "commander",
       "name": "Commander",
       "district": "workshop",
-      "status": "active",
-      "blurb": "A 3D real-time strategy game in the browser that you command by voice and natural language. Shout at your army. It mostly listens."
+      "status": "live",
+      "blurb": "A 3D real-time strategy game in the browser that you command by voice and natural language. Shout at your army. It mostly listens.",
+      "links": [
+        {
+          "label": "Play Commander",
+          "url": "https://commander-aizh.onrender.com/"
+        }
+      ]
     },
     {
       "id": "crash",
@@ -170,8 +186,14 @@ window.SITE = {
       "id": "bench",
       "name": "MyBench",
       "district": "workshop",
-      "status": "active",
-      "blurb": "A personal benchmark for coding models. Real tasks, a code review with a little bad advice planted in it, and two blind judges."
+      "status": "live",
+      "blurb": "A personal benchmark for coding models. Real tasks, a code review with a little bad advice planted in it, and two blind judges.",
+      "links": [
+        {
+          "label": "Open Ownbench",
+          "url": "https://ownbench-app.onrender.com/"
+        }
+      ]
     }
   ],
   "posts": [

@@ -88,6 +88,18 @@ def test_ownthread_is_first_landmark(site):
     assert site["landmarks"][0]["id"] == "ownthread"
 
 
+@pytest.mark.parametrize(("project", "product_url"), [
+    ("beanmap", "https://espressomap.app/"),
+    ("crossboard", "https://crossboardgame.com/"),
+    ("commander", "https://commander-aizh.onrender.com/"),
+    ("bench", "https://ownbench-app.onrender.com/"),
+])
+def test_launched_project_links_to_its_public_product(site, project, product_url):
+    landmark = next(mark for mark in site["landmarks"] if mark["id"] == project)
+    assert landmark["status"] == "live"
+    assert landmark["links"][0]["url"] == product_url
+
+
 def test_every_landmark_has_town_copy_and_building(site):
     script = "global.window = {}; require('./js/tsuki-plots.js'); console.log(JSON.stringify(Object.keys(window.TsukiPlots.entries)))"
     entries = json.loads(subprocess.check_output(["node", "-e", script], cwd=ROOT))
