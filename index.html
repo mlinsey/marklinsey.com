@@ -39,45 +39,46 @@
       content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
       border: 6px solid transparent; border-top-color: #d7c59c;
     }
-    .talk { width: min(690px, calc(100% - 24px)); padding: 0; border: 0; background: none; box-shadow: none;
+    .talk { --portrait-size: clamp(72px, 8vw, 106px); width: min(920px, calc(100% - 32px)); max-height: 48%; padding: 0; border: 0; background: none; box-shadow: none;
       backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; border-radius: 20px; }
-    .speech { display: grid; grid-template-columns: 80px 1fr; gap: 16px; padding: 16px 20px;
+    .speech { display: grid; grid-template-columns: var(--portrait-size) minmax(0, 1fr); gap: clamp(14px, 2vw, 26px); padding: 18px 24px;
       background: linear-gradient(120deg, #304b49, #203936 75%); border: 2px solid #d7c59c; border-radius: 20px;
       box-shadow: inset 0 0 0 3px #354944; animation: scroll-in .44s cubic-bezier(.16,.86,.28,1) both; }
-    .speaker { align-self: start; margin-top: 2px; width: 80px; height: 80px; border-radius: 50%;
+    .speaker { align-self: start; margin-top: 2px; width: var(--portrait-size); height: var(--portrait-size); border-radius: 50%;
       border: 2px solid #e1d0a9; background: radial-gradient(ellipse at 32% 22%, #f3deae, var(--plot-color));
       display: grid; place-items: center; color: #293c35; font: 600 clamp(28px,5vw,48px)/1 var(--pixel); }
     .find-speaker { color: #e4d5ae; font: 600 11px/1.3 var(--ui); letter-spacing: .12em; text-transform: uppercase; }
-    .speech .speech-area { margin: 0 0 3px; color: #e4d5ae; font: 600 11px/1.3 var(--ui); letter-spacing: .12em; text-transform: uppercase; }
-    .speech h2 { padding: 0; margin: 0 0 5px; font: 600 clamp(22px,3vw,32px)/1.08 var(--pixel); letter-spacing: 0; color: #fff1cf; }
-    .speech .talk-text { display: grid; color: #f4efe3; line-height: 1.42; margin: 0 0 8px; }
+    .speech .speech-area { margin: 0 0 3px; color: #e4d5ae; font: 600 13px/1.3 var(--ui); letter-spacing: .1em; text-transform: uppercase; }
+    .speech h2 { padding: 0; margin: 0 0 5px; font: 600 clamp(26px,3vw,34px)/1.08 var(--pixel); letter-spacing: 0; color: #fff1cf; }
+    .speech .talk-text { display: grid; min-height: 2lh; align-content: start; color: #f4efe3; font: 500 clamp(21px, 2.15vw, 26px)/1.28 var(--ui); margin: 0 0 10px; }
     .talk-text > span { grid-area: 1/1; }
     .talk-text .measure { visibility: hidden; }
-    .word-pop { display: inline-block; animation: word-pop .18s ease-out both; }
-    @keyframes word-pop {
-      from { transform: translateY(.24em) scale(.94); }
-      58% { transform: translateY(-.11em) scale(1.035); }
-      to { transform: none; }
+    .measure-cues { display: grid; }
+    .measure-cues > span { grid-area: 1/1; }
+    .measure-cues b, .speech-previous { display: block; font-weight: inherit; }
+    .speech-previous { animation: phrase-settle .16s ease-out both; }
+    @keyframes phrase-settle { from { transform: translateY(.45em); } to { transform: none; } }
+    .speech-word { display: inline-block; white-space: nowrap; }
+    .glyph-pop { display: inline-block; animation: glyph-pop .18s ease-out both; }
+    @keyframes glyph-pop {
+      from { opacity: 0; transform: translateY(.25em) scale(.94); }
+      58% { opacity: 1; transform: translateY(-.1em) scale(1.045); }
+      to { opacity: 1; transform: none; }
     }
     .stage:has(.talk.welcome) .controls { visibility: hidden; }
-    .welcome .speech { background: linear-gradient(120deg, #fff1ce, #ecd8a9); border-color: #776043;
-      box-shadow: inset 0 0 0 3px #fff3d9; }
-    .welcome .speech h2 { color: #26483e; font-size: 23px; }
-    .welcome .talk-text { color: #303b32; }
-    .welcome-go { padding: 7px 15px; min-height: 40px; border: 0; border-radius: 20px;
-      background: #2e5146; color: #fff6dd; font: 600 14px/1.3 var(--ui); cursor: pointer; }
-    .welcome-go:hover, .welcome-go:focus-visible { background: #193c33; }
-    .welcome-go:focus-visible { outline: 2px solid #365347; outline-offset: 3px; }
-    @media (min-width: 980px) {
-      .talk.welcome { left: clamp(16px, 2vw, 34px); bottom: clamp(16px, 2vw, 34px);
-        width: min(440px, 36vw); transform: none; }
-      .welcome .speech { grid-template-columns: 88px 1fr; gap: 14px; }
-      .welcome .speaker { width: 88px; height: 88px; }
-    }
+    .welcome .speech { column-gap: clamp(11px, 1.25vw, 18px);
+      background: linear-gradient(110deg, rgb(17 34 28 / 94%), rgb(21 38 31 / 87%));
+      border-color: rgb(213 212 166 / 66%); box-shadow: inset 0 0 0 2px rgb(255 245 208 / 8%); }
+    .welcome .speech h2 { color: #ffe3a1; }
+    .welcome .talk-text { color: #fff8e6; font-weight: 600; }
+    .welcome-go { padding: 7px 18px; min-height: 44px; border: 0; border-radius: 20px;
+      background: #f1d49a; color: #22392f; font: 600 17px/1.3 var(--ui); cursor: pointer; }
+    .welcome-go:hover, .welcome-go:focus-visible { background: #fff3cd; }
+    .welcome-go:focus-visible { outline: 2px solid #fff5ce; outline-offset: 3px; }
     .speech .talk-note, .speech .talk-links { margin: 4px 0 0; }
     .speech details { font-size: .9em; margin: 6px 0; }
     .speech summary { color: #edd5a1; cursor: pointer; }
-    .speech .btn { padding: 6px 10px; border-radius: 5px; font-size: 13px; }
+    .speech .btn { padding: 9px 14px; border-radius: 6px; font-size: 16px; }
     /* The toy card and the discovery note share one column, so they stack rather than overlap. */
     .notes { position: absolute; top: clamp(64px,9vh,96px); left: clamp(12px,2vw,28px); z-index: 3; display: flex; flex-direction: column;
       align-items: flex-start; gap: 8px; width: min(380px, calc(100% - 24px)); pointer-events: none; }
@@ -120,29 +121,45 @@
     .game-on .notes { z-index: 5; }
     @keyframes toy-in { from { opacity: 0; transform: translateY(-10px); } }
     @keyframes scroll-in { from { opacity: 0; transform: translateY(80%) rotate(1deg); } 76% { transform: translateY(-3px); } }
-    @media (max-width: 599px), (orientation: landscape) and (max-height: 420px) {
-      .speech { grid-template-columns: 48px 1fr; gap: 9px; padding: 11px 13px; border-radius: 16px; }
-      .speaker { width: 48px; height: 48px; }
-      .speech .speech-area { font-size: 10px; }
-    }
+    /* On a phone the portrait and name share a header, leaving the entire line for speech. */
     @media (max-width: 599px) and (orientation: portrait) {
-      .welcome .speech { grid-template-columns: 64px 1fr; }
-      .welcome .speaker { width: 64px; height: 64px; }
+      .talk { --portrait-size: 64px; width: calc(100% - 16px); max-height: 55%; }
+      .speech { grid-template-columns: var(--portrait-size) minmax(0, 1fr) auto; gap: 3px 11px;
+        padding: 12px 14px; border-radius: 16px; }
+      .speech-copy { display: contents; }
+      .speaker { grid-column: 1; grid-row: 1 / span 2; align-self: center; margin: 0; }
+      .speech .speech-area, .speech h2 { grid-column: 2 / -1; margin: 0; }
+      .speech .speech-area { font-size: 11px; }
+      .speech .talk-text, .talk-body { grid-column: 1 / -1; }
+      .speech .talk-text { font-size: 20px; line-height: 1.27; margin: 5px 0; }
+      .welcome .speaker { grid-row: 1; }
+      .welcome .welcome-speaker { grid-column: 2; grid-row: 1; align-self: center; }
+      .welcome-go { grid-column: 3; grid-row: 1; align-self: center; padding: 6px 12px; font-size: 15px; }
     }
     @media (orientation: landscape) and (max-height: 420px) {
-      .talk.welcome { left: 8px; bottom: 8px; width: 42vw; max-height: calc(100% - 56px); transform: none; }
-      .welcome .speech { grid-template-columns: 46px 1fr; gap: 7px; padding: 10px; }
-      .welcome .speaker { width: 46px; height: 46px; }
-      .welcome .speech h2 { font-size: 19px; }
-      .welcome .talk-text { font-size: 14px; line-height: 1.34; }
-      .welcome-go { min-height: 36px; }
+      .talk { --portrait-size: 58px; width: calc(100% - 16px); max-height: 54%; }
+      .speech { gap: 12px; padding: 9px 14px; border-radius: 16px; }
+      .speech .speech-area { font-size: 11px; }
+      .speech h2 { font-size: 24px; margin-bottom: 3px; }
+      .speech .talk-text { font-size: 19px; line-height: 1.22; margin-bottom: 4px; }
+      .welcome .speech-copy, .speech-copy:has(.talk-links a:only-child, .talk-note) {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px;
+      }
+      .speech-copy .speech-area, .speech-copy h2 { grid-column: 1; }
+      .speech-copy .talk-text { grid-column: 1 / -1; grid-row: 3; }
+      .speech-copy .talk-body { grid-column: 2; grid-row: 1 / span 2; }
+
+      .welcome .talk-text { grid-row: 2; grid-column: 1 / -1; }
+      .welcome-go { grid-row: 1; grid-column: 2; min-height: 34px; padding: 4px 10px; font-size: 15px; }
     }
+    /* Keep Bark in the playable part of the viewport when a long project card opens. */
+    .stage:has(.talk:not([hidden])) .bark-fab { top: max(54px, calc(44% - 76px)); }
     @media (max-width: 599px) {
       .game-on .notes { top: 54px; left: 8px; width: calc(100% - 16px); }
       .toy { padding: 9px 11px 10px; }
       .toy-row { margin-top: 7px; }
     }
-    @media (prefers-reduced-motion: reduce) { .speech, .toy, .word-pop { animation: none; } .bark-fab:active, .toy-btn:active { transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .speech, .toy, .glyph-pop, .speech-previous { animation: none; } .bark-fab:active, .toy-btn:active { transform: none; } }
     [hidden] { display: none !important; }
     .nogl { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; color: #24372e; font: 500 18px/1.5 var(--ui); }
     #loading { z-index: 2; }

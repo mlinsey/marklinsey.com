@@ -7,7 +7,7 @@ from io import BytesIO
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 from playwright.sync_api import sync_playwright
 
@@ -76,13 +76,18 @@ def check_welcome(browser, motion):
     card = page.locator("#talk.welcome")
     card.wait_for()
     line = card.locator(".spoken")
-    full_text = card.locator(".measure").text_content()
+    speaker = card.locator(".speaker")
+    mouth = speaker.locator(".mark-mouth")
+    full_text = card.locator(".speech-copy > .visually-hidden").text_content()
     assert "project" in full_text.lower()
     assert "tsukiland" in card.inner_text().lower() or "tsukiland" in full_text.lower()
-    assert card.locator(".speaker").get_attribute("aria-hidden") == "true"
+    assert card.bounding_box()["width"] >= (viewport["width"] * .9 if portrait else 850)
+    assert line.evaluate("node => parseFloat(getComputedStyle(node).fontSize)") >= (20 if portrait else 24)
+    assert speaker.get_attribute("aria-hidden") == "true"
     if portrait:
         assert line.text_content() == full_text
-        assert card.locator(".speaking, .word-pop").count() == 0
+        assert card.locator(".glyph-pop").count() == 0
+        assert mouth.evaluate("node => !node.getAnimations().length && getComputedStyle(node).opacity === '0'")
         # A held first touch should go to the path visible under the finger. Closing
         # the card early shifts the camera and can move a roof under the same pixel.
         x, y = page.evaluate("""() => {
@@ -97,13 +102,33 @@ def check_welcome(browser, motion):
         page.wait_for_function("__play.target !== null")
         assert page.evaluate("Math.hypot(__play.target.x, __play.target.z - 21) < .15")
     else:
-        word = card.locator(".word-pop").first
-        word.wait_for()
-        assert word.evaluate("node => getComputedStyle(node).animationName !== 'none'")
-        assert card.locator(".speaker.speaking").evaluate("node => getComputedStyle(node).animationName === 'mark-speech'")
-        assert line.text_content() != full_text
-        page.wait_for_function("document.querySelector('.spoken').textContent === document.querySelector('.measure').textContent")
-        page.wait_for_function("!document.querySelector('.speaker.speaking')")
+        # Letters within the same word arrive separately, in reading order.
+        letters = page.wait_for_function("""() => {
+            const nodes = Array.from(document.querySelectorAll('.glyph-pop'));
+            return nodes.length >= 3 && nodes.map(node => {
+                const style = getComputedStyle(node);
+                return [style.animationName, parseFloat(style.animationDelay)];
+            });
+        }""").json_value()
+        assert all(name == "glyph-pop" for name, _ in letters)
+        assert len(letters) >= 2 and .05 <= letters[1][1] - letters[0][1] <= .09
+        page.wait_for_function("Number(getComputedStyle(document.querySelector('.mark-mouth')).opacity) > .3")
+        page.wait_for_function("""() => /[.!?]$/.test(document.querySelector('.speech-word')?.textContent ?? '')
+            && getComputedStyle(document.querySelector('.mark-mouth')).opacity === '0'""")
+        page.wait_for_function("document.querySelector('.speech-previous')?.textContent.startsWith('Welcome')")
+        page.wait_for_function("""() => document.querySelector('.speech-current')?.textContent === 'We hid games in the courtyards!'
+            && !document.querySelector('.glyph-pop')""")
+        assert card.locator(".speech-previous").inner_text() == "Tap a building to explore my projects."
+        assert mouth.evaluate("node => !node.getAnimations().length && getComputedStyle(node).opacity === '0'")
+        # Compare what the visitor actually sees at rest and at peak articulation.
+        resting = Image.open(BytesIO(speaker.screenshot())).convert("RGB")
+        mouth.evaluate("node => node.style.opacity = '1'")
+        talking = Image.open(BytesIO(speaker.screenshot())).convert("RGB")
+        mouth.evaluate("node => node.style.removeProperty('opacity')")
+        change = ImageChops.difference(resting, talking).convert("L").point(lambda value: 255 if value > 12 else 0)
+        changed = change.getbbox()
+        assert changed and changed[1] > resting.height * .48 and changed[3] < resting.height * .9, changed
+        assert change.histogram()[255] > resting.width * resting.height * .003
         page.keyboard.press("Tab")
         assert page.locator(".skip").evaluate("node => node === document.activeElement")
         page.keyboard.press("Tab")

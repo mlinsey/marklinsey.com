@@ -813,11 +813,18 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const find = $('#find');
   const announcement = $('#town-announcement');
   function showTalk(mark) {
-    const badge = el('div', {class: 'speaker mark-portrait', 'aria-hidden': 'true'});
+    const mouth = el('span', {class: 'mark-mouth'});
+    const badge = el('div', {class: 'speaker mark-portrait', 'aria-hidden': 'true'}, [mouth]);
     const line = el('span', {class: 'spoken'});
     const walk = touchControls.matches ? 'Tap the path' : 'Use the arrow keys';
-    const text = mark ? mark.blurb : 'Welcome to TsukiLand! I’m Mark, and this is Tsuki, my French bulldog. ' +
-      walk + ' to walk with her, or tap a building to visit one of my projects. We hid games in the courtyards!';
+    const cues = mark ? [mark.blurb] : [
+      'Welcome to TsukiLand! I’m Mark.',
+      'This is Tsuki, my French bulldog.',
+      walk + ' to walk with her.',
+      'Tap a building to explore my projects.',
+      'We hid games in the courtyards!',
+    ];
+    const text = cues.join(' ');
     const copy = el('div', {class: 'speech-copy'});
     // Tab reaches the welcome before the roofs, and the toy controls after a project card.
     if (mark) {
@@ -828,10 +835,15 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       overlay.before(talk);
       copy.append(el('h2', {class: 'welcome-speaker', text: speakerName}));
     }
-    // Reserve the complete paragraph before revealing the first word. The live
-    // announcement speaks the whole line once, independent of the animation.
+    // Reserve the tallest pair of greeting lines so the camera stays steady as they roll.
+    const measure = el('span', {class: 'measure', text});
+    if (!mark && !reducedMotion) {
+      measure.classList.add('measure-cues');
+      measure.replaceChildren(...cues.map((cue, i) =>
+        el('span', {}, [el('b', {text: cues[i - 1] ?? ''}), cue])));
+    }
     copy.append(el('p', {class: 'visually-hidden', text}),
-      el('p', {class: 'talk-text', 'aria-hidden': 'true'}, [el('span', {class: 'measure', text}), line]));
+      el('p', {class: 'talk-text', 'aria-hidden': 'true'}, [measure, line]));
     if (mark) {
       copy.append(landmarkBody(mark));
     } else {
@@ -850,8 +862,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       line.textContent = text;
       typing = null;
     } else {
-      badge.classList.add('speaking');
-      typing = {line, badge, text, start: 0, next: 0};
+      typing = {line, mouth, cues, live: el('span', {class: 'speech-current'}), cueIndex: 0, start: 0, next: 0};
     }
   }
   function dismissWelcome() {
@@ -866,20 +877,42 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (!typing) return;
     const now = performance.now();
     if (now < typing.next) return;
-    const {line, badge, text, start} = typing;
+    const {line, mouth, cues, cueIndex, start} = typing;
+    const text = cues[cueIndex];
     if (start === text.length) {
-      line.textContent = text;
-      badge.classList.remove('speaking');
-      typing = null;
+      typing.live.textContent = text;
+      if (++typing.cueIndex === cues.length) typing = null;
+      else typing.start = 0;
       return;
+    }
+    if (start === 0) {
+      line.replaceChildren();
+      if (cueIndex) line.append(el('span', {class: 'speech-previous', text: cues[cueIndex - 1]}));
+      line.append(typing.live);
     }
     const space = text.indexOf(' ', start);
     const end = space < 0 ? text.length : space;
     const word = text.slice(start, end);
-    // Only the newest word needs an animated node. Earlier words settle into a single text run.
-    line.replaceChildren(text.slice(0, start), el('span', {class: 'word-pop', text: word}));
+    // Lay out the whole word before its first letter appears, so it can't jump to another row.
+    const glyphs = Array.from(word);
+    const letterMs = 68;
+    const liveWord = el('span', {class: 'speech-word'}, glyphs.map((letter, i) => {
+      const glyph = el('span', {class: 'glyph-pop', text: letter});
+      glyph.style.animationDelay = i * letterMs + 'ms';
+      return glyph;
+    }));
+    typing.live.replaceChildren(text.slice(0, start), liveWord);
     typing.start = space < 0 ? end : end + 1;
-    typing.next = now + 65 + Math.min(95, word.length * 9) + (/[.!?,]$/.test(word) ? 60 : 0);
+    // The mouth makes short beats during the incoming letters and rests at punctuation.
+    const duration = Math.max(115, glyphs.length * letterMs);
+    const beats = Math.max(1, Math.round(glyphs.length / 3));
+    mouth.animate([
+      {opacity: 0},
+      {opacity: Math.min(1, .4 + glyphs.length * .12), offset: .4},
+      {opacity: 0},
+    ], {duration: duration / beats, iterations: beats, easing: 'ease-in-out'});
+    const pause = /[.!?][”’"]?$/.test(word) ? 390 : /[,;:—]$/.test(word) ? 150 : 45;
+    typing.next = now + duration + pause;
   }
   const held = [];
   function showFind(title, text) {
@@ -1572,14 +1605,22 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         + (active.z - active.nx * focus.x + active.nz * focus.z - player.z) * fx, -3, 3) * .32 : 0;
     cam.offset = (cam.offset || 0) + (side - (cam.offset || 0)) * ease;
     camera.lookAt(player.x + fx * 2 - fz * cam.offset, player.y + cam.look, player.z + fz * 2 + fx * cam.offset);
-    // Slide the picture up while the dialogue box is open, so it covers grass and not the dog.
+    // Widen the lens as a dialogue fills the screen. Leave more space around the
+    // entrance gate than a courtyard exhibit, and keep Tsuki's paws above the text.
+    const panelTop = talk.offsetTop;
+    const dialogOpen = !talk.hidden && run?.state !== 'playing';
+    const baseField = portrait ? 62 : 50;
+    const extraRoom = talk.classList.contains('welcome') ? .04 : .25;
+    const room = dialogOpen ? clamp(panelTop / cssH + extraRoom, portrait ? .72 : .58, 1) : 1;
+    const field = room === 1 ? baseField : 2 * Math.atan(Math.tan(baseField * Math.PI / 360) / room) * 180 / Math.PI;
+    if (Math.abs(field - camera.fov) > .01) {
+      camera.fov += (field - camera.fov) * ease;
+      camera.updateProjectionMatrix();
+    }
     camera.updateMatrixWorld();
     v.set(player.x, player.y, player.z).project(camera);
     const footY = (.5 - v.y*.5)*cssH + (camera.view?.enabled ? camera.view.offsetY : 0);
-    const panelTop = talk.offsetTop;
-    const besideDog = talk.classList.contains('welcome') && talk.offsetLeft + talk.offsetWidth < cssW / 2;
-    const want = talk.hidden || besideDog || run?.state === 'playing' ? 0 : Math.min(cssH*.37,
-      Math.max(talk.offsetHeight*.45, footY - panelTop + 18));
+    const want = dialogOpen ? Math.max(0, footY - panelTop + 28) : 0;
     cam.lift += (want - cam.lift) * ease;
     camera.setViewOffset(cssW, cssH, 0, cam.lift, cssW, cssH);
     camera.updateMatrixWorld();
