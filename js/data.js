@@ -187,7 +187,7 @@ window.SITE = {
       "name": "MyBench",
       "district": "workshop",
       "status": "live",
-      "blurb": "A personal benchmark for coding models. Real tasks, a code review with a little bad advice planted in it, and two blind judges.",
+      "blurb": "My personal benchmark grew into Ownbench, where you compare coding models on your own work. Real tasks, a code review with a little bad advice planted in it, and two blind judges.",
       "links": [
         {
           "label": "Open Ownbench",

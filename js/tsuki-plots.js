@@ -15,7 +15,7 @@ window.TsukiPlots = (() => {
     crossboard: ['Crossboard', 'Dropstone Court', '#aa785b', 'Fancy a match? I pair chess, shogi, and xiangqi on one site. Shogi drops its captures back into play; chess and xiangqi captures stay gone. Your move, Tsuki.'],
     commander: ['Commander', 'Bugler’s Green', '#a76150', 'Try giving my army an order. I’m building a 3D browser strategy game you command by voice. Tsuki, one bark is plenty. They’re standing right here.'],
     crash: ['Crash School', 'Tinker Quad', '#ce925e', 'Come see what I set myself for homework. I built crash courses in AI, robotics and fashion, with an LLM to grade them. Tsuki, that sleeve is for the fashion course.'],
-    bench: ['MyBench', 'Judges’ Yard', '#8b9aa3', 'I give coding models real work, then slip bad advice into the review. Two blind judges score the results. Can you two sniff out the trap?'],
+    bench: ['MyBench', 'Judges’ Yard', '#8b9aa3', 'MyBench grew into Ownbench. You give coding models real work, then slip bad advice into the review. Two blind judges score the results. Can you two sniff out the trap?'],
   };
   const halfWidth = 10;
   const back = -7;
