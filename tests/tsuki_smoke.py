@@ -83,7 +83,19 @@ def check_welcome(browser, motion):
     if portrait:
         assert line.text_content() == full_text
         assert card.locator(".speaking, .word-pop").count() == 0
-        card.locator(".welcome-go").tap()
+        # A held first touch should go to the path visible under the finger. Closing
+        # the card early shifts the camera and can move a roof under the same pixel.
+        x, y = page.evaluate("""() => {
+            const path = new THREE.Vector3(0, __play.height(0, 21), 21).project(__play.camera);
+            return [Math.round((1 + path.x) * innerWidth / 2), Math.round((1 - path.y) * innerHeight / 2)];
+        }""")
+        assert page.evaluate("([x, y]) => document.elementFromPoint(x, y)?.id === 'scene'", [x, y])
+        touch = page.context.new_cdp_session(page)
+        touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+        page.evaluate("async () => { for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame); }")
+        touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.wait_for_function("__play.target !== null")
+        assert page.evaluate("Math.hypot(__play.target.x, __play.target.z - 21) < .15")
     else:
         word = card.locator(".word-pop").first
         word.wait_for()
@@ -92,6 +104,10 @@ def check_welcome(browser, motion):
         assert line.text_content() != full_text
         page.wait_for_function("document.querySelector('.spoken').textContent === document.querySelector('.measure').textContent")
         page.wait_for_function("!document.querySelector('.speaker.speaking')")
+        page.keyboard.press("Tab")
+        assert page.locator(".skip").evaluate("node => node === document.activeElement")
+        page.keyboard.press("Tab")
+        assert card.locator(".welcome-go").evaluate("node => node === document.activeElement")
         page.keyboard.down("ArrowUp")
         page.wait_for_function("__play.player.speed > .5")
         page.keyboard.up("ArrowUp")
@@ -199,6 +215,8 @@ def check_town(browser, width, height, density, motion):
     page.wait_for_function("window.__play && __play.fps > 0")
     check_fonts(page, ["400 16px Figtree", "700 16px Figtree", "600 16px Spectral"])
     check_resume(page)
+    page.locator(".welcome-go").click()
+    page.wait_for_function("document.querySelector('#talk').hidden && __play.cam.lift < .1")
     if (width, height) == (1280, 800):
 
         # Recompute the overlap in screen space when an artist moves a building or changes the lens.

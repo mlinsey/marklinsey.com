@@ -1712,7 +1712,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   stage.addEventListener('pointerdown', (event) => {
     if (!event.isPrimary || event.button !== 0) return;
     const surface = event.target.closest('#scene, .mark, #marker-cue');
-    if (surface || event.target.closest('[data-bark]')) dismissWelcome();
+    if (event.target.closest('[data-bark]')) dismissWelcome();
     if (!surface) return;
     // A press on a building must not run the keyboard focus route; a click
     // focuses it below. Presses on the scene keep the browser's focus handling.
@@ -1725,6 +1725,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (press?.id !== event.pointerId) return;
     if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) press.dragged = true;
     if (press.dragged) {
+      dismissWelcome();
       cam.yaw -= (event.clientX - press.lastX) * 0.006;
       cam.face = null;
       cam.hold = 2.5;
@@ -1734,6 +1735,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   stage.addEventListener('pointerup', (event) => {
     if (press?.id !== event.pointerId) return;
     suppressClick = press.dragged;
+    // Keep the welcome framing through the press so this tap uses the view the visitor touched.
+    dismissWelcome();
     if (press.surface === canvas && !press.dragged) {
       const size = canvas.getBoundingClientRect();
       ray.setFromCamera({ x: ((event.clientX - size.left) / size.width) * 2 - 1, y: -((event.clientY - size.top) / size.height) * 2 + 1 }, camera);
