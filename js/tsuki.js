@@ -43,8 +43,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const districts = [
     district('lawn', 0, 10, 26, SITE.landmarks.filter(m => m.district === 'main').sort((a, b) => streetOrder(a) - streetOrder(b))),
     district('work', WORK.x, 12, 27, SITE.landmarks.filter(m => m.district === 'workshop')),
-    district('old', OLD.x, 8, 26, SITE.landmarks.filter(m => m.district === 'lantern')
-      .sort((a, b) => Number(b.id === 'lantern-podcasts') - Number(a.id === 'lantern-podcasts'))),
+    district('old', OLD.x, 8, 26, SITE.landmarks.filter(m => m.district === 'lantern')),
   ];
   const streetExtension = Math.max(0, -69 - Math.min(...districts.flatMap(d => d.rows)));
   const EDGE = { x: 4, z: -13 - streetExtension / 2, rx: 145, rz: 104 + streetExtension * .85 };
@@ -123,7 +122,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const marks = [];
   for (const district of districts) {
     district.marks.forEach((project, i) => {
-      const nx = i % 2 ? -1 : 1;
+      let nx = i % 2 ? -1 : 1;
+      // Face the Reader's beacon toward the junction without reordering keyboard stops.
+      if (district.zone === 'old' && i < 2) nx = -nx;
       const x = district.x - nx * 24, z = district.rows[Math.floor(i / 2)];
       const [name, area, accent, blurb] = Object.hasOwn(plots.entries, project.id)
         ? plots.entries[project.id] : [project.name, ZONE_NAMES[district.zone], '#758e7b', project.blurb];
@@ -316,7 +317,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     S(crest, '#cf964f', .23, 0, 2.13, 0);
     solids.push({ x: WORK.x, z: WORK.z, r: 1.4, tall: true });
     for (let i = 0; i < 7; i++) {
-      const a = ((i < 5 ? 42 + 30.667 * (i * 2 + 0.5) : i === 5 ? 22 : 338) * Math.PI) / 180;
+      // Fan out around the plaza's far side, leaving the cross-street and its turn open.
+      const a = (-24 + i * 38) * Math.PI / 180;
       const px = -8.4 * Math.cos(a);
       const pz = 8.4 * Math.sin(a);
       C(g, '#8a5a3a', 0.08, 0.1, 4.4, px, 2.2, pz, 6);
@@ -721,6 +723,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   let cssW = 1;
   let cssH = 1;
   const SPEED = 3.4;
+  const SPRINT_SPEED = 6.0;
   const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
   // ---------- overlay and dialogue ----------
@@ -905,7 +908,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const spot = local(mark, egg);
     egg.found = true;
     egg.reveal();
-    if (!sharedDiscovery && !reducedMotion && active === mark) {
+    if (!sharedDiscovery && active === mark) {
       glance = { mark, started: null };
     } else {
       actor?.notice('sniff', spot.x, spot.z);
@@ -1198,8 +1201,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (keys.has('ArrowDown') || keys.has('s')) iz -= 1;
     let ax = 0;
     let az = 0;
+    let pursuitSpeed = SPRINT_SPEED;
     const byHand = ix || iz;
-    if (byHand || !player.grounded) glance = null;
+    if ((byHand && glance?.started != null) || !player.grounded) glance = null;
     if (byHand) {
       cam.face = null;
       target = null;
@@ -1217,7 +1221,17 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const dx = goal.x - player.x;
       const dz = goal.z - player.z;
       const dist = Math.hypot(dx, dz);
-      if (target.path.length === 1 && dist < 0.25) {
+      const atGoal = target.path.length === 1 && dist < .25;
+      if (target.ballChase && throwTime < 1) {
+        // Let the ball pass her first, then follow just behind its moving position.
+        const ahead = (ball.position.z - player.z) * Math.sign(throwTo - throwFrom) - .75;
+        pursuitSpeed = Math.min(pursuitSpeed, Math.max(0, ahead) / Math.max(dt, .001));
+      }
+      if (target.ballChase && throwTime < 1 && (!pursuitSpeed || atGoal)) {
+        player.vx = player.vz = 0;
+        const watch = Math.atan2(ball.position.x - player.x, player.z - ball.position.z);
+        player.heading += angle(watch - player.heading) * (reducedMotion ? 1 : 1 - Math.exp(-8 * dt));
+      } else if (atGoal) {
         if (target.face !== undefined) {
           player.heading = target.face;
           if (!cam.hold) cam.face = target.face;
@@ -1231,7 +1245,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         az = dz / dist;
       }
     }
-    const top = target?.ballChase || keys.has('Shift') ? 6.0 : keys.has('c') ? 1.25 : SPEED;
+    const top = target?.ballChase ? pursuitSpeed : keys.has('Shift') ? SPRINT_SPEED : keys.has('c') ? 1.25 : SPEED;
     const planted = (ax || az) && actor?.plantForDirection(Math.atan2(ax, -az), player, dt);
     if (planted) {
       player.vx = player.vz = 0;
@@ -1344,10 +1358,24 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       }
     }
 
+    // On the first reveal she shares a three-quarter look with the visitor,
+    // then turns back to what she found. The follow camera stays in their hands.
+    if (glance && active !== glance.mark) glance = null;
+    if (glance && glance.started === null && !byHand && !target && player.speed < .3 && player.grounded) {
+      sharedDiscovery = true;
+      glance.started = clock;
+      glance.from = player.heading;
+      glance.toward = Math.atan2(camera.position.x - player.x, player.z - camera.position.z) - .58;
+      const focus = local(active, active.exhibit.focus || active.exhibit.egg);
+      glance.back = Math.hypot(focus.x - player.x, focus.z - player.z) > .15
+        ? Math.atan2(focus.x - player.x, player.z - focus.z) : active.yaw;
+      actor?.notice('discover', player.x, player.z);
+    }
+
     // Drift toward the walk direction unless the player is looking around.
     cam.hold = Math.max(0, cam.hold - dt);
     const walking = player.speed > 0.6;
-    if (cam.face !== null && !cam.hold) {
+    if (cam.face !== null && !cam.hold && !glance) {
       const diff = angle(cam.face - cam.yaw);
       cam.yaw += diff * (reducedMotion ? 1 : 1 - Math.exp(-4 * dt));
       if (Math.abs(diff) < .01 || reducedMotion) cam.face = null;
@@ -1369,27 +1397,15 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     contactShadow.rotation.z = player.heading;
     contactShadow.scale.setScalar(1 + lift * 0.12);
     contactShadow.material.opacity = 1 / (1 + lift * 0.85);
-    // On the first reveal she shares a three-quarter look with the visitor,
-    // then turns back to what she found. The follow camera stays in their hands.
-    if (glance && active !== glance.mark) glance = null;
-    if (glance && glance.started === null && !target && player.speed < .3 && player.grounded) {
-      sharedDiscovery = true;
-      glance.started = clock;
-      glance.from = player.heading;
-      glance.toward = Math.atan2(camera.position.x - player.x, player.z - camera.position.z) - .58;
-      const focus = local(active, active.exhibit.focus || active.exhibit.egg);
-      glance.back = Math.hypot(focus.x - player.x, focus.z - player.z) > .15
-        ? Math.atan2(focus.x - player.x, player.z - focus.z) : active.yaw;
-      actor?.notice('discover', player.x, player.z);
-    }
     if (actor) actor.pose(player, dt);
     if (glance && glance.started !== null) {
       const t = clock - glance.started;
       const turn = angle(glance.toward - glance.from);
-      player.heading = glance.from + turn * smooth(0, .42, t)
+      if (reducedMotion) player.heading = t < 1.04 ? glance.toward : glance.back;
+      else player.heading = glance.from + turn * smooth(0, .42, t)
         + angle(glance.back - glance.toward) * smooth(1.04, 1.6, t);
       if (t >= 1.6) glance = null;
-    } else if (!target && player.idle > .55 && player.grounded && atPond() && !active) {
+    } else if (!target && player.idle > .55 && player.idle < 1.6 && player.grounded && atPond() && !active) {
       const duckling = ducks[1].position;
       const bearing = Math.atan2(POND.x + duckling.x - player.x, player.z - POND.z - duckling.z);
       player.heading += angle(bearing - player.heading) * (reducedMotion ? 1 : 1 - Math.exp(-5 * dt));
@@ -1575,6 +1591,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     const onControl = event.target.closest && event.target.closest('a, button, summary');
     if (MOVE_KEYS.includes(key)) {
+      if (!event.repeat && key !== 'Shift' && key !== 'c') glance = null;
       keys.add(key);
       if (key.startsWith('Arrow')) event.preventDefault();
     } else if (key === ' ' && !onControl) {

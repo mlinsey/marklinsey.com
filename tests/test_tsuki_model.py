@@ -165,6 +165,29 @@ def test_rig_contract(model):
     assert nose > .4 and abs(rest[:, 0].mean()) < .02
 
 
+def test_forehead_preserves_portrait_texel_density(model):
+    """At the front of the exported skull the wrap must resolve the original folds."""
+    node = model.nodes[model.node('Cranium, stop and cheek folds')]
+    part = model.gltf['meshes'][node['mesh']]['primitives'][0]
+    paint = model.gltf['materials'][part['material']]['pbrMetallicRoughness']['baseColorTexture']
+    image = model.gltf['images'][model.gltf['textures'][paint['index']]['source']]
+    view = model.gltf['bufferViews'][image['bufferView']]
+    assert image['mimeType'] == 'image/png'
+    width, height = struct.unpack_from('>II', model.binary, view.get('byteOffset', 0) + 16)
+    points = model.accessor(part['attributes']['POSITION'])
+    uv = model.accessor(part['attributes']['TEXCOORD_0'])
+    front = np.flatnonzero(points[:, 2] > .65)
+
+    def nearest(x, y):
+        return front[np.argmin(np.sum((points[front, :2] - [x, y]) ** 2, axis=1))]
+
+    left, right = nearest(-.08, 1.035), nearest(.08, 1.035)
+    low, high = nearest(0, 1.), nearest(0, 1.10)
+    # The original frontal chart covers 0.67 by 0.477 model units in 640 by 448 texels.
+    assert width * abs(uv[right, 0] - uv[left, 0]) >= (points[right, 0] - points[left, 0]) * 640 / .67
+    assert height * abs(uv[high, 1] - uv[low, 1]) >= (points[high, 1] - points[low, 1]) * 448 / .477
+
+
 @pytest.mark.parametrize('clip', CLIPS)
 def test_paws_stay_on_or_above_the_ground(model, paws, clip):
     for time in model.times(clip):

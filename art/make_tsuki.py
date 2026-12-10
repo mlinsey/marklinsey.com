@@ -315,13 +315,28 @@ head=portrait_uv(rings('Cranium, stop and cheek folds',rows,body_paint))
 # Wrap the portrait around the round skull. Feather the photographed folds
 # into the torso's brindle and short hair at the temples and the lower jaw.
 # Baking the two coats here keeps the same single-texture material in glTF.
-def display_pixels(image):
+def linear_pixels(image):
     pixels = np.empty(len(image.pixels), dtype=np.float32)
     image.pixels.foreach_get(pixels)
-    return pixels.reshape(image.size[1], image.size[0], 4)
+    rgb = pixels.reshape(image.size[1], image.size[0], 4)[:, :, :3]
+    return np.where(rgb <= .04045, rgb / 12.92, ((rgb + .055) / 1.055) ** 2.4)
 
-portrait_pixels, hair_pixels = display_pixels(study), display_pixels(fur)
-texture_width, texture_height = 1024, 256
+
+def sample_row(image, x, y):
+    """Bilinear RGB at source pixel centers; the short-hair swatch tiles."""
+    height, width = image.shape[:2]
+    left = np.floor(x - .5).astype(int)
+    bottom = math.floor(y - .5)
+    dx, dy = (x - .5 - left)[:, None], y - .5 - bottom
+    low = image[bottom % height, left % width] * (1 - dx) + image[bottom % height, (left + 1) % width] * dx
+    high = image[(bottom + 1) % height, left % width] * (1 - dx) + image[(bottom + 1) % height, (left + 1) % width] * dx
+    return low * (1 - dy) + high * dy
+
+
+portrait_pixels, hair_pixels = linear_pixels(study), linear_pixels(fur)
+# At the widest part of the head this gives 326 texels/radian across the face;
+# the original 640-pixel frontal chart has ~298. Keep its folds at full density.
+texture_width, texture_height = 2048, 512
 coat = np.ones((texture_height, texture_width, 4), dtype=np.float32)
 longitude = ((np.arange(texture_width) + .5) / texture_width - .5) * math.tau
 for row_index in range(texture_height):
@@ -332,17 +347,16 @@ for row_index in range(texture_height):
     ring = [(width * math.sin(a), face_depth(width * math.sin(a), z)
              if math.cos(a) >= 0 else center - back * math.cos(a)) for a in angles]
     y = np.interp(longitude, angles, [point[1] for point in ring], period=math.tau)
-    brindle = np.asarray([pigment(px, py, z) for px, py in ring])
+    brindle = np.asarray([body_paint(px, py, z) for px, py in ring])
     base = np.stack([np.interp(longitude, angles, channel, period=math.tau) for channel in brindle.T], axis=1)
-    # Blender's byte image buffer is sRGB; pigment() returns linear albedo.
-    base = 1.055 * base ** (1 / 2.4) - .055
-    hair = hair_pixels[int(z * 4.2 * fur.size[1]) % fur.size[1],
-                       np.floor(y * 4.2 * fur.size[0]).astype(int) % fur.size[0], :3]
-    portrait = portrait_pixels[int(512 - (1 - (z - .70) / .477) * 448),
-                               ((x + .335) / .67 * 640).astype(int), :3]
+    hair = sample_row(hair_pixels, y * 4.2 * fur.size[0], z * 4.2 * fur.size[1])
+    portrait = sample_row(portrait_pixels, (x + .335) / .67 * 640, 512 - (1 - (z - .70) / .477) * 448)
     fade = np.clip((abs(longitude) - .84) / .88, 0, 1)
     face_weight = ((1 - fade * fade * (3 - 2 * fade)) * smoothstep(.741, .805, z))[:, None]
-    coat[row_index, :, :3] = base * hair * (1 - face_weight) + portrait * face_weight
+    # Multiply grain by pigment in linear light, as on the torso, and encode
+    # only the final blend for Blender's sRGB byte image.
+    linear = base * hair * (1 - face_weight) + portrait * face_weight
+    coat[row_index, :, :3] = np.where(linear <= .0031308, 12.92 * linear, 1.055 * linear ** (1 / 2.4) - .055)
 
 wrapped = bpy.data.images.new('Portrait blended into brindle', texture_width, texture_height)
 wrapped.pixels.foreach_set(coat.ravel())

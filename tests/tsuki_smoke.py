@@ -107,6 +107,16 @@ def check_wayfinding(page):
             if (!(faces.get(mark.name) > .99 && faces.get(mark.area) < -.99))
                 throw Error('Gate labels face the wrong way at ' + mark.name);
         }
+        const reader = document.querySelector(".mark[data-id='lantern-reader']");
+        if (reader.nextElementSibling?.dataset.id !== 'lantern-podcasts')
+            throw Error('Lantern keyboard tour starts out of order');
+        // Tsuki can walk the middle of the cross-street and turn onto Workshop Row.
+        for (const solid of __play.solids) {
+            const x = Math.max(64, Math.min(74, solid.x));
+            const z = Math.max(12, Math.min(25.5, solid.z));
+            if (Math.min(Math.hypot(solid.x-x, solid.z-25.5), Math.hypot(solid.x-74, solid.z-z)) < solid.r + .4)
+                throw Error('Workshop junction is blocked');
+        }
         const {camera, cam, player, height} = __play;
         Object.assign(player, {x: 0, z: 25.5, y: height(0, 25.5), vx: 0, vz: 0, speed: 0});
         // From the follow camera on the cross-street, the crown of each landmark must
@@ -577,22 +587,46 @@ def check_ball_chase(browser, motion):
         window.ball = actor.hero.parent.getObjectByName('TennisBall');
         Object.assign(player, {x: ball.position.x - 1, z: ball.position.z + 2, heading: 0});
         cam.yaw = 0;
+        // Sample the actual frames, including brief bounces and the instant
+        // of the sniff. Browser automation can miss these on a busy machine.
+        window.watchThrow = () => {
+            const fromZ = ball.position.z, playerZ = player.z;
+            const trace = window.throwTrace = {seen: false, peak: ball.position.y, earlyDrift: 0};
+            function sample() {
+                if (__play.target?.ballChase) {
+                    trace.seen = true;
+                    trace.peak = Math.max(trace.peak, ball.position.y);
+                    if (fromZ > playerZ && ball.position.z > playerZ) {
+                        trace.earlyDrift = Math.max(trace.earlyDrift, Math.abs(player.z - playerZ));
+                    }
+                } else if (trace.seen) {
+                    trace.catch = {z: ball.position.z, clip: actor.current,
+                        gap: Math.hypot(ball.position.x - player.x, ball.position.z - player.z)};
+                    return;
+                }
+                requestAnimationFrame(sample);
+            }
+            sample();
+        };
+        watchThrow();
         return ball.position.z;
     }""")
     page.keyboard.press("b")
-    page.wait_for_function("z => __play.target?.ballChase && ball.position.z > z + .25", arg=home_z)
-    end_z = page.evaluate("__play.target.z + .75")
+    page.wait_for_function("throwTrace.catch")
+    end_z = page.evaluate("throwTrace.catch.z")
+    assert end_z > home_z + 5
     if motion == "reduce":
         assert page.evaluate("ball.rotation.x === 0")
     else:
-        page.wait_for_function("ball.position.y > .35 && ball.rotation.x > 0")
-    page.wait_for_function("z => ball.position.z === z && !__play.target", arg=end_z)
-    assert page.evaluate("""Math.hypot(ball.position.x - __play.player.x, ball.position.z - __play.player.z) < 1.2""")
+        assert page.evaluate("throwTrace.peak > .35 && ball.rotation.x > 0")
+    assert page.evaluate("throwTrace.catch.gap < 1.2")
 
-    # Tap the resting ball to throw it back, then steer away before reaching it.
+    # Throw it back from the fountain side. Tsuki watches it pass, follows it
+    # home, and noses the resting ball instead of racing ahead and sniffing air.
     page.evaluate("""() => {
-        Object.assign(__play.player, {x: ball.position.x - 1, z: ball.position.z + 3, heading: 0});
-        Object.assign(__play.cam, {yaw: 0, face: null, hold: 3});
+        Object.assign(__play.player, {x: ball.position.x + .4, z: ball.position.z - 5, heading: Math.PI});
+        Object.assign(__play.cam, {yaw: Math.PI, face: null, hold: 3});
+        watchThrow();
     }""")
     page.wait_for_function("Math.abs(__play.actor.hero.position.z - __play.player.z) < .1")
     x, y = page.evaluate("""() => {
@@ -600,11 +634,18 @@ def check_ball_chase(browser, motion):
         return [(p.x + 1) * innerWidth / 2, (1 - p.y) * innerHeight / 2];
     }""")
     page.touchscreen.tap(x, y)
+    page.wait_for_function("throwTrace.catch")
+    assert page.evaluate("throwTrace.earlyDrift < .05")
+    assert page.evaluate("z => throwTrace.catch.z === z && throwTrace.catch.clip === 'sniff'", home_z)
+    assert page.evaluate("throwTrace.catch.gap < 1.2")
+
+    # Steering takes control back immediately on another throw.
+    page.keyboard.press("b")
     page.wait_for_function("__play.target?.ballChase")
     page.keyboard.down("ArrowRight")
     page.wait_for_function("!__play.target")
     page.keyboard.up("ArrowRight")
-    page.wait_for_function("z => ball.position.z === z", arg=home_z)
+    page.wait_for_function("z => ball.position.z === z", arg=end_z)
     assert page.evaluate("Math.abs(__play.player.z - ball.position.z) > 3 && !__play.toy")
 
 
@@ -797,27 +838,39 @@ def check_toys_by_touch(browser):
     assert not errors, errors
 
 
-def check_dog_attention(browser):
-    page, errors = open_toy_page(browser, "commander")
+def check_dog_attention(browser, motion):
+    page, errors = open_toy_page(browser, "commander", motion=motion)
     stand_at_marker(page)
+    # The reveal also cues the exhibit camera. Finish a manual orbit facing
+    # the other way; both cameras must still see the look throughout its hold.
+    page.evaluate("Object.assign(__play.cam, {yaw:__play.active.yaw+Math.PI, face:null, hold:0})")
+    page.wait_for_timeout(120)
     page.keyboard.press("x")
     sees_face = """() => {
         const {player, camera} = __play;
         const towards = Math.atan2(camera.position.x-player.x, player.z-camera.position.z);
         return Math.cos(player.heading - towards) > .54;
     }"""
-    page.wait_for_function(sees_face)
+    page.wait_for_function("__play.actor.current === 'discover'")
+    page.wait_for_timeout(650)
+    assert page.evaluate(sees_face)
     page.wait_for_function("""() => {
         const {player, active:m} = __play, f=m.exhibit.focus;
         const toward = Math.atan2(m.x+m.nz*f.x+m.nx*f.z-player.x, player.z-m.z+m.nx*f.x-m.nz*f.z);
         return Math.cos(player.heading - toward) > .98;
     }""")
     # A fresh reveal must give way to movement even while she faces us.
-    page.reload()
-    page.wait_for_function("window.__play?.active?.id === 'commander'")
+    # Enter an ordinary discovery with an arrow held, then stop by the marker.
+    page.goto((ROOT / "index.html").as_uri() + "?attention#github")
+    page.wait_for_function("window.__play?.active?.id === 'github'")
     page.evaluate(TOY_HELPERS)
-    stand_at_marker(page)
-    page.keyboard.press("x")
+    page.evaluate("__steer('marker')")
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("__play.active.exhibit.egg.found")
+    page.wait_for_timeout(100)
+    page.keyboard.up("ArrowUp")
+    page.evaluate("__unsteer()")
+    page.wait_for_function("__play.actor.current === 'discover'")
     page.wait_for_function(sees_face)
     page.keyboard.down("ArrowUp")
     page.wait_for_function("__play.player.speed > .8 && Math.cos(__play.player.heading-__play.cam.yaw) > .8")
@@ -1315,9 +1368,9 @@ if __name__ == "__main__":
             check_homework_press(browser)
         with launch() as browser:
             check_toy_edges(browser)
-        with launch() as browser:
-            check_dog_attention(browser)
         for motion in ("no-preference", "reduce"):
+            with launch() as browser:
+                check_dog_attention(browser, motion)
             with launch() as browser:
                 check_pond(browser, motion)
         with launch() as browser:
