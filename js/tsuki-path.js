@@ -52,7 +52,7 @@ window.TsukiPaths = function (bounds, edge, solids) {
     return -1;
   }
   const directions = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
-  return function route(start, end) {
+  function route(start, end) {
     if (clear(start, end, footRadius)) return [end];
     const first = closest(start, start);
     const last = closest(end, clear(end, end, footRadius) ? end : null);
@@ -84,5 +84,8 @@ window.TsukiPaths = function (bounds, edge, solids) {
       i = endIndex + 1;
     }
     return path;
-  };
+  }
+  // Sight needs an unobstructed centerline, without the walking clearance for paws.
+  route.hasSightline = (start, end) => clear(start, end, 0);
+  return route;
 };

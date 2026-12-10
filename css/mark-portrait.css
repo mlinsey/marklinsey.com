@@ -1,0 +1,23 @@
+.speaker.mark-portrait {
+  background-color: #b97846;
+  background-image: url("../assets/mark-dialogue.webp");
+  background-size: 300% 200%;
+  background-position: 50% 0;
+  background-repeat: no-repeat;
+  background-clip: padding-box;
+}
+
+/* Top row: relaxed, smiling, open vowel. Bottom row: rounded, half-open, blink.
+   Hold each painted pose, with short rests between the two spoken phrases. */
+@keyframes mark-speech {
+  0%, 35%, 79%, 100% { background-position: 0 0; }
+  8%, 58% { background-position: 50% 0; }
+  15%, 67% { background-position: 100% 0; }
+  24%, 44%, 90% { background-position: 50% 100%; }
+  30%, 51% { background-position: 0 100%; }
+  84% { background-position: 100% 100%; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mark-portrait.speaking { animation: mark-speech 1.7s steps(1, end) infinite; }
+}

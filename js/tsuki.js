@@ -260,6 +260,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   // ---------- the square, the yard and the bits between ----------
 
+  const squareBenches = [];
+
   {
     // The fountain, with the town lantern standing in it.
     const g = site(0, 0);
@@ -293,7 +295,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     solids.push({ x: 0, z: 0, r: 2.7, tall: true });
     for (let i = 0; i < 4; i++) {
       const a = i * 1.571 + 0.785;
-      bench(scene, Math.cos(a) * 7.2, Math.sin(a) * 7.2, Math.atan2(-Math.cos(a), -Math.sin(a))).position.y = 0;
+      squareBenches.push(bench(scene, Math.cos(a) * 7.2, Math.sin(a) * 7.2, Math.atan2(-Math.cos(a), -Math.sin(a))));
       solids.push({ x: Math.cos(a) * 7.2, z: Math.sin(a) * 7.2, r: 0.7 });
       if (i > 1) continue;
       const b = i * 1.92 + 0.61;
@@ -630,6 +632,45 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     add(ball, new T.TubeGeometry(new T.CatmullRomCurve3(seam, true), 48, .009, 5, true), mat('#ffffcf'));
   }
   let throwFrom = benchEnd, throwTo = benchEnd, throwTime = 1;
+  let ballSeen = false, wantsToNoseBall = false;
+  let ballGazeYaw = 0, spottedAt = -Infinity;
+  const ballSight = new T.Raycaster();
+  function noticeBall(byHand) {
+    ballGazeYaw = 0;
+    const dx = ball.position.x - player.x, dz = ball.position.z - player.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance > 10) {
+      ballSeen = false;
+      wantsToNoseBall = false;
+    }
+    if (distance > 8 || active || !player.grounded || throwTime < 1 || target?.ballChase) return;
+    const bearing = Math.atan2(dx, -dz);
+    const yaw = angle(player.heading - bearing);
+    if (Math.abs(yaw) > Math.PI * .36 || !walkingPath.hasSightline(player, ball.position)) return;
+    // The seats and backs extend beyond the round walking obstacles.
+    ballSight.ray.origin.set(player.x, player.y + .94, player.z);
+    ballSight.ray.direction.subVectors(ball.position, ballSight.ray.origin);
+    ballSight.far = ballSight.ray.direction.length();
+    ballSight.ray.direction.normalize();
+    if (ballSight.intersectObjects(squareBenches, false).length) return;
+    if (!ballSeen) {
+      ballSeen = true;
+      spottedAt = clock;
+      wantsToNoseBall = !target;
+      actor?.bark();
+      if (audio?.state === 'running') chirp('woof');
+      announcement.textContent = 'Tsuki spots the tennis ball!';
+    }
+    ballGazeYaw = clamp(yaw, -.95, .95);
+    if (!wantsToNoseBall || byHand || target || player.idle < .4 || clock - spottedAt < .4) return;
+    wantsToNoseBall = false;
+    if (distance < .95) {
+      actor?.notice('sniff', ball.position.x, ball.position.z);
+    } else {
+      setTarget(ball.position.x, ball.position.z);
+      if (target) target.ballApproach = true;
+    }
+  }
   function tossBall() {
     if (run || throwTime < 1 || !player.grounded) return false;
     const end = throwTo === benchEnd ? laneEnd : benchEnd;
@@ -637,6 +678,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     setTarget(ball.position.x, end - direction * .75, direction > 0 ? Math.PI : 0);
     if (!target) return false;
     target.ballChase = true;
+    ballSeen = true;
     focusOnArrive = null;
     throwFrom = throwTo;
     throwTo = end;
@@ -771,32 +813,70 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const find = $('#find');
   const announcement = $('#town-announcement');
   function showTalk(mark) {
-    const badge = el('div', { class: 'speaker', 'aria-hidden': 'true' }, el('span', { text: 'M' }));
-    const text = mark.blurb;
+    const badge = el('div', {class: 'speaker mark-portrait', 'aria-hidden': 'true'});
     const line = el('span', {class: 'spoken'});
-    // Reserve the complete line's height while it types. The live region reads
-    // it once and links remain in place even when the text wraps on a phone.
-    const bubble = el('article', {class: 'speech'}, [
-      badge, el('div', { class: 'speech-copy' }, [
-        el('p', { class: 'speech-area', text: speakerName + ' · ' + mark.area + ' · ' + STATUS[mark.status] }),
-        el('h2', { text: mark.name }),
-        el('p', { class: 'visually-hidden', text }),
-        el('p', { class: 'talk-text', 'aria-hidden': 'true' }, [el('span', { class: 'measure', text }), line]),
-        landmarkBody(mark),
-      ]),
-    ]);
-    talk.replaceChildren(bubble);
+    const walk = touchControls.matches ? 'Tap the path' : 'Use the arrow keys';
+    const text = mark ? mark.blurb : 'Welcome to TsukiLand! I’m Mark, and this is Tsuki, my French bulldog. ' +
+      walk + ' to walk with her, or tap a building to visit one of my projects. We hid games in the courtyards!';
+    const copy = el('div', {class: 'speech-copy'});
+    if (mark) {
+      copy.append(el('p', {class: 'speech-area', text: speakerName + ' · ' + mark.area + ' · ' + STATUS[mark.status]}),
+        el('h2', {text: mark.name}));
+    } else {
+      copy.append(el('h2', {class: 'welcome-speaker', text: speakerName}));
+    }
+    // Reserve the complete paragraph before revealing the first word. The live
+    // announcement speaks the whole line once, independent of the animation.
+    copy.append(el('p', {class: 'visually-hidden', text}),
+      el('p', {class: 'talk-text', 'aria-hidden': 'true'}, [el('span', {class: 'measure', text}), line]));
+    if (mark) {
+      copy.append(landmarkBody(mark));
+    } else {
+      const go = el('button', {class: 'welcome-go', type: 'button', text: 'Let’s explore'});
+      go.addEventListener('click', dismissWelcome);
+      copy.append(go);
+    }
+    talk.replaceChildren(el('article', {class: 'speech'}, [badge, copy]));
+    talk.classList.toggle('welcome', !mark);
+    talk.setAttribute('aria-label', mark ? 'Project dialogue' : 'Welcome from Mark');
     talk.scrollTop = 0;
     talk.hidden = false;
-    talk.style.setProperty('--plot-color', mark.accent);
-    announcement.textContent = speakerName + ' at ' + mark.area + '. ' + mark.name + '. ' + text;
+    talk.style.setProperty('--plot-color', mark?.accent ?? '#4e8f84');
+    announcement.textContent = (mark ? speakerName + ' at ' + mark.area + '. ' + mark.name : speakerName) + '. ' + text;
     if (reducedMotion) {
       line.textContent = text;
       typing = null;
     } else {
       badge.classList.add('speaking');
-      typing = {line, badge, text, shown: 0};
+      typing = {line, badge, text, start: 0, next: 0};
     }
+  }
+  function dismissWelcome() {
+    if (!talk.classList.contains('welcome')) return;
+    talk.hidden = true;
+    talk.classList.remove('welcome');
+    talk.replaceChildren();
+    typing = null;
+    announcement.textContent = '';
+  }
+  function updateSpeech() {
+    if (!typing) return;
+    const now = performance.now();
+    if (now < typing.next) return;
+    const {line, badge, text, start} = typing;
+    if (start === text.length) {
+      line.textContent = text;
+      badge.classList.remove('speaking');
+      typing = null;
+      return;
+    }
+    const space = text.indexOf(' ', start);
+    const end = space < 0 ? text.length : space;
+    const word = text.slice(start, end);
+    // Only the newest word needs an animated node. Earlier words settle into a single text run.
+    line.replaceChildren(text.slice(0, start), el('span', {class: 'word-pop', text: word}));
+    typing.start = space < 0 ? end : end + 1;
+    typing.next = now + 65 + Math.min(95, word.length * 9) + (/[.!?,]$/.test(word) ? 60 : 0);
   }
   const held = [];
   function showFind(title, text) {
@@ -862,12 +942,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   const walkingPath = window.TsukiPaths(EDGE, edge, solids);
   function setTarget(x, z, face) {
+    wantsToNoseBall = false;
     glance = null;
     cam.face = null;
     const path = walkingPath(player, {x, z});
     target = path.length ? { x, z, path, face, stuck: 0 } : null;
   }
   function goTo(mark, focusLinks) {
+    dismissWelcome();
     setTarget(mark.sx, mark.sz, mark.yaw);
     focusOnArrive = focusLinks && target ? mark.id : null;
   }
@@ -1221,7 +1303,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const dx = goal.x - player.x;
       const dz = goal.z - player.z;
       const dist = Math.hypot(dx, dz);
-      const atGoal = target.path.length === 1 && dist < .25;
+      const atGoal = target.path.length === 1 && dist < (target.ballApproach ? .9 : .25);
       if (target.ballChase && throwTime < 1) {
         // Let the ball pass her first, then follow just behind its moving position.
         const ahead = (ball.position.z - player.z) * Math.sign(throwTo - throwFrom) - .75;
@@ -1236,7 +1318,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
           player.heading = target.face;
           if (!cam.hold) cam.face = target.face;
         }
-        if (target.ballChase) actor?.notice('sniff', ball.position.x, ball.position.z);
+        if (target.ballChase || target.ballApproach) {
+          player.heading = Math.atan2(ball.position.x - player.x, player.z - ball.position.z);
+          actor?.notice('sniff', ball.position.x, ball.position.z);
+        }
         target = null;
         player.vx = 0;
         player.vz = 0;
@@ -1245,7 +1330,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         az = dz / dist;
       }
     }
-    const top = target?.ballChase ? pursuitSpeed : keys.has('Shift') ? SPRINT_SPEED : keys.has('c') ? 1.25 : SPEED;
+    const top = target?.ballChase ? pursuitSpeed : (target?.ballApproach || keys.has('Shift')) ? SPRINT_SPEED : keys.has('c') ? 1.25 : SPEED;
     const planted = (ax || az) && actor?.plantForDirection(Math.atan2(ax, -az), player, dt);
     if (planted) {
       player.vx = player.vz = 0;
@@ -1308,6 +1393,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const nearest = active && plots.contains(active, player.x, player.z, 0.18) ? active :
       marks.find(m => plots.contains(m, player.x, player.z)) || null;
     setActive(nearest);
+    noticeBall(byHand);
     if (active?.exhibit.egg) {
       const egg = active.exhibit.egg;
       const {x, z} = local(active, egg);
@@ -1349,14 +1435,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       find.hidden = true;
       if (held.length) showFind(...held.shift());
     }
-    if (typing) {
-      typing.shown = Math.min(typing.text.length, typing.shown + dt * 70);
-      typing.line.textContent = typing.text.slice(0, Math.floor(typing.shown));
-      if (typing.shown >= typing.text.length) {
-        typing.badge.classList.remove('speaking');
-        typing = null;
-      }
-    }
+    updateSpeech();
 
     // On the first reveal she shares a three-quarter look with the visitor,
     // then turns back to what she found. The follow camera stays in their hands.
@@ -1397,7 +1476,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     contactShadow.rotation.z = player.heading;
     contactShadow.scale.setScalar(1 + lift * 0.12);
     contactShadow.material.opacity = 1 / (1 + lift * 0.85);
-    let gazeYaw = 0;
+    let gazeYaw = ballGazeYaw;
     const watchingPond = !target && !active && player.idle > .55 && player.grounded && atPond();
     if (watchingPond) {
       const duckling = ducks[1].position;
@@ -1431,11 +1510,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     body.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
     body.position.y = Math.abs(Math.sin(stride)) * 0.06 * pace - 0.02 * sit;
     body.rotation.x = -0.34 * sit + (air ? -0.15 : 0);
-    const woof = barkTime > 0 ? Math.sin(Math.PI * Math.sqrt(1 - barkTime / 0.34)) : 0;
+    const barkPose = Math.max(barkTime, .34 - (clock - spottedAt));
+    const woof = barkPose > 0 ? Math.sin(Math.PI * Math.sqrt(1 - barkPose / .34)) : 0;
     head.rotation.x = 0.3 * sit + Math.sin(stride * 2) * 0.05 * pace + (sit > 0.5 ? Math.sin(t * 9) * 0.03 : 0) - woof * (reducedMotion ? 0.06 : 0.38);
     head.scale.setScalar(1 + woof * 0.06);
     head.rotation.z = active && sit > 0.5 ? Math.sin(t * 0.8) * 0.3 : 0;
-    head.rotation.y = watchingPond ? gazeYaw : sit > 0.5 && !active ? Math.sin(t * 0.5) * 0.4 : 0;
+    head.rotation.y = watchingPond || ballGazeYaw ? gazeYaw : sit > 0.5 && !active ? Math.sin(t * 0.5) * 0.4 : 0;
     ears.forEach((ear, i) => { ear.rotation.x = -0.25 * pace + Math.sin(stride * 2 + i) * 0.12 * pace + (air ? 0.4 : 0) + (Math.sin(t * 0.7 + i * 2) > 0.96 ? 0.3 : 0) - woof * 0.3; });
     tail.position.x = Math.sin(t * 16) * 0.035 * (sit > 0.5 || pace > 0.2 ? 1 : 0.3);
     tongue.visible = sit > 0.5 || pace > 0.7 || woof > 0.2;
@@ -1494,7 +1574,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     v.set(player.x, player.y, player.z).project(camera);
     const footY = (.5 - v.y*.5)*cssH + (camera.view?.enabled ? camera.view.offsetY : 0);
     const panelTop = talk.offsetTop;
-    const want = talk.hidden || run?.state === 'playing' ? 0 : Math.min(cssH*.37,
+    const besideDog = talk.classList.contains('welcome') && talk.offsetLeft + talk.offsetWidth < cssW / 2;
+    const want = talk.hidden || besideDog || run?.state === 'playing' ? 0 : Math.min(cssH*.37,
       Math.max(talk.offsetHeight*.45, footY - panelTop + 18));
     cam.lift += (want - cam.lift) * ease;
     camera.setViewOffset(cssW, cssH, 0, cam.lift, cssW, cssH);
@@ -1594,12 +1675,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     const onControl = event.target.closest && event.target.closest('a, button, summary');
+    if (MOVE_KEYS.includes(key) || [' ', 'b', 'q', 'e', 'Enter', 'Escape'].includes(key)) dismissWelcome();
     if (MOVE_KEYS.includes(key)) {
       if (!event.repeat && key !== 'Shift' && key !== 'c') glance = null;
       keys.add(key);
       if (key.startsWith('Arrow')) event.preventDefault();
     } else if (key === ' ' && !onControl) {
-      if (target?.ballChase) target = null;
+      wantsToNoseBall = false;
+      if (target?.ballChase || target?.ballApproach) target = null;
       if (player.grounded) {
         player.grounded = false;
         player.vy = 8.6;
@@ -1627,8 +1710,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   let press = null;
   let suppressClick = false;
   stage.addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
     const surface = event.target.closest('#scene, .mark, #marker-cue');
-    if (!surface || !event.isPrimary || event.button !== 0) return;
+    if (surface || event.target.closest('[data-bark]')) dismissWelcome();
+    if (!surface) return;
     // A press on a building must not run the keyboard focus route; a click
     // focuses it below. Presses on the scene keep the browser's focus handling.
     if (surface !== canvas) event.preventDefault();
@@ -1701,6 +1786,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       frameId = null;
     } else begin();
   });
+  if (!marks.some(mark => '#' + mark.id === location.hash)) showTalk(null);
   route(); // resize() draws the first frame.
   $('#loading').hidden = true;
   $('.controls').hidden = $('.hud-found').hidden = $('.bark-fab').hidden = false;

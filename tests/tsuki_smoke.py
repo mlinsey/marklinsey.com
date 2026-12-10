@@ -68,6 +68,40 @@ def check_list(browser):
     assert not errors, errors
 
 
+def check_welcome(browser, motion):
+    portrait = motion == "reduce"
+    viewport = {"width": 390, "height": 844} if portrait else {"width": 1280, "height": 800}
+    page = browser.new_page(viewport=viewport, reduced_motion=motion, has_touch=portrait, is_mobile=portrait)
+    page.goto((ROOT / "index.html").as_uri())
+    card = page.locator("#talk.welcome")
+    card.wait_for()
+    line = card.locator(".spoken")
+    full_text = card.locator(".measure").text_content()
+    assert "project" in full_text.lower()
+    assert "tsukiland" in card.inner_text().lower() or "tsukiland" in full_text.lower()
+    assert card.locator(".speaker").get_attribute("aria-hidden") == "true"
+    if portrait:
+        assert line.text_content() == full_text
+        assert card.locator(".speaking, .word-pop").count() == 0
+        card.locator(".welcome-go").tap()
+    else:
+        word = card.locator(".word-pop").first
+        word.wait_for()
+        assert word.evaluate("node => getComputedStyle(node).animationName !== 'none'")
+        assert card.locator(".speaker.speaking").evaluate("node => getComputedStyle(node).animationName === 'mark-speech'")
+        assert line.text_content() != full_text
+        page.wait_for_function("document.querySelector('.spoken').textContent === document.querySelector('.measure').textContent")
+        page.wait_for_function("!document.querySelector('.speaker.speaking')")
+        page.keyboard.down("ArrowUp")
+        page.wait_for_function("__play.player.speed > .5")
+        page.keyboard.up("ArrowUp")
+    assert page.locator("#talk").is_hidden()
+    page.goto((ROOT / "index.html").as_uri() + "?landmark#ownthread")
+    page.wait_for_function("window.__play?.active?.id === 'ownthread'")
+    assert page.locator("#talk h2").inner_text() == "Ownthread"
+    assert card.count() == 0
+
+
 def check_landscape_cards(browser):
     portrait = {"width": 390, "height": 844}
     page = browser.new_page(viewport=portrait, is_mobile=True, has_touch=True, reduced_motion="reduce")
@@ -576,6 +610,56 @@ def walk_to(page, spot):
     page.wait_for_function("s => Math.hypot(__play.player.x - s.x, __play.player.z - s.z) < .5", arg=spot, timeout=10000)
     page.keyboard.up("ArrowUp")
     page.evaluate("__unsteer()")
+
+
+def check_ball_sighting(browser, motion):
+    page = browser.new_page(viewport={"width": 760, "height": 580}, reduced_motion=motion)
+    count_audio(page)
+    page.goto((ROOT / "index.html").as_uri())
+    page.wait_for_function("window.__play?.actor && __play.fps > 0")
+    start_z = page.evaluate("""() => {
+        const {actor, player, cam} = __play;
+        window.ball = actor.hero.parent.getObjectByName('TennisBall');
+        window.stand = (dx, dz, heading = Math.atan2(-dx, dz)) => {
+            Object.assign(player, {x: ball.position.x + dx, z: ball.position.z + dz, heading, idle: 0, vx: 0, vz: 0});
+            Object.assign(cam, {yaw: heading, hold: 2, face: null});
+        };
+        window.woofs = [];
+        const bark = actor.bark, pose = actor.pose;
+        actor.bark = () => { woofs.push(player.speed); bark(); };
+        actor.pose = (...args) => {
+            if (player.speed > .5 && Math.abs(args[2]) > .08) window.lookedWhileMoving = true;
+            pose(...args);
+        };
+        return ball.position.z;
+    }""")
+    # Close, but behind her. Then facing it, with the fountain bench in between.
+    for placement in ("stand(0, 4, Math.PI)", "stand(4, -2.4)"):
+        page.evaluate(placement)
+        page.wait_for_function("__play.player.idle > .6")
+        assert page.evaluate("woofs.length === 0 && !__play.target")
+
+    page.evaluate("stand(-1.8, 9.5, 0)")
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("woofs.length && window.lookedWhileMoving")
+    assert page.evaluate("woofs.length === 1 && woofs[0] > .5 && !__play.target")
+    page.keyboard.up("ArrowUp")
+    page.wait_for_function("__play.target?.ballApproach")
+    page.keyboard.down("ArrowLeft")
+    page.wait_for_function("!__play.target")
+    page.keyboard.up("ArrowLeft")
+    # Turning back nearby must not immediately restart the interrupted approach.
+    page.evaluate("stand(-1, 4)")
+    page.wait_for_function("__play.player.idle > 1.5")
+    assert page.evaluate("woofs.length === 1 && !__play.target")
+
+    page.evaluate("stand(0, 12)")
+    page.wait_for_function("__play.player.idle > .3")
+    page.evaluate("stand(-1, 6)")
+    page.wait_for_function("woofs.length === 2 && __play.target?.ballApproach")
+    page.wait_for_function("!__play.target && __play.actor.current === 'sniff'")
+    assert page.evaluate("Math.hypot(ball.position.x - __play.player.x, ball.position.z - __play.player.z) < 1.4")
+    assert page.evaluate("z => ball.position.z === z && woofs.length === 2 && !window.__audioContexts", start_z)
 
 
 def check_ball_chase(browser, motion):
@@ -1328,6 +1412,9 @@ if __name__ == "__main__":
             # Playwright turns Chrome's sandbox off unless asked; these pages run in Mark's own Chrome.
             return playwright.chromium.launch(channel="chrome", chromium_sandbox=True, **options)
 
+        for motion in ("no-preference", "reduce"):
+            with launch() as browser:
+                check_welcome(browser, motion)
         with launch() as browser:
             check_list(browser)
         with launch() as browser:
@@ -1355,6 +1442,8 @@ if __name__ == "__main__":
         with launch() as browser:
             check_toys_by_keyboard(browser)
         for motion in ("no-preference", "reduce"):
+            with launch() as browser:
+                check_ball_sighting(browser, motion)
             with launch() as browser:
                 check_ball_chase(browser, motion)
         with launch() as browser:
