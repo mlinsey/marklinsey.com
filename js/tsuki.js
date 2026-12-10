@@ -776,8 +776,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (target) target.ballApproach = true;
     }
   }
+  function canThrowBall() {
+    return !run && throwTime >= 1 && player.grounded;
+  }
   function tossBall() {
-    if (run || throwTime < 1 || !player.grounded) return false;
+    if (!canThrowBall()) return false;
     const end = throwTo === benchEnd ? laneEnd : benchEnd;
     const direction = Math.sign(end - throwTo);
     setTarget(ball.position.x, end - direction * .75, direction > 0 ? Math.PI : 0);
@@ -1887,18 +1890,27 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
   function walkPoint() {
     const point = pickTerrain(ray);
-    return point && walkingPath.canStand(point) ? point : null;
+    if (!point) return null;
+    const destination = walkingPath.destinationFor(point);
+    if (!destination || destination === point) return destination;
+    return point.set(destination.x, height(destination.x, destination.z), destination.z);
+  }
+  function aimsAtBall() {
+    return canThrowBall() && Math.hypot(player.x - ball.position.x, player.z - ball.position.z) < 6 &&
+      ray.ray.distanceToPoint(ball.position) < .38;
   }
   function updateWalkHover() {
-    if (!mouse && !canvas.classList.contains('walkable')) return;
+    if (!mouse && !canvas.classList.contains('can-select')) return;
     let point = null;
+    let overBall = false;
     // Camera motion can bring a roof, a control or a different patch of ground under a stationary mouse.
     if (mouse && !press?.orbit && document.elementFromPoint(mouse.x, mouse.y) === canvas) {
       aimRay(mouse.x, mouse.y);
-      point = walkPoint();
+      overBall = !press?.dragged && aimsAtBall();
+      if (!overBall) point = walkPoint();
     }
     walkFeedback.hover(point);
-    canvas.classList.toggle('walkable', !!point);
+    canvas.classList.toggle('can-select', overBall || !!point);
   }
   function endPress() {
     press = null;
@@ -1943,8 +1955,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (orbit || (dragged && !isMouse) || (surface !== canvas && !dragged)) return;
     if (isMouse && document.elementFromPoint(event.clientX, event.clientY) !== canvas) return;
     aimRay(event.clientX, event.clientY);
-    if (!dragged && Math.hypot(player.x - ball.position.x, player.z - ball.position.z) < 6 &&
-        ray.ray.distanceToPoint(ball.position) < .38 && tossBall()) return;
+    if (!dragged && aimsAtBall() && tossBall()) return;
     const point = isMouse ? walkPoint() : pickTerrain(ray);
     if (point && edge(point.x, point.z) < 1) {
       setTarget(point.x, point.z);

@@ -1447,6 +1447,49 @@ def check_hosted(browser, town_glb_missing=False):
         assert "town.glb" in requested and "town-file.js" not in requested
 
 
+def check_ball_and_pond_picks(browser):
+    page = browser.new_page(viewport={"width": 980, "height": 720}, reduced_motion="reduce")
+    page.goto((ROOT / "index.html").as_uri())
+    page.wait_for_function("window.__play?.actor && __play.fps > 0")
+    page.keyboard.press("Escape")
+    page.wait_for_function("document.querySelector('#talk').hidden")
+    page.evaluate("""() => {
+        const {actor, player, cam, camera} = __play;
+        const world = actor.hero.parent;
+        window.ball = world.getObjectByName('TennisBall');
+        window.hover = world.getObjectByName('walk-hover');
+        window.destination = world.getObjectByName('walk-destination');
+        window.stand = (x, z) => {
+            Object.assign(player, {x, z, vx: 0, vz: 0, heading: Math.PI, idle: 0});
+            Object.assign(cam, {yaw: 0, face: null, hold: 10});
+        };
+        window.project = pos => {
+            const p = pos.clone().project(camera);
+            return [(1 + p.x)*innerWidth/2, (1 - p.y)*innerHeight/2];
+        };
+        stand(-12, 44);
+    }""")
+    page.wait_for_function("__play.actor.hero.position.z === __play.player.z")
+    x, y = page.evaluate("project(new THREE.Vector3(-12, .05, 35))")
+    page.mouse.move(x, y)
+    page.wait_for_function("hover.visible && getComputedStyle(scene).cursor === 'pointer'")
+    bank = page.evaluate("({x: hover.position.x, z: hover.position.z})")
+    assert 3.6 < page.evaluate("p => Math.hypot(p.x + 12, p.z - 35)", bank) < 7
+    page.mouse.click(x, y)
+    page.wait_for_function("""p => __play.target && destination.visible &&
+        Math.hypot(destination.position.x - p.x, destination.position.z - p.z) < .12""", arg=bank)
+    page.wait_for_function("""p => !__play.target && Math.hypot(__play.player.x - p.x, __play.player.z - p.z) < .4""", arg=bank)
+
+    # An actionable ball shows a pointer and throws; no ground selection is advertised.
+    page.evaluate("stand(ball.position.x - 1, ball.position.z + 4.4)")
+    page.wait_for_function("__play.actor.hero.position.z === __play.player.z")
+    x, y = page.evaluate("project(ball.position)")
+    page.mouse.move(x, y)
+    page.wait_for_function("!hover.visible && getComputedStyle(scene).cursor === 'pointer'")
+    page.mouse.click(x, y)
+    page.wait_for_function("__play.target?.ballChase && !destination.visible")
+
+
 def check_pointer_focus(browser):
     page = browser.new_page(viewport={"width": 1280, "height": 800})
     page.route("https://**/*", lambda route: route.abort())
@@ -1616,6 +1659,8 @@ if __name__ == "__main__":
             check_hosted(browser, town_glb_missing=True)
         with launch() as browser:
             check_pointer_focus(browser)
+        with launch() as browser:
+            check_ball_and_pond_picks(browser)
         with launch() as browser:
             check_no_script(browser)
         with launch() as browser:

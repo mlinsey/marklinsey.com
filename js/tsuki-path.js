@@ -85,7 +85,13 @@ window.TsukiPaths = function (bounds, edge, solids) {
     }
     return path;
   }
-  route.canStand = point => clear(point, point, footRadius);
+  // Pointing at water or a solid still offers the nearby clear cell used by the route.
+  route.destinationFor = point => {
+    if (edge(point.x, point.z) >= 1) return null;
+    if (clear(point, point, footRadius)) return point;
+    const cellIndex = closest(point, null);
+    return cellIndex < 0 ? null : at(cellIndex);
+  };
   // Sight needs an unobstructed centerline, without the walking clearance for paws.
   route.hasSightline = (start, end) => clear(start, end, 0);
   return route;
