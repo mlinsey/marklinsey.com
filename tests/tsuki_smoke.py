@@ -1119,6 +1119,10 @@ def check_pocket_fitting(browser):
 def check_knight_drop(browser):
     page, errors = open_toy_page(browser, "crossboard", motion="reduce")
     stand_at_marker(page)
+    page.keyboard.press("Enter")
+    assert page.locator("#talk .talk-links a").evaluate("link => link === document.activeElement")
+    page.keyboard.press("Tab")
+    assert page.locator(".toy-bark").evaluate("button => button === document.activeElement")
     left = page.get_by_role("button", name="Move the knight one file left")
     right = page.get_by_role("button", name="Move the knight one file right")
     page.keyboard.press("b")

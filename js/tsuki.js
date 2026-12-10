@@ -819,10 +819,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const text = mark ? mark.blurb : 'Welcome to TsukiLand! I’m Mark, and this is Tsuki, my French bulldog. ' +
       walk + ' to walk with her, or tap a building to visit one of my projects. We hid games in the courtyards!';
     const copy = el('div', {class: 'speech-copy'});
+    // Tab reaches the welcome before the roofs, and the toy controls after a project card.
     if (mark) {
+      announcement.before(talk);
       copy.append(el('p', {class: 'speech-area', text: speakerName + ' · ' + mark.area + ' · ' + STATUS[mark.status]}),
         el('h2', {text: mark.name}));
     } else {
+      overlay.before(talk);
       copy.append(el('h2', {class: 'welcome-speaker', text: speakerName}));
     }
     // Reserve the complete paragraph before revealing the first word. The live
