@@ -52,6 +52,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
   const barkRig = {head: bone('head'), neck: bone('neck'), jaw: bone('jaw'), ears: [bone('earL'), bone('earR')]};
   const BARK = .34;
   const spin = new T.Quaternion(), axisX = new T.Vector3(1, 0, 0), popped = new Map();
+  const gazeAxis = new T.Vector3(), parentRotation = new T.Quaternion();
   const strides = {walk: .76, trot: 1.18, run: 1.75};
   hero.traverse(node => {
     for (const gait of Object.keys(strides)) {
@@ -118,7 +119,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     facing.x = x;
     facing.z = z;
   }
-  function pose(player, dt) {
+  function pose(player, dt, gazeYaw = 0) {
     if (dt <= 0) return;
     const speed = player.speed;
     remaining = Math.max(0, remaining - dt);
@@ -172,6 +173,16 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
       turn(barkRig.head, -.2 * lift);
       turn(barkRig.jaw, .5 * woof);
       for (const ear of barkRig.ears) turn(ear, .25 * lift);
+    }
+    if (gazeYaw && barkRig.neck) {
+      // Follow the ducks around the town's vertical axis with her neck, leaving
+      // a seated dog's paws planted. Layer this over the current clip and bark.
+      const neck = barkRig.neck;
+      const before = popped.get(neck)?.before || neck.quaternion.clone();
+      neck.parent.getWorldQuaternion(parentRotation);
+      gazeAxis.set(0, 1, 0).applyQuaternion(parentRotation.invert());
+      neck.quaternion.premultiply(spin.setFromAxisAngle(gazeAxis, gazeYaw));
+      popped.set(neck, {before, after: neck.quaternion.clone()});
     }
     if ((current === 'sniff' || current === 'discover') && speed < .45) {
       const dx = facing.x - player.x, dz = facing.z - player.z;

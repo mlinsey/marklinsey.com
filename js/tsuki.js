@@ -1397,7 +1397,15 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     contactShadow.rotation.z = player.heading;
     contactShadow.scale.setScalar(1 + lift * 0.12);
     contactShadow.material.opacity = 1 / (1 + lift * 0.85);
-    if (actor) actor.pose(player, dt);
+    let gazeYaw = 0;
+    const watchingPond = !target && !active && player.idle > .55 && player.grounded && atPond();
+    if (watchingPond) {
+      const duckling = ducks[1].position;
+      const bearing = Math.atan2(POND.x + duckling.x - player.x, player.z - POND.z - duckling.z);
+      if (player.idle < 1.6) player.heading += angle(bearing - player.heading) * (reducedMotion ? 1 : 1 - Math.exp(-5 * dt));
+      gazeYaw = clamp(angle(player.heading - bearing), -.95, .95);
+    }
+    if (actor) actor.pose(player, dt, gazeYaw);
     if (glance && glance.started !== null) {
       const t = clock - glance.started;
       const turn = angle(glance.toward - glance.from);
@@ -1405,10 +1413,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       else player.heading = glance.from + turn * smooth(0, .42, t)
         + angle(glance.back - glance.toward) * smooth(1.04, 1.6, t);
       if (t >= 1.6) glance = null;
-    } else if (!target && player.idle > .55 && player.idle < 1.6 && player.grounded && atPond() && !active) {
-      const duckling = ducks[1].position;
-      const bearing = Math.atan2(POND.x + duckling.x - player.x, player.z - POND.z - duckling.z);
-      player.heading += angle(bearing - player.heading) * (reducedMotion ? 1 : 1 - Math.exp(-5 * dt));
     }
     hero.rotation.y = Math.PI - player.heading;
     if (actor) return;
@@ -1431,7 +1435,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     head.rotation.x = 0.3 * sit + Math.sin(stride * 2) * 0.05 * pace + (sit > 0.5 ? Math.sin(t * 9) * 0.03 : 0) - woof * (reducedMotion ? 0.06 : 0.38);
     head.scale.setScalar(1 + woof * 0.06);
     head.rotation.z = active && sit > 0.5 ? Math.sin(t * 0.8) * 0.3 : 0;
-    head.rotation.y = sit > 0.5 && !active ? Math.sin(t * 0.5) * 0.4 : 0;
+    head.rotation.y = watchingPond ? gazeYaw : sit > 0.5 && !active ? Math.sin(t * 0.5) * 0.4 : 0;
     ears.forEach((ear, i) => { ear.rotation.x = -0.25 * pace + Math.sin(stride * 2 + i) * 0.12 * pace + (air ? 0.4 : 0) + (Math.sin(t * 0.7 + i * 2) > 0.96 ? 0.3 : 0) - woof * 0.3; });
     tail.position.x = Math.sin(t * 16) * 0.035 * (sit > 0.5 || pace > 0.2 ? 1 : 0.3);
     tongue.visible = sit > 0.5 || pace > 0.7 || woof > 0.2;

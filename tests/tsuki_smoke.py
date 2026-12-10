@@ -889,15 +889,20 @@ def check_pond(browser, motion):
         window.__watching = () => {
             const p = __play.player;
             const toward = Math.atan2(pond.x+duckling.position.x-p.x, p.z-pond.z-duckling.position.z);
-            return Math.cos(toward-p.heading) > .98;
+            const rig = __play.actor.hero;
+            const neck = rig.getObjectByName('neck').getWorldPosition(new THREE.Vector3());
+            const chin = rig.getObjectByName('jaw').getWorldPosition(new THREE.Vector3());
+            return Math.cos(toward - Math.atan2(chin.x-neck.x, neck.z-chin.z)) > .98;
         };
-        Object.assign(__play.player, {x:pond.x+5, z:pond.z, vx:0, vz:0, heading:Math.PI/2, idle:0});
+        Object.assign(__play.player, {x:pond.x, z:pond.z+4.4, vx:0, vz:0, heading:Math.PI/2, idle:0});
     }""")
-    page.wait_for_function("__watching()")
+    page.wait_for_function("__play.actor.current === 'sit' && __watching()")
+    planted = page.evaluate("__play.player.heading")
     page.keyboard.press("b")
-    # The mallard swims to the opposite bank, then returns to the family loop.
-    page.wait_for_function("__duck.position.x < -2.5")
-    page.wait_for_function("Math.hypot(__duck.position.x,__duck.position.z) < 1.96")
+    # Keep watching from the seated position while the family scatters and regroups.
+    page.wait_for_function("__duck.position.z < -2.5 && __watching()")
+    page.wait_for_function("Math.hypot(__duck.position.x,__duck.position.z) < 1.96 && __watching()")
+    assert abs(page.evaluate("__play.player.heading") - planted) < .001
     assert page.locator("#talk").is_hidden() and page.locator("#toy").is_hidden()
     assert not errors, errors
 
