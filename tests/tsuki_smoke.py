@@ -596,6 +596,12 @@ def count_audio(page):
 
 
 def open_toy_page(browser, landmark, width=1280, height=800, motion="no-preference", touch=False):
+    # Each visit is independent. Unload earlier towns so their WebGL loops don't
+    # compete with this game's real-time checks. Keep Chrome's test tabs alive.
+    for context in browser.contexts:
+        for previous in context.pages:
+            if previous.url != "about:blank":
+                previous.goto("about:blank")
     page = browser.new_page(viewport={"width": width, "height": height}, reduced_motion=motion,
                             has_touch=touch, is_mobile=touch, device_scale_factor=3 if touch else 1)
     errors = []
