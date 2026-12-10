@@ -809,7 +809,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     overlay.append(button);
     mark.button = button;
   }
-  let typing = null;
+  const dialogueHoldMs = 2200;
+  let typing = null, holdUntil = Infinity;
   const find = $('#find');
   const announcement = $('#town-announcement');
   function showTalk(mark) {
@@ -826,13 +827,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     ];
     const text = cues.join(' ');
     const copy = el('div', {class: 'speech-copy'});
-    // Tab reaches the welcome before the roofs, and the toy controls after a project card.
     if (mark) {
-      announcement.before(talk);
       copy.append(el('p', {class: 'speech-area', text: speakerName + ' · ' + mark.area + ' · ' + STATUS[mark.status]}),
         el('h2', {text: mark.name}));
     } else {
-      overlay.before(talk);
       copy.append(el('h2', {class: 'welcome-speaker', text: speakerName}));
     }
     // Reserve the tallest pair of greeting lines so the camera stays steady as they roll.
@@ -844,14 +842,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     copy.append(el('p', {class: 'visually-hidden', text}),
       el('p', {class: 'talk-text', 'aria-hidden': 'true'}, [measure, line]));
-    if (mark) {
-      copy.append(landmarkBody(mark));
-    } else {
-      const go = el('button', {class: 'welcome-go', type: 'button', text: 'Let’s explore'});
-      go.addEventListener('click', dismissWelcome);
-      copy.append(go);
-    }
+    if (mark) copy.append(landmarkBody(mark));
     talk.replaceChildren(el('article', {class: 'speech'}, [badge, copy]));
+    talk.classList.remove('talk-leaving');
     talk.classList.toggle('welcome', !mark);
     talk.setAttribute('aria-label', mark ? 'Project dialogue' : 'Welcome from Mark');
     talk.scrollTop = 0;
@@ -861,28 +854,45 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (reducedMotion) {
       line.textContent = text;
       typing = null;
+      // Instant text still gets a reading interval before the overlay departs.
+      holdUntil = performance.now() + text.split(/\s+/).length * 320 + dialogueHoldMs;
     } else {
+      holdUntil = Infinity;
       typing = {line, mouth, cues, live: el('span', {class: 'speech-current'}), cueIndex: 0, start: 0, next: 0};
     }
   }
-  function dismissWelcome() {
-    if (!talk.classList.contains('welcome')) return;
+  function hideTalk() {
     talk.hidden = true;
-    talk.classList.remove('welcome');
+    talk.classList.remove('welcome', 'talk-leaving');
     talk.replaceChildren();
     typing = null;
-    announcement.textContent = '';
   }
   function updateSpeech() {
-    if (!typing) return;
+    if (talk.hidden) return;
     const now = performance.now();
+    if (!typing) {
+      // The project links stay available on their own doorstep. Out in town
+      // let the last line linger, and keep framing steady through a held tap.
+      if (active && !talk.classList.contains('welcome')) return;
+      if (press) holdUntil = Math.max(holdUntil, now + 240);
+      if (now >= holdUntil) {
+        if (!reducedMotion && now < holdUntil + 180) talk.classList.add('talk-leaving');
+        else if (active) showTalk(active);
+        else hideTalk();
+      }
+      return;
+    }
     if (now < typing.next) return;
     const {line, mouth, cues, cueIndex, start} = typing;
     const text = cues[cueIndex];
     if (start === text.length) {
       typing.live.textContent = text;
-      if (++typing.cueIndex === cues.length) typing = null;
-      else typing.start = 0;
+      if (++typing.cueIndex === cues.length) {
+        typing = null;
+        holdUntil = now + dialogueHoldMs;
+      } else {
+        typing.start = 0;
+      }
       return;
     }
     if (start === 0) {
@@ -935,6 +945,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     return bodyEl;
   }
   function focusProjectLink() {
+    if (active && talk.classList.contains('welcome')) showTalk(active);
     const first = talk.querySelector('a');
     if (first) {
       const details = first.closest('details');
@@ -942,20 +953,23 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       first.focus();
     }
   }
-  function setActive(mark) {
-    if (mark === active) return;
+  function setActive(mark, requested = false) {
+    if (mark === active) {
+      if (mark && requested && talk.classList.contains('welcome')) showTalk(mark);
+      return;
+    }
+    const greeting = talk.classList.contains('welcome');
     if (run) endToy();
     if (active) active.button.classList.remove('is-near');
     active = mark;
     state.active = mark;
     if (mark) {
       mark.button.classList.add('is-near');
-      showTalk(mark);
+      // Walking through a courtyard doesn't cut off Mark's introduction.
+      if (requested || !greeting) showTalk(mark);
     } else {
       actor?.notice('', player.x, player.z);
-      announcement.textContent = '';
-      talk.hidden = true;
-      typing = null;
+      if (!greeting) holdUntil = Math.max(holdUntil, performance.now() + dialogueHoldMs);
     }
   }
   const updateHud = () => { $('#hud-found').textContent = found.size + '/' + FACTS.length; };
@@ -985,8 +999,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     target = path.length ? { x, z, path, face, stuck: 0 } : null;
   }
   function goTo(mark, focusLinks) {
-    dismissWelcome();
     setTarget(mark.sx, mark.sz, mark.yaw);
+    if (target) target.landmarkId = mark.id;
     focusOnArrive = focusLinks && target ? mark.id : null;
   }
   function collide() {
@@ -1428,7 +1442,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
     const nearest = active && plots.contains(active, player.x, player.z, 0.18) ? active :
       marks.find(m => plots.contains(m, player.x, player.z)) || null;
-    setActive(nearest);
+    setActive(nearest, !!nearest && target?.landmarkId === nearest.id);
     noticeBall(byHand);
     if (active?.exhibit.egg) {
       const egg = active.exhibit.egg;
@@ -1719,7 +1733,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     const onControl = event.target.closest && event.target.closest('a, button, summary');
-    if (MOVE_KEYS.includes(key) || [' ', 'b', 'q', 'e', 'Enter', 'Escape'].includes(key)) dismissWelcome();
     if (MOVE_KEYS.includes(key)) {
       if (!event.repeat && key !== 'Shift' && key !== 'c') glance = null;
       keys.add(key);
@@ -1744,6 +1757,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       focusProjectLink();
       event.preventDefault();
     } else if (key === 'Escape' && document.activeElement) {
+      if (talk.classList.contains('welcome') && active) showTalk(active);
+      else if (!active && !talk.hidden) hideTalk();
       document.activeElement.blur();
     }
   });
@@ -1756,7 +1771,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   stage.addEventListener('pointerdown', (event) => {
     if (!event.isPrimary || event.button !== 0) return;
     const surface = event.target.closest('#scene, .mark, #marker-cue');
-    if (event.target.closest('[data-bark]')) dismissWelcome();
     if (!surface) return;
     // A press on a building must not run the keyboard focus route; a click
     // focuses it below. Presses on the scene keep the browser's focus handling.
@@ -1769,7 +1783,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (press?.id !== event.pointerId) return;
     if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) press.dragged = true;
     if (press.dragged) {
-      dismissWelcome();
       cam.yaw -= (event.clientX - press.lastX) * 0.006;
       cam.face = null;
       cam.hold = 2.5;
@@ -1779,8 +1792,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   stage.addEventListener('pointerup', (event) => {
     if (press?.id !== event.pointerId) return;
     suppressClick = press.dragged;
-    // Keep the welcome framing through the press so this tap uses the view the visitor touched.
-    dismissWelcome();
     if (press.surface === canvas && !press.dragged) {
       const size = canvas.getBoundingClientRect();
       ray.setFromCamera({ x: ((event.clientX - size.left) / size.width) * 2 - 1, y: -((event.clientY - size.top) / size.height) * 2 + 1 }, camera);
@@ -1808,7 +1819,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       cam.offset = 0;
       toast = null;
       find.hidden = true;
-      setActive(from);
+      setActive(from, true);
       cam.yaw = from.yaw;
       cam.face = null;
       focusOnArrive = null;

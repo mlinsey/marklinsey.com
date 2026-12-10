@@ -84,6 +84,7 @@ def check_welcome(browser, motion):
     assert card.bounding_box()["width"] >= (viewport["width"] * .9 if portrait else 850)
     assert line.evaluate("node => parseFloat(getComputedStyle(node).fontSize)") >= (20 if portrait else 24)
     assert speaker.get_attribute("aria-hidden") == "true"
+    assert card.get_by_role("button").count() == 0
     if portrait:
         assert line.text_content() == full_text
         assert card.locator(".glyph-pop").count() == 0
@@ -101,6 +102,16 @@ def check_welcome(browser, motion):
         touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         page.wait_for_function("__play.target !== null")
         assert page.evaluate("Math.hypot(__play.target.x, __play.target.z - 21) < .15")
+        assert card.is_visible()
+        page.wait_for_function("!__play.target")
+        page.evaluate("""() => {
+            const plot = __play.marks.find(mark => mark.id === 'ownthread');
+            Object.assign(__play.player, {x: plot.sx, z: plot.sz, vx: 0, vz: 0});
+        }""")
+        page.wait_for_function("__play.active?.id === 'ownthread'")
+        assert card.is_visible()
+        page.wait_for_function("!document.querySelector('#talk').classList.contains('welcome')")
+        assert page.locator("#talk h2").inner_text() == "Ownthread"
     else:
         # Letters within the same word arrive separately, in reading order.
         letters = page.wait_for_function("""() => {
@@ -113,34 +124,38 @@ def check_welcome(browser, motion):
         assert all(name == "glyph-pop" for name, _ in letters)
         assert len(letters) >= 2 and .05 <= letters[1][1] - letters[0][1] <= .09
         page.wait_for_function("Number(getComputedStyle(document.querySelector('.mark-mouth')).opacity) > .3")
+        page.keyboard.down("ArrowUp")
+        page.wait_for_function("__play.player.speed > .5")
+        page.keyboard.up("ArrowUp")
+        assert card.is_visible() and card.locator(".speech-current").count() == 1
         page.wait_for_function("""() => /[.!?]$/.test(document.querySelector('.speech-word')?.textContent ?? '')
             && getComputedStyle(document.querySelector('.mark-mouth')).opacity === '0'""")
         page.wait_for_function("document.querySelector('.speech-previous')?.textContent.startsWith('Welcome')")
-        page.wait_for_function("""() => document.querySelector('.speech-current')?.textContent === 'We hid games in the courtyards!'
-            && !document.querySelector('.glyph-pop')""")
-        assert card.locator(".speech-previous").inner_text() == "Tap a building to explore my projects."
-        assert mouth.evaluate("node => !node.getAnimations().length && getComputedStyle(node).opacity === '0'")
         # Compare what the visitor actually sees at rest and at peak articulation.
-        resting = Image.open(BytesIO(speaker.screenshot())).convert("RGB")
-        mouth.evaluate("node => node.style.opacity = '1'")
-        talking = Image.open(BytesIO(speaker.screenshot())).convert("RGB")
-        mouth.evaluate("node => node.style.removeProperty('opacity')")
+        rest_style = ".mark-mouth {opacity: 0 !important;} .welcome .speech {background: #172b24;}"
+        resting = Image.open(BytesIO(speaker.screenshot(style=rest_style))).convert("RGB")
+        talking = Image.open(BytesIO(speaker.screenshot(style=rest_style.replace("opacity: 0", "opacity: 1")))).convert("RGB")
         change = ImageChops.difference(resting, talking).convert("L").point(lambda value: 255 if value > 12 else 0)
         changed = change.getbbox()
         assert changed and changed[1] > resting.height * .48 and changed[3] < resting.height * .9, changed
         assert change.histogram()[255] > resting.width * resting.height * .003
-        page.keyboard.press("Tab")
-        assert page.locator(".skip").evaluate("node => node === document.activeElement")
-        page.keyboard.press("Tab")
-        assert card.locator(".welcome-go").evaluate("node => node === document.activeElement")
-        page.keyboard.down("ArrowUp")
-        page.wait_for_function("__play.player.speed > .5")
-        page.keyboard.up("ArrowUp")
-    assert page.locator("#talk").is_hidden()
+        page.wait_for_function("""() => document.querySelector('.speech-current')?.textContent === 'We hid games in the courtyards!'
+            && !document.querySelector('.glyph-pop')""")
+        assert card.locator(".speech-previous").inner_text() == "Tap a building to explore my projects."
+        assert mouth.evaluate("node => !node.getAnimations().length && getComputedStyle(node).opacity === '0'")
+        finished = page.evaluate("performance.now()")
+        page.locator("#talk").wait_for(state="hidden")
+        assert 1700 < page.evaluate("performance.now()") - finished < 4000
     page.goto((ROOT / "index.html").as_uri() + "?landmark#ownthread")
     page.wait_for_function("window.__play?.active?.id === 'ownthread'")
     assert page.locator("#talk h2").inner_text() == "Ownthread"
     assert card.count() == 0
+    page.evaluate("Object.assign(__play.player, {x: 0, z: 21, vx: 0, vz: 0})")
+    page.wait_for_function("!__play.active")
+    assert page.locator("#talk h2").inner_text() == "Ownthread"
+    page.evaluate("location.hash = 'beanmap'")
+    page.wait_for_function("__play.active?.id === 'beanmap'")
+    assert page.locator("#talk h2").inner_text() == "BeanMap"
 
 
 def check_landscape_cards(browser):
@@ -240,7 +255,7 @@ def check_town(browser, width, height, density, motion):
     page.wait_for_function("window.__play && __play.fps > 0")
     check_fonts(page, ["400 16px Figtree", "700 16px Figtree", "600 16px Spectral"])
     check_resume(page)
-    page.locator(".welcome-go").click()
+    page.keyboard.press("Escape")
     page.wait_for_function("document.querySelector('#talk').hidden && __play.cam.lift < .1")
     if (width, height) == (1280, 800):
 
@@ -1030,7 +1045,9 @@ def check_pond(browser, motion):
     page.wait_for_function("__duck.position.z < -2.5 && __watching()")
     page.wait_for_function("Math.hypot(__duck.position.x,__duck.position.z) < 1.96 && __watching()")
     assert abs(page.evaluate("__play.player.heading") - planted) < .001
-    assert page.locator("#talk").is_hidden() and page.locator("#toy").is_hidden()
+    # The previous project's speech can finish after Tsuki reaches the pond.
+    page.locator("#talk").wait_for(state="hidden")
+    assert page.locator("#toy").is_hidden()
     assert not errors, errors
 
 

@@ -66,15 +66,13 @@
       to { opacity: 1; transform: none; }
     }
     .stage:has(.talk.welcome) .controls { visibility: hidden; }
+    .talk.welcome { pointer-events: none; }
+    .talk.talk-leaving { opacity: 0; transition: opacity .18s ease-out; pointer-events: none; }
     .welcome .speech { column-gap: clamp(11px, 1.25vw, 18px);
       background: linear-gradient(110deg, rgb(17 34 28 / 94%), rgb(21 38 31 / 87%));
       border-color: rgb(213 212 166 / 66%); box-shadow: inset 0 0 0 2px rgb(255 245 208 / 8%); }
     .welcome .speech h2 { color: #ffe3a1; }
     .welcome .talk-text { color: #fff8e6; font-weight: 600; }
-    .welcome-go { padding: 7px 18px; min-height: 44px; border: 0; border-radius: 20px;
-      background: #f1d49a; color: #22392f; font: 600 17px/1.3 var(--ui); cursor: pointer; }
-    .welcome-go:hover, .welcome-go:focus-visible { background: #fff3cd; }
-    .welcome-go:focus-visible { outline: 2px solid #fff5ce; outline-offset: 3px; }
     .speech .talk-note, .speech .talk-links { margin: 4px 0 0; }
     .speech details { font-size: .9em; margin: 6px 0; }
     .speech summary { color: #edd5a1; cursor: pointer; }
@@ -124,7 +122,7 @@
     /* On a phone the portrait and name share a header, leaving the entire line for speech. */
     @media (max-width: 599px) and (orientation: portrait) {
       .talk { --portrait-size: 64px; width: calc(100% - 16px); max-height: 55%; }
-      .speech { grid-template-columns: var(--portrait-size) minmax(0, 1fr) auto; gap: 3px 11px;
+      .speech { grid-template-columns: var(--portrait-size) minmax(0, 1fr); gap: 3px 11px;
         padding: 12px 14px; border-radius: 16px; }
       .speech-copy { display: contents; }
       .speaker { grid-column: 1; grid-row: 1 / span 2; align-self: center; margin: 0; }
@@ -134,7 +132,6 @@
       .speech .talk-text { font-size: 20px; line-height: 1.27; margin: 5px 0; }
       .welcome .speaker { grid-row: 1; }
       .welcome .welcome-speaker { grid-column: 2; grid-row: 1; align-self: center; }
-      .welcome-go { grid-column: 3; grid-row: 1; align-self: center; padding: 6px 12px; font-size: 15px; }
     }
     @media (orientation: landscape) and (max-height: 420px) {
       .talk { --portrait-size: 58px; width: calc(100% - 16px); max-height: 54%; }
@@ -142,15 +139,13 @@
       .speech .speech-area { font-size: 11px; }
       .speech h2 { font-size: 24px; margin-bottom: 3px; }
       .speech .talk-text { font-size: 19px; line-height: 1.22; margin-bottom: 4px; }
-      .welcome .speech-copy, .speech-copy:has(.talk-links a:only-child, .talk-note) {
+      .speech-copy:has(.talk-links a:only-child, .talk-note) {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px;
       }
       .speech-copy .speech-area, .speech-copy h2 { grid-column: 1; }
       .speech-copy .talk-text { grid-column: 1 / -1; grid-row: 3; }
       .speech-copy .talk-body { grid-column: 2; grid-row: 1 / span 2; }
 
-      .welcome .talk-text { grid-row: 2; grid-column: 1 / -1; }
-      .welcome-go { grid-row: 1; grid-column: 2; min-height: 34px; padding: 4px 10px; font-size: 15px; }
     }
     /* Keep Bark in the playable part of the viewport when a long project card opens. */
     .stage:has(.talk:not([hidden])) .bark-fab { top: max(54px, calc(44% - 76px)); }
