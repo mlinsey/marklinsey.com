@@ -36,6 +36,8 @@ Twelve plots have playable discoveries — all eleven core projects plus The Gaz
 
 An exhibit in `js/tsuki-studio-*.js` may return a `toy` beside its `egg`. When Tsuki reaches the brass marker, `js/tsuki.js` starts the toy and shows its card instead of revealing at once. Finishing it, or pressing Skip (`X`), runs the ordinary reveal. Leaving the plot puts the toy back. `B` or the Bark button makes Tsuki bark anywhere; toys listen for it.
 
+Outside the courtyards, stop beside the pond to watch the ducklings. Barking sends them toward the far bank. Near the fountain bench, bark beside the tennis ball or tap it to send Tsuki after it. Walking or choosing another destination interrupts the chase.
+
 ## TsukiLand town models
 
 Open `index.html` to explore the 3D town. The editable model library is `art/town.blend`. Each named mesh has its game pivot at its origin. The layout in Blender lets you inspect the models side by side. Select a connected island in Edit Mode to adjust an individual rose, roof tile, or feather.

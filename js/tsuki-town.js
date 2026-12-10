@@ -69,14 +69,16 @@ window.Town = (() => {
     },
 
     // Lantern Reader: a reading room under a lighthouse lamp.
-    'lantern-reader'(g, mark) {
+    'lantern-reader'(g, mark, blockScenery) {
       block(g, 4.2, 2.9, 4, 'stone', '#d9d2c2', '#a59c8a', -0.6);
       hip(g, 4.2, 4, 1.5, '#48556d', 2.9, -0.6);
       door(g, -0.6, '#48556d');
       win(g, -2.0, 1.5, 0.04, 0, 1, '#fff6dc', true);
       plaque(g, mark, 1.5, -0.6, 2.75, 0.3);
-      // The tower and its turning lamp.
-      const tower = G(g, 2.0, 0, -1.4);
+      // Set the detached lantern on the street corner, above the hedges across the valley.
+      const tower = G(g, -7.2 * mark.nx, 0, 9.2);
+      tower.scale.set(1.35, 1.6, 1.35);
+      blockScenery(tower.position.x, tower.position.z, 1.55, true);
       window.TownModels.place(tower, 'ReaderBeacon');
       const beam = G(tower, 0, 5.95, 0);
       const ray = add(beam, new T.ConeGeometry(1.1, 6, 10, 1, true), glass('#fff3b8', 0.22), 0, 0, 3.4);

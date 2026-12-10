@@ -90,6 +90,48 @@ def check_landscape_cards(browser):
             }"""), (landmark, width, height)
 
 
+def check_wayfinding(page):
+    page.evaluate("""async () => {
+        const scene = __play.actor.hero.parent;
+        // Inspect the text painted onto each gate's visible faces and its world-space orientation.
+        for (const mark of __play.marks) {
+            const front = new THREE.Vector3(mark.nx, 0, mark.nz);
+            const faces = new Map();
+            mark.group.traverse(mesh => {
+                if (mesh.geometry?.type !== 'PlaneGeometry') return;
+                const label = gateLabels.get(mesh.material.map?.image);
+                if (label === mark.name || label === mark.area) {
+                    faces.set(label, mesh.getWorldDirection(new THREE.Vector3()).dot(front));
+                }
+            });
+            if (!(faces.get(mark.name) > .99 && faces.get(mark.area) < -.99))
+                throw Error('Gate labels face the wrong way at ' + mark.name);
+        }
+        const {camera, cam, player, height} = __play;
+        Object.assign(player, {x: 0, z: 25.5, y: height(0, 25.5), vx: 0, vz: 0, speed: 0});
+        // From the follow camera on the cross-street, the crown of each landmark must
+        // lie down the lane and have a clear view up to its own roof or bunting.
+        for (const [name, east] of [['ReaderBeacon', -1], ['RibbonSpool', 1]]) {
+            Object.assign(cam, {yaw: east * Math.PI/2, hold: 60, face: null});
+            player.heading = cam.yaw;
+            for (let f = 0; f < 24; f++) await new Promise(requestAnimationFrame);
+            const eye = camera.position;
+            const bounds = new THREE.Box3().setFromObject(scene.getObjectByName(name));
+            const crown = bounds.getCenter(new THREE.Vector3());
+            crown.y = bounds.max.y - .75;
+            const aim = crown.sub(eye);
+            if (east * aim.x <= 0 || Math.abs(aim.z / aim.x) > .20)
+                throw Error(name + ' is outside the crossroads view');
+            const ray = new THREE.Raycaster(eye, aim.clone().normalize(), .1, aim.length() - 4);
+            const scenery = [];
+            scene.traverseVisible(mesh => {
+                if (mesh.isMesh && !mesh.isInstancedMesh && mesh.material.depthWrite) scenery.push(mesh);
+            });
+            if (ray.intersectObjects(scenery, false).length) throw Error(name + ' is obscured at the crossroads');
+        }
+    }""")
+
+
 def check_town(browser, width, height, density, motion):
     page = browser.new_page(
         viewport={"width": width, "height": height}, device_scale_factor=density, reduced_motion=motion
@@ -102,6 +144,12 @@ def check_town(browser, width, height, density, motion):
 
     page.on("console", record_console)
     page.route("https://**/*", lambda route: route.abort())
+    page.add_init_script("""window.gateLabels = new WeakMap();
+            const fillText = CanvasRenderingContext2D.prototype.fillText;
+            CanvasRenderingContext2D.prototype.fillText = function(label, ...args) {
+                gateLabels.set(this.canvas, label);
+                return fillText.call(this, label, ...args);
+            };""")
     track_frames(page)
     page.goto((ROOT / "index.html").as_uri())
     page.wait_for_function("window.__play && __play.fps > 0")
@@ -258,6 +306,24 @@ def check_town(browser, width, height, density, motion):
     start = page.evaluate("__play.player.z")
     page.keyboard.down("ArrowUp")
     page.wait_for_function("start => __play.player.z < start - 0.3", arg=start)
+    if motion == "no-preference":
+        # Check the exported paw cadence at cruising speed through each real input.
+        for modifier, gait, speed, slowest, fastest in (
+            ("c", "walk", 1.25, 1.9, 2.4),
+            (None, "trot", 3.4, 2.9, 3.5),
+            ("Shift", "run", 6.0, 3.8, 4.5),
+        ):
+            if modifier:
+                page.keyboard.down(modifier)
+            page.wait_for_function("""([gait, speed]) => __play.actor.current === gait
+                && Math.abs(__play.player.speed - speed) < .05""", arg=[gait, speed])
+            cadence = page.evaluate("""gait => {
+                const action = __play.actor.actions.get(gait);
+                return action.timeScale / action.getClip().duration;
+            }""", gait)
+            assert slowest < cadence < fastest, (gait, cadence)
+            if modifier:
+                page.keyboard.up(modifier)
     page.keyboard.up("ArrowUp")
     page.keyboard.press("Space")
     page.wait_for_function("!__play.player.grounded")
@@ -372,6 +438,7 @@ def check_town(browser, width, height, density, motion):
     page.evaluate("Object.assign(__play.cam, {yaw: 0.7, hold: 12})")
     page.wait_for_function("__play.target === null && __play.active && Math.hypot(__play.player.x - __play.active.sx, __play.player.z - __play.active.sz) < .4")
     assert abs(page.evaluate("__play.cam.yaw") - 0.7) < 0.01
+    check_wayfinding(page)
     assert not errors, errors
 
 
@@ -499,6 +566,46 @@ def walk_to(page, spot):
     page.wait_for_function("s => Math.hypot(__play.player.x - s.x, __play.player.z - s.z) < .5", arg=spot, timeout=10000)
     page.keyboard.up("ArrowUp")
     page.evaluate("__unsteer()")
+
+
+def check_ball_chase(browser, motion):
+    page = browser.new_page(viewport={"width": 760, "height": 580}, has_touch=True, reduced_motion=motion)
+    page.goto((ROOT / "index.html").as_uri())
+    page.wait_for_function("window.__play?.actor && __play.fps > 0")
+    home_z = page.evaluate("""() => {
+        const {player, cam, actor} = __play;
+        window.ball = actor.hero.parent.getObjectByName('TennisBall');
+        Object.assign(player, {x: ball.position.x - 1, z: ball.position.z + 2, heading: 0});
+        cam.yaw = 0;
+        return ball.position.z;
+    }""")
+    page.keyboard.press("b")
+    page.wait_for_function("z => __play.target?.ballChase && ball.position.z > z + .25", arg=home_z)
+    end_z = page.evaluate("__play.target.z + .75")
+    if motion == "reduce":
+        assert page.evaluate("ball.rotation.x === 0")
+    else:
+        page.wait_for_function("ball.position.y > .35 && ball.rotation.x > 0")
+    page.wait_for_function("z => ball.position.z === z && !__play.target", arg=end_z)
+    assert page.evaluate("""Math.hypot(ball.position.x - __play.player.x, ball.position.z - __play.player.z) < 1.2""")
+
+    # Tap the resting ball to throw it back, then steer away before reaching it.
+    page.evaluate("""() => {
+        Object.assign(__play.player, {x: ball.position.x - 1, z: ball.position.z + 3, heading: 0});
+        Object.assign(__play.cam, {yaw: 0, face: null, hold: 3});
+    }""")
+    page.wait_for_function("Math.abs(__play.actor.hero.position.z - __play.player.z) < .1")
+    x, y = page.evaluate("""() => {
+        const p = ball.position.clone().project(__play.camera);
+        return [(p.x + 1) * innerWidth / 2, (1 - p.y) * innerHeight / 2];
+    }""")
+    page.touchscreen.tap(x, y)
+    page.wait_for_function("__play.target?.ballChase")
+    page.keyboard.down("ArrowRight")
+    page.wait_for_function("!__play.target")
+    page.keyboard.up("ArrowRight")
+    page.wait_for_function("z => ball.position.z === z", arg=home_z)
+    assert page.evaluate("Math.abs(__play.player.z - ball.position.z) > 3 && !__play.toy")
 
 
 def check_toys_by_keyboard(browser):
@@ -687,6 +794,58 @@ def check_toys_by_touch(browser):
     stand_at_marker(page)
     tap(page, "#toy-skip")
     page.wait_for_function("__play.toy.state === 'done' && __play.active.exhibit.egg.found")
+    assert not errors, errors
+
+
+def check_dog_attention(browser):
+    page, errors = open_toy_page(browser, "commander")
+    stand_at_marker(page)
+    page.keyboard.press("x")
+    sees_face = """() => {
+        const {player, camera} = __play;
+        const towards = Math.atan2(camera.position.x-player.x, player.z-camera.position.z);
+        return Math.cos(player.heading - towards) > .54;
+    }"""
+    page.wait_for_function(sees_face)
+    page.wait_for_function("""() => {
+        const {player, active:m} = __play, f=m.exhibit.focus;
+        const toward = Math.atan2(m.x+m.nz*f.x+m.nx*f.z-player.x, player.z-m.z+m.nx*f.x-m.nz*f.z);
+        return Math.cos(player.heading - toward) > .98;
+    }""")
+    # A fresh reveal must give way to movement even while she faces us.
+    page.reload()
+    page.wait_for_function("window.__play?.active?.id === 'commander'")
+    page.evaluate(TOY_HELPERS)
+    stand_at_marker(page)
+    page.keyboard.press("x")
+    page.wait_for_function(sees_face)
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("__play.player.speed > .8 && Math.cos(__play.player.heading-__play.cam.yaw) > .8")
+    page.keyboard.up("ArrowUp")
+    assert not errors, errors
+
+
+def check_pond(browser, motion):
+    page, errors = open_toy_page(browser, "beanmap", motion=motion)
+    page.evaluate("""() => {
+        const scene = __play.actor.hero.parent;
+        const mother = scene.getObjectByName('PondMallard');
+        const duckling = mother.parent.children.find(node => node.name === 'Duckling');
+        const pond = mother.parent.position;
+        window.__duck = mother;
+        window.__watching = () => {
+            const p = __play.player;
+            const toward = Math.atan2(pond.x+duckling.position.x-p.x, p.z-pond.z-duckling.position.z);
+            return Math.cos(toward-p.heading) > .98;
+        };
+        Object.assign(__play.player, {x:pond.x+5, z:pond.z, vx:0, vz:0, heading:Math.PI/2, idle:0});
+    }""")
+    page.wait_for_function("__watching()")
+    page.keyboard.press("b")
+    # The mallard swims to the opposite bank, then returns to the family loop.
+    page.wait_for_function("__duck.position.x < -2.5")
+    page.wait_for_function("Math.hypot(__duck.position.x,__duck.position.z) < 1.96")
+    assert page.locator("#talk").is_hidden() and page.locator("#toy").is_hidden()
     assert not errors, errors
 
 
@@ -1137,6 +1296,9 @@ if __name__ == "__main__":
             assert extra.locator(".measure").text_content() == "New project."
         with launch() as browser:
             check_toys_by_keyboard(browser)
+        for motion in ("no-preference", "reduce"):
+            with launch() as browser:
+                check_ball_chase(browser, motion)
         with launch() as browser:
             check_toys_by_touch(browser)
         with launch() as browser:
@@ -1153,6 +1315,11 @@ if __name__ == "__main__":
             check_homework_press(browser)
         with launch() as browser:
             check_toy_edges(browser)
+        with launch() as browser:
+            check_dog_attention(browser)
+        for motion in ("no-preference", "reduce"):
+            with launch() as browser:
+                check_pond(browser, motion)
         with launch() as browser:
             check_gazette_interview(browser)
         with launch() as browser:

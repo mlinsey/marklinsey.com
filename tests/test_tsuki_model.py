@@ -178,6 +178,13 @@ def test_every_clip_starts_on_the_same_ground(model, paws):
     assert all(abs(h) < .004 for h in contact.values()), contact
 
 
+@pytest.mark.parametrize('gait', ['walk', 'trot'])
+def test_grounded_gaits_keep_contact_throughout_the_cycle(model, paws, gait):
+    for time in model.times(gait):
+        contact = min(lowest(model, gait, time, paws).values())
+        assert abs(contact) < .004, (gait, time, contact)
+
+
 @pytest.mark.parametrize('gait', ['walk', 'trot', 'run'])
 def test_planted_paws_keep_pace_with_the_stride(model, paws, gait):
     """The game scales each gait so one cycle covers its stride: a planted paw must slide

@@ -11,6 +11,7 @@ reach about 1.35. Clips are in place: the game moves her and scales the gait
 clips with the strides stored on the rig.
 """
 import bpy, math, os, sys
+import numpy as np
 from mathutils import Vector, noise
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -311,15 +312,53 @@ for i in range(65):
         row.append((x,y,z))
     rows.append(row)
 head=portrait_uv(rings('Cranium, stop and cheek folds',rows,body_paint))
-# Use a continuous hair chart on the nape. The face chart wraps to the
-# temples, where the matching pigment values keep the UV seam quiet.
+# Wrap the portrait around the round skull. Feather the photographed folds
+# into the torso's brindle and short hair at the temples and the lower jaw.
+# Baking the two coats here keeps the same single-texture material in glTF.
+def display_pixels(image):
+    pixels = np.empty(len(image.pixels), dtype=np.float32)
+    image.pixels.foreach_get(pixels)
+    return pixels.reshape(image.size[1], image.size[0], 4)
+
+portrait_pixels, hair_pixels = display_pixels(study), display_pixels(fur)
+texture_width, texture_height = 1024, 256
+coat = np.ones((texture_height, texture_width, 4), dtype=np.float32)
+longitude = ((np.arange(texture_width) + .5) / texture_width - .5) * math.tau
+for row_index in range(texture_height):
+    z = .741 + .425 * (row_index + .5) / texture_height
+    width, center, _, back = curve_at(profile, z)
+    x = width * np.sin(longitude)
+    # Sample the matching body pigments at the same resolution as the sculpt.
+    ring = [(width * math.sin(a), face_depth(width * math.sin(a), z)
+             if math.cos(a) >= 0 else center - back * math.cos(a)) for a in angles]
+    y = np.interp(longitude, angles, [point[1] for point in ring], period=math.tau)
+    brindle = np.asarray([pigment(px, py, z) for px, py in ring])
+    base = np.stack([np.interp(longitude, angles, channel, period=math.tau) for channel in brindle.T], axis=1)
+    # Blender's byte image buffer is sRGB; pigment() returns linear albedo.
+    base = 1.055 * base ** (1 / 2.4) - .055
+    hair = hair_pixels[int(z * 4.2 * fur.size[1]) % fur.size[1],
+                       np.floor(y * 4.2 * fur.size[0]).astype(int) % fur.size[0], :3]
+    portrait = portrait_pixels[int(512 - (1 - (z - .70) / .477) * 448),
+                               ((x + .335) / .67 * 640).astype(int), :3]
+    fade = np.clip((abs(longitude) - .84) / .88, 0, 1)
+    face_weight = ((1 - fade * fade * (3 - 2 * fade)) * smoothstep(.741, .805, z))[:, None]
+    coat[row_index, :, :3] = base * hair * (1 - face_weight) + portrait * face_weight
+
+wrapped = bpy.data.images.new('Portrait blended into brindle', texture_width, texture_height)
+wrapped.pixels.foreach_set(coat.ravel())
+wrapped.pack()
+head_material = mat_portrait.copy()
+head_material.node_tree.nodes[tex.name].image = wrapped
+head.data.materials[0] = head_material
 uv=head.data.uv_layers.active
 for poly in head.data.polygons:
-    if poly.center.y < -.51:continue
+    # Split the wrap at the back of the head; the end caps are tiny.
+    columns = [(v % len(angles) / len(angles) + .5) % 1 for v in poly.vertices]
+    crosses_seam = len(columns) == 4 and max(columns) - min(columns) > .5
     for li in poly.loop_indices:
-        x,y,z=head.data.vertices[head.data.loops[li].vertex_index].co
-        a=math.atan2(x,y+.53)
-        uv.data[li].uv=(.705+.235*(a/math.pi+.5),.010+.225*(z-.74)/.432)
+        vertex = head.data.loops[li].vertex_index
+        u = (vertex % len(angles) / len(angles) + .5) % 1
+        uv.data[li].uv = (1 if crosses_seam and u == 0 else u, (head.data.vertices[vertex].co.z - .741) / .425)
 facial=[head]
 # Each upper lip is a continuous sweep from the philtrum to the hinge.
 # Its free lower edge hangs beside the incisors and rises towards the cheek.
@@ -1033,10 +1072,10 @@ def pose_rig(P, stretch=None):
 # Ears, jowls, tail and jaw ride on damped springs driven by how their roots
 # accelerate. Gait clips are simulated at the speed the game usually plays them.
 SPRINGS = [  # bone, frequency (Hz), damping ratio, inertia gain, gravity gain, soft limits (degrees, fore-aft and sideways)
-    # Bat ears are stiff cartilage: they nod and their tips flick, but they never splay out flat.
-    ('ear.L', 5.2, .32, .55, .05, (12, 4)), ('ear.R', 5.0, .32, .55, .05, (12, 4)),
-    ('eartip.L', 6.5, .24, 1.0, .10, (22, 7)), ('eartip.R', 6.3, .24, 1.0, .10, (22, 7)),
-    ('jowl.L', 3.8, .30, 1.3, .50, (18, 10)), ('jowl.R', 3.6, .30, 1.3, .50, (18, 10)),
+    # Bat ears are stiff cartilage: upright with a crisp, subtle tremor on footfall.
+    ('ear.L', 6.2, .38, .32, .04, (7, 3)), ('ear.R', 6.0, .38, .32, .04, (7, 3)),
+    ('eartip.L', 7.2, .28, .65, .07, (12, 5)), ('eartip.R', 7.0, .28, .65, .07, (12, 5)),
+    ('jowl.L', 4.0, .28, 1.35, .45, (16, 10)), ('jowl.R', 3.8, .28, 1.35, .45, (16, 10)),
     ('tail', 5.0, .30, .8, .20, (20, 20)), ('jaw', 6.0, .45, .4, .25, (6, 1)),
 ]
 GRAVITY = Vector((0, 0, -32.))
@@ -1130,14 +1169,25 @@ def bump(u):
 # ================================================================ gaits
 # Each paw is planted for `duty` of the cycle and slides back exactly one
 # stride per cycle, so it stays put while the game moves Tsuki forward.
+# French Bulldog locomotion (AKC four-tracking + heavy-front biomechanics):
+# - Front track is wider than rear track (broad chest tapering to narrow loins).
+# - Trot is a grounded, vigorous working jog (duty >= 0.50, no floaty suspension).
+# - Short, compact roach spine moves as a solid barrel rather than twisting like a hound.
 GAITS = {
-    'walk': dict(stride=.62, duty=.62, lift=(.085, .06), fold=(65, 30),
-                 fall={'hind.L': 0., 'fore.L': .25, 'hind.R': .5, 'fore.R': .75}),
-    'trot': dict(stride=.95, duty=.42, lift=(.11, .075), fold=(80, 36),
+    'walk': dict(stride=.58, duty=.68, lift=(.038, .032), fold=(26, 18), track=(.022, -.040),
+                 fall={'hind.L': 0., 'fore.L': .20, 'hind.R': .5, 'fore.R': .70}),
+    'trot': dict(stride=1.04, duty=.52, lift=(.056, .045), fold=(32, 22), track=(.024, -.042),
                  fall={'fore.L': 0., 'hind.R': .03, 'fore.R': .5, 'hind.L': .53}),
-    'run': dict(stride=1.5, duty=.27, lift=(.14, .10), fold=(95, 45),
-                fall={'hind.R': 0., 'hind.L': .08, 'fore.R': .40, 'fore.L': .49}),
+    'run': dict(stride=1.44, duty=.36, lift=(.080, .064), fold=(46, 30), track=(.024, -.036),
+                fall={'hind.R': 0., 'hind.L': .05, 'fore.R': .44, 'fore.L': .50}),
 }
+
+
+def impact_wave(phase):
+    """Asymmetric double-beat weight drop: quick settle after paw strike, brisk push-off."""
+    u = (phase * 2.) % 1.
+    # Dips sharply to -1 around u=0.22 (front-paw loading), rebounds to +1 around u=0.82.
+    return -math.sin(math.pi * smoothstep(0., .72, u)) + .45 * math.sin(math.tau * u)
 
 
 def stance_end(front, toe):
@@ -1148,21 +1198,23 @@ def stance_end(front, toe):
 
 
 def paw(gait, key, phase):
-    """Offsets (dy, dz, flex, toe) for one paw `phase` cycles after it touched down."""
+    """Offsets (dx, dy, dz, flex, toe) for one paw `phase` cycles after it touched down."""
     front = key.startswith('fore')
     J = FORE if front else HIND
     duty, stride = gait['duty'], gait['stride']
     reach = stride*duty/2
     lift = gait['lift'][0 if front else 1]
     fold = gait['fold'][0 if front else 1]
-    heel_max = 34 if front else 26
-    toe_max = 30
+    # Constant four-track width across stance & swing: broad front, narrower rear, zero slip.
+    track = gait['track'][0 if front else 1]
+    heel_max = 22 if front else 18
+    toe_max = 22
     if phase < duty:
         s = phase/duty
-        heel = heel_max*smoothstep(.55, 1., s)**1.5
-        toe = toe_max*smoothstep(.80, 1., s)**1.5
+        heel = heel_max*smoothstep(.62, 1., s)**1.5
+        toe = toe_max*smoothstep(.84, 1., s)**1.5
         lifted = stance_end(front, toe)
-        return {'dy': -reach + 2*reach*s + lifted.y, 'dz': lifted.z, 'flex': heel, 'toe': toe}
+        return {'dx': track, 'dy': -reach + 2*reach*s + lifted.y, 'dz': lifted.z, 'flex': heel, 'toe': toe}
     s = (phase-duty)/(1-duty)
     mid0 = J['wrist' if front else 'hock'] - J['knuckle']
     start_k = Vector((0, reach, 0)) + stance_end(front, toe_max)
@@ -1172,17 +1224,17 @@ def paw(gait, key, phase):
     drift = stride*(1-duty)
     h = (2*s**3-3*s*s+1, s**3-2*s*s+s, -2*s**3+3*s*s, s**3-s*s)
     along = h[0]*start.y + h[1]*drift + h[2]*end.y + h[3]*drift
-    flex = (heel_max + (fold-heel_max)*smoothstep(0., .4, s))*(1-smoothstep(.45, .93, s))
-    # The paw folds with the pastern, then opens and lifts its toes just before contact.
-    toe = (toe_max + (.85*flex-toe_max)*smoothstep(0., .25, s) + 8*bump(smoothstep(.1, .6, s))
-           - 8*bump(smoothstep(.62, 1., s))**2)
-    mid = start.lerp(end, ease(s)) + Vector((0, 0, lift*bump(s**.85)**1.5))
+    flex = (heel_max + (fold-heel_max)*smoothstep(0., .38, s))*(1-smoothstep(.44, .92, s))
+    # The paw folds cleanly, then opens flat before contact.
+    toe = (toe_max + (.80*flex-toe_max)*smoothstep(0., .25, s) + 4*bump(smoothstep(.1, .6, s))
+           - 5*bump(smoothstep(.62, 1., s))**2)
+    mid = start.lerp(end, ease(s)) + Vector((0, 0, lift*bump(s**.88)**1.4))
     mid.y = along
     knuckle = mid - tilt(flex) @ mid0
     # Never scuff the ground mid-swing: keep the knuckle and the toe tips up.
     toe_vec = J['toe']-J['knuckle']
     knuckle.z = max(knuckle.z, 0., toe_vec.z-(tilt(toe) @ toe_vec).z)
-    return {'dy': knuckle.y, 'dz': knuckle.z, 'flex': flex, 'toe': toe}
+    return {'dx': track, 'dy': knuckle.y, 'dz': knuckle.z, 'flex': flex, 'toe': toe}
 
 
 def gait_pose(name, t):
@@ -1193,33 +1245,48 @@ def gait_pose(name, t):
             P[key+'.'+k] = v
     reach_f = g['stride']*g['duty']/2
     for s in 'LR':
-        # The shoulder blade swings with the foreleg and rides up as the paw lifts.
-        P['scapula.'+s+'.swing'] = -12*P['fore.'+s+'.dy']/reach_f
+        # Broad Frenchie shoulders drive forward with each front stride.
+        P['scapula.'+s+'.swing'] = -11*P['fore.'+s+'.dy']/reach_f
         P['scapula.'+s+'.lift'] = .35*P['fore.'+s+'.dz']*.1
     w = math.tau
     lf, lh = g['fall']['fore.L'], g['fall']['hind.L']
+    lf_mid = lf + g['duty']/2
+    lh_mid = lh + g['duty']/2
     if name == 'walk':
-        # A bulldog's rolling walk: each shoulder rises over its planted foreleg.
-        P.update({'body.z': -.032 + .007*math.cos(2*w*(t-.13)), 'body.x': .007*math.cos(w*(t-.45)),
-                  'chest.roll': 3.4*math.cos(w*(t-lf-.31)), 'pelvis.roll': 2.8*math.cos(w*(t-lh-.31)),
-                  'chest.yaw': 2.4*math.sin(w*(t-lf-.31)), 'pelvis.yaw': -2.0*math.sin(w*(t-lh-.31)),
-                  'neck.pitch': 1.6*math.cos(2*w*(t-.30)), 'head.pitch': -1.2*math.cos(2*w*(t-.30)),
-                  'tail.yaw': 12*math.sin(w*(t-.2)), 'tail.pitch': -3})
+        # Upright, broad-chested bulldog walk: whole compact barrel rolls over the planted side.
+        bob = impact_wave(t - lf)
+        P.update({'body.z': -.024 + .009*bob, 'body.x': .024*math.cos(w*(t-lf_mid)),
+                  'body.roll': 4.4*math.cos(w*(t-lf_mid)), 'body.pitch': -1.4 + .9*bob,
+                  'chest.roll': 2.0*math.cos(w*(t-lf_mid)), 'pelvis.roll': 1.8*math.cos(w*(t-lh_mid)),
+                  'chest.yaw': 2.4*math.sin(w*(t-lf_mid)), 'pelvis.yaw': -5.6*math.sin(w*(t-lh_mid)),
+                  'pelvis.pitch': 2.2,
+                  'neck.pitch': 3.5 + 1.8*bob, 'head.pitch': -1.2 + 2.0*impact_wave(t - lf - .06),
+                  'head.roll': -3.4*math.cos(w*(t-lf_mid)), 'head.yaw': -2.0*math.sin(w*(t-lf_mid)),
+                  'tail.yaw': 14*math.sin(w*(t-lh_mid)), 'tail.pitch': -4})
     elif name == 'trot':
-        P.update({'body.z': -.046 - .013*math.cos(2*w*(t-.21)), 'body.pitch': 1.2*math.sin(2*w*(t-.1)),
-                  'chest.roll': 1.8*math.cos(w*(t-.21)), 'pelvis.roll': -1.6*math.cos(w*(t-.24)),
-                  'chest.yaw': 1.6*math.sin(w*(t-.21)), 'pelvis.yaw': 1.4*math.sin(w*(t-.24)),
-                  'neck.pitch': 2*math.cos(2*w*(t-.3)), 'head.pitch': -1.5*math.cos(2*w*(t-.3)),
-                  'tail.yaw': 9*math.sin(w*(t-.1)), 'tail.pitch': -6, 'jaw.open': 3})
+        # Grounded, vigorous Frenchie four-track trot: upright legs, solid barrel roll, heavy front-end bob.
+        bob = impact_wave(t - lf)
+        head_bob = impact_wave(t - lf - .07)
+        P.update({'body.z': -.043 + .013*bob, 'body.x': .016*math.cos(w*(t-lf_mid)),
+                  'body.roll': 3.2*math.cos(w*(t-lf_mid)), 'body.pitch': -1.6 + 1.5*bob,
+                  'chest.roll': 1.6*math.cos(w*(t-lf_mid)), 'pelvis.roll': 1.2*math.cos(w*(t-lf_mid-.06)),
+                  'chest.yaw': 2.2*math.sin(w*(t-lf_mid)), 'pelvis.yaw': 5.4*math.sin(w*(t-lf_mid-.04)),
+                  'pelvis.pitch': 2.6,
+                  'neck.pitch': 4.0 + 2.2*bob, 'head.pitch': -1.4 + 2.8*head_bob,
+                  'head.roll': -2.6*math.cos(w*(t-lf_mid)),
+                  'tail.yaw': 11*math.sin(w*(t-.1)), 'tail.pitch': -6, 'jaw.open': 3.})
     else:
-        # Gallop: the back gathers while the hind paws swing under, then stretches out.
+        # Low, punchy Frenchie bunny-hop zoomie: strong spine gather/extend, low flight, heavy front landing.
         curl = math.cos(w*(t-.92))
-        pitch = 5*math.sin(w*(t-.62))
-        P.update({'body.z': -.052 + .024*math.cos(w*(t-.86)), 'body.pitch': pitch,
-                  'pelvis.pitch': 11*curl, 'chest.pitch': -7*curl,
-                  'chest.roll': 2*math.sin(w*(t-.45)), 'pelvis.roll': -2*math.sin(w*(t-.05)),
-                  'neck.pitch': -.5*pitch + 4*math.cos(w*(t-.3)), 'head.pitch': -.5*pitch - 3*math.cos(w*(t-.3)),
-                  'tail.pitch': -10+6*curl, 'jaw.open': 5})
+        pitch = 6.5*math.sin(w*(t-.62))
+        P.update({'body.z': -.055 + .022*math.cos(w*(t-.86)), 'body.x': .012*math.sin(w*(t-.45)),
+                  'body.pitch': -1.0 + pitch, 'pelvis.pitch': 12*curl + 2.5, 'chest.pitch': -7.5*curl,
+                  'body.roll': 2.0*math.sin(w*(t-.45)),
+                  'chest.roll': 1.5*math.sin(w*(t-.45)), 'pelvis.roll': 1.2*math.sin(w*(t-.10)),
+                  'pelvis.yaw': 4.0*math.sin(w*(t-.05)),
+                  'neck.pitch': 3.0 - .35*pitch + 4.5*math.cos(w*(t-.3)), 'head.pitch': -1.5 - .25*pitch + 2.0*math.cos(w*(t-.36)),
+                  'ear.L.pitch': -3 + 2*curl, 'ear.R.pitch': -3 + 2*curl,
+                  'tail.pitch': -10+6*curl, 'jaw.open': 6.})
     return P
 
 
@@ -1437,7 +1504,7 @@ def essential(values, blend, error, tolerance):
 
 
 CLIPS = [  # name, frames, loop, pace (how fast the game usually plays it)
-    ('idle', 48, True, 1.), ('walk', 24, True, 2.), ('trot', 20, True, 3.3), ('run', 20, True, 4.0),
+    ('idle', 48, True, 1.), ('walk', 24, True, 2.15), ('trot', 20, True, 2.72), ('run', 20, True, 3.47),
     ('brake', 30, False, 1.), ('turn', 10, False, 10/24/.24), ('sit', 32, False, 1.),
     ('rise', 10, False, 10/24/.32), ('jump', 16, False, 1.), ('land', 20, False, 1.),
     ('sniff', 48, False, 1.), ('discover', 48, False, 1.)]

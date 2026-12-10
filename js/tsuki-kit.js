@@ -410,7 +410,7 @@ window.Kit = (() => {
     anim((t) => { s.rotation.z = Math.sin(t * 1.7 + x * 3) * 0.14; });
     return s;
   }
-  const pennants = (g, x0, y0, z0, x1, y1, z1, n = 7, sag = 0.4) => {
+  const pennants = (g, x0, y0, z0, x1, y1, z1, n = 7, sag = 0.4, drop = .34) => {
     const colors = ['#e2433f', '#ffd15c', '#3b6fd6', '#7ee787', '#ff9bce'];
     const verts = [];
     const cols = [];
@@ -419,7 +419,7 @@ window.Kit = (() => {
     for (let i = 0; i < n; i++) {
       const a = at((i + 0.15) / n);
       const b = at((i + 0.85) / n);
-      verts.push(a.x, a.y, a.z, b.x, b.y, b.z, (a.x + b.x) / 2, (a.y + b.y) / 2 - 0.34, (a.z + b.z) / 2);
+      verts.push(a.x, a.y, a.z, b.x, b.y, b.z, (a.x + b.x) / 2, (a.y + b.y) / 2 - drop, (a.z + b.z) / 2);
       const c = new T.Color(colors[i % colors.length]);
       for (let k = 0; k < 3; k++) cols.push(c.r, c.g, c.b);
       pts.push(at(i / n), at((i + 1) / n));

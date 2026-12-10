@@ -129,7 +129,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     else if (!wasGrounded) next = 'land';
     else if (current === 'land' && busy && speed < .5) next = 'land';
     else if (speed > .45) {
-      next = speed < 2.1 ? 'walk' : speed < 5.6 ? 'trot' : 'run';
+      next = speed < 2.1 ? 'walk' : speed < 5.0 ? 'trot' : 'run';
     } else if (reaction) {
       next = reaction;
       reaction = '';

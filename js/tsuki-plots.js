@@ -259,15 +259,19 @@ window.TsukiPlots = (() => {
       if (side > 0) {
         window.TownModels.cloth(gate, 'YardPennon', mark.accent);
       } else {
-        const plaque = K.art(448, 112, ink => {
-          ink.fillStyle = '#33493f'; ink.fillRect(0, 0, 448, 112);
-          ink.strokeStyle = '#d6c49d'; ink.lineWidth = 3; ink.strokeRect(5, 5, 438, 102);
-          ink.fillStyle = '#fff2d5'; ink.textAlign = 'center'; ink.textBaseline = 'middle';
-          ink.font = 'bold 37px Georgia, serif'; ink.fillText(mark.area, 224, 57, 413);
-        }, false);
-        K.B(gate, '#836c50', 2.7, 0.72, 0.12, -1.2, 1.63, 0);
-        const lettering = K.add(gate, new T.PlaneGeometry(2.59, 0.65), plaque, -1.2, 1.63, 0.066);
-        lettering.castShadow = false;
+        K.B(gate, '#836c50', 3.22, 0.8, 0.12, -1.45, 1.63, 0);
+        // The approach names the project. On the way out, read the courtyard's place name.
+        for (const [outward, label] of [[1, mark.name], [-1, mark.area]]) {
+          const plaque = K.art(512, 128, ink => {
+            ink.fillStyle = '#33493f'; ink.fillRect(0, 0, 512, 128);
+            ink.strokeStyle = '#d6c49d'; ink.lineWidth = 3; ink.strokeRect(5, 5, 502, 118);
+            ink.fillStyle = '#fff2d5'; ink.textAlign = 'center'; ink.textBaseline = 'middle';
+            ink.font = 'bold 50px Georgia, serif'; ink.fillText(label, 256, 65, 472);
+          }, false);
+          const lettering = K.add(gate, new T.PlaneGeometry(3.12, 0.74), plaque, -1.45, 1.63, outward * 0.066);
+          lettering.rotation.y = outward > 0 ? 0 : Math.PI;
+          lettering.castShadow = false;
+        }
       }
       block(x, z, 0.19);
     }

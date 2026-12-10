@@ -32,7 +32,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // ---------- the lie of the land ----------
 
   const plots = window.TsukiPlots;
-  const WORK = { x: 74, z: -15 };
+  // The bunting plaza stands beside the turn into Workshop Row.
+  const WORK = { x: 74, z: 32 };
   const OLD = { x: -74, z: 9 };
   const district = (zone, x, firstRow, spacing, marks) => ({
     zone, x, marks, rows: Array.from({ length: Math.ceil(marks.length / 2) }, (_, i) => firstRow - i * spacing),
@@ -42,7 +43,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const districts = [
     district('lawn', 0, 10, 26, SITE.landmarks.filter(m => m.district === 'main').sort((a, b) => streetOrder(a) - streetOrder(b))),
     district('work', WORK.x, 12, 27, SITE.landmarks.filter(m => m.district === 'workshop')),
-    district('old', OLD.x, 8, 26, SITE.landmarks.filter(m => m.district === 'lantern')),
+    district('old', OLD.x, 8, 26, SITE.landmarks.filter(m => m.district === 'lantern')
+      .sort((a, b) => Number(b.id === 'lantern-podcasts') - Number(a.id === 'lantern-podcasts'))),
   ];
   const streetExtension = Math.max(0, -69 - Math.min(...districts.flatMap(d => d.rows)));
   const EDGE = { x: 4, z: -13 - streetExtension / 2, rx: 145, rz: 104 + streetExtension * .85 };
@@ -231,7 +233,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     mark.group = g;
     plots.ground(g, mark, block);
     if (Object.hasOwn(window.Town.BUILD, mark.id)) {
-      mark.tall = window.Town.BUILD[mark.id](g, mark) || 4;
+      mark.tall = window.Town.BUILD[mark.id](g, mark, block) || 4;
     } else {
       K.block(g, 5, 3, 4, 'plaster', '#eee3ca', '#896e52');
       K.roof(g, 5, 4, 1.5, mark.accent, 3);
@@ -299,19 +301,30 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
   }
   {
-    // The middle of the workshop yard: a maypole of bunting wound around the paint spool.
+    // The ribbon mast closes the eastward view from the crossroads.
     const g = site(WORK.x, WORK.z);
+    g.scale.y = 1.35;
     props.place(g, 'RibbonSpool');
+    // A swallowtail above the converging ribbons gives the mast a readable crest across town.
+    const crest = G(g, 0, 6.32, 0, -Math.PI / 2 + .2);
+    C(crest, '#885e42', .09, .13, 2.08, 0, 1.04, 0, 10);
+    const swallowtail = new T.Shape();
+    swallowtail.moveTo(0, 1.99); swallowtail.quadraticCurveTo(1.8, 2.32, 3.4, 1.82);
+    swallowtail.lineTo(2.42, 1.27); swallowtail.lineTo(3.28, .68);
+    swallowtail.quadraticCurveTo(1.7, 1.04, 0, .73); swallowtail.closePath();
+    add(crest, new T.ShapeGeometry(swallowtail), K.toon({color: '#aa4839', side: T.DoubleSide}));
+    S(crest, '#cf964f', .23, 0, 2.13, 0);
     solids.push({ x: WORK.x, z: WORK.z, r: 1.4, tall: true });
     for (let i = 0; i < 7; i++) {
       const a = ((i < 5 ? 42 + 30.667 * (i * 2 + 0.5) : i === 5 ? 22 : 338) * Math.PI) / 180;
       const px = -8.4 * Math.cos(a);
       const pz = 8.4 * Math.sin(a);
       C(g, '#8a5a3a', 0.08, 0.1, 4.4, px, 2.2, pz, 6);
-      K.pennants(g, 0, 6.4, 0, px, 4.4, pz, 16, 0.5);
+      K.pennants(g, 0, 6.4, 0, px, 4.4, pz, 8, 0.5, .72);
       solids.push({ x: WORK.x + px, z: WORK.z + pz, r: 0.3 });
     }
   }
+  let ducks;
   {
     // The pond.
     const g = site(POND.x, POND.z);
@@ -339,18 +352,44 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       props.place(g, 'WaterLily', x, .07, z, yaw);
     }
     for (let i = 0; i < 5; i++) { C(g, '#4fa84a', 0.03, 0.03, 1.1, -2.6 + i * 0.2, 0.55, -1.8 - (i % 2) * 0.3, 4); C(g, '#6f4a32', 0.07, 0.07, 0.3, -2.6 + i * 0.2, 1.1, -1.8 - (i % 2) * 0.3, 6); }
-    const ducks = [0, 1, 2].map((i) => {
+    ducks = [0, 1, 2].map((i) => {
       const d = props.place(g, i ? 'Duckling' : 'PondMallard');
       d.scale.setScalar(i ? .60 : 1);
       return d;
     });
-    anim((t) => ducks.forEach((d, i) => {
-      const a = t * 0.35 - i * 0.45;
-      d.position.set(Math.cos(a) * 1.9, .017 + Math.sin(t * 3 + i) * .008, Math.sin(a) * 1.5);
-      d.rotation.y = Math.atan2(-1.9 * Math.sin(a), 1.5 * Math.cos(a));
-    }));
     solids.push({ x: POND.x, z: POND.z, r: POND.r + 0.2 });
     bench(scene, POND.x + 4.4, POND.z - 2.6, -0.9).position.y = height(POND.x + 4.4, POND.z - 2.6);
+  }
+  let duckFlight = null;
+  const atPond = () => Math.hypot(player.x - POND.x, player.z - POND.z) < POND.r + 3;
+  function scatterDucks() {
+    if (!atPond() || duckFlight) return;
+    // Three different headings toward the far bank, all inside the rim.
+    duckFlight = { start: clock, away: Math.atan2(POND.z - player.z, POND.x - player.x) };
+  }
+  function swimDucks(dt) {
+    const t = reducedMotion ? 0 : clock;
+    const elapsed = duckFlight ? clock - duckFlight.start : 0;
+    if (elapsed >= 4) duckFlight = null;
+    const scatter = !duckFlight ? 0 : reducedMotion ? 1 :
+      smooth(0, .85, elapsed) * (1 - smooth(1.2, 4, elapsed));
+    ducks.forEach((duck, i) => {
+      const a = t * .35 - i * .45;
+      let x = Math.cos(a) * 1.9, z = Math.sin(a) * 1.5;
+      if (duckFlight) {
+        const away = duckFlight.away + [0, -.46, .53][i];
+        x += (2.7 * Math.cos(away) - x) * scatter;
+        z += (2.7 * Math.sin(away) - z) * scatter;
+      }
+      const dx = x - duck.position.x, dz = z - duck.position.z;
+      const tangent = Math.atan2(-1.9 * Math.sin(a), 1.5 * Math.cos(a));
+      if (!duckFlight) duck.rotation.y = tangent;
+      else if (Math.hypot(dx, dz) > .0001) {
+        duck.rotation.y += angle(Math.atan2(dx, dz) - duck.rotation.y) *
+          (reducedMotion ? 1 : 1 - Math.exp(-10 * dt));
+      }
+      duck.position.set(x, .017 + Math.sin(t * 3 + i) * .008, z);
+    });
   }
   {
     // A windmill on the knoll behind Main Street.
@@ -444,7 +483,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const x = ax + ((bx - ax) * d) / length - ((bz - az) / length) * 2.5 * side;
       const z = az + ((bz - az) * d) / length + ((bx - ax) / length) * 2.5 * side;
       if (Math.hypot(x, z) < 15 || Math.hypot(x - WORK.x, z - WORK.z) < 19 || Math.hypot(x - OLD.x, z - OLD.z) < 11 || solids.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + 1)) continue;
-      // Leave the arrival camera's view down the gate clear of nearby posts.
+      // Keep posts out of the crossroads and the arrival camera's view through the gate.
+      if (Math.hypot(x, z - 25.5) < 8) continue;
       if (Math.hypot(x - (entrance.x - 11 * Math.sin(entrance.heading)),
                      z - (entrance.z + 11 * Math.cos(entrance.heading))) < 3.5) continue;
       lamp(site(x, z), 0, 0, 2.8);
@@ -575,6 +615,43 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }));
   }
 
+  // A lost tennis ball beside the fountain's southeast bench.
+  const ballRadius = .19, benchEnd = 5.95, laneEnd = 14.35;
+  const ball = S(scene, '#d4df42', ballRadius, 3.65, ballRadius + .03, benchEnd);
+  ball.name = 'TennisBall';
+  {
+    const seam = Array.from({length: 48}, (_, i) => {
+      const a = i * Math.PI / 24, latitude = .76 * Math.sin(2 * a);
+      const r = ballRadius * Math.cos(latitude);
+      return new T.Vector3(r * Math.cos(a), ballRadius * Math.sin(latitude), r * Math.sin(a));
+    });
+    add(ball, new T.TubeGeometry(new T.CatmullRomCurve3(seam, true), 48, .009, 5, true), mat('#ffffcf'));
+  }
+  let throwFrom = benchEnd, throwTo = benchEnd, throwTime = 1;
+  function tossBall() {
+    if (run || throwTime < 1 || !player.grounded) return false;
+    const end = throwTo === benchEnd ? laneEnd : benchEnd;
+    const direction = Math.sign(end - throwTo);
+    setTarget(ball.position.x, end - direction * .75, direction > 0 ? Math.PI : 0);
+    if (!target) return false;
+    target.ballChase = true;
+    focusOnArrive = null;
+    throwFrom = throwTo;
+    throwTo = end;
+    throwTime = 0;
+    announcement.textContent = 'Tsuki chases the tennis ball!';
+    return true;
+  }
+  function updateBall(dt) {
+    if (throwTime >= 1) return;
+    throwTime = Math.min(1, throwTime + dt / 1.4);
+    const progress = 1 - (1 - throwTime) ** 1.65;
+    const z = T.MathUtils.lerp(throwFrom, throwTo, progress);
+    const bounce = reducedMotion ? 0 : Math.abs(Math.sin(throwTime * Math.PI * 3)) * (1 - throwTime) ** 2;
+    if (!reducedMotion) ball.rotation.x += (z - ball.position.z) / ballRadius;
+    ball.position.set(ball.position.x, height(ball.position.x, z) + ballRadius + .03 + bounce, z);
+  }
+
   // ---------- bones: eight things Tsuki can dig up ----------
 
   const FACTS = [
@@ -643,7 +720,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   let displayDensity;
   let cssW = 1;
   let cssH = 1;
-  const SPEED = 3.8;
+  const SPEED = 3.4;
   const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
   // ---------- overlay and dialogue ----------
@@ -782,6 +859,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   const walkingPath = window.TsukiPaths(EDGE, edge, solids);
   function setTarget(x, z, face) {
+    glance = null;
     cam.face = null;
     const path = walkingPath(player, {x, z});
     target = path.length ? { x, z, path, face, stuck: 0 } : null;
@@ -820,12 +898,18 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       target.face = Math.atan2(f.x - target.x, target.z - f.z);
     }
   }
+  let sharedDiscovery = false;
+  let glance = null;
   function discover(mark) {
     const egg = mark.exhibit.egg;
     const spot = local(mark, egg);
     egg.found = true;
     egg.reveal();
-    actor?.notice('sniff', spot.x, spot.z);
+    if (!sharedDiscovery && !reducedMotion && active === mark) {
+      glance = { mark, started: null };
+    } else {
+      actor?.notice('sniff', spot.x, spot.z);
+    }
     faceExhibit(mark, spot, mark.exhibit.toy?.skew);
     if (reducedMotion) mark.exhibit.tick(0, 12);
   }
@@ -1038,6 +1122,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     barkTime = 0.34;
     pendingBarks++;
     actor?.bark();
+    if (!target?.ballChase && Math.hypot(player.x - ball.position.x, player.z - ball.position.z) < 2.75) tossBall();
+    scatterDucks();
     if (voiced) chirp('woof');
   }
   // The opt-in microphone: a loud moment counts as a bark, once a second.
@@ -1101,6 +1187,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
 
   function update(dt) {
+    updateBall(dt);
     const fx = Math.sin(cam.yaw);
     const fz = -Math.cos(cam.yaw);
     let ix = 0;
@@ -1112,6 +1199,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     let ax = 0;
     let az = 0;
     const byHand = ix || iz;
+    if (byHand || !player.grounded) glance = null;
     if (byHand) {
       cam.face = null;
       target = null;
@@ -1134,6 +1222,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
           player.heading = target.face;
           if (!cam.hold) cam.face = target.face;
         }
+        if (target.ballChase) actor?.notice('sniff', ball.position.x, ball.position.z);
         target = null;
         player.vx = 0;
         player.vz = 0;
@@ -1142,7 +1231,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         az = dz / dist;
       }
     }
-    const top = keys.has('Shift') ? 7.2 : keys.has('c') ? 1.25 : SPEED;
+    const top = target?.ballChase || keys.has('Shift') ? 6.0 : keys.has('c') ? 1.25 : SPEED;
     const planted = (ax || az) && actor?.plantForDirection(Math.atan2(ax, -az), player, dt);
     if (planted) {
       player.vx = player.vz = 0;
@@ -1280,7 +1369,31 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     contactShadow.rotation.z = player.heading;
     contactShadow.scale.setScalar(1 + lift * 0.12);
     contactShadow.material.opacity = 1 / (1 + lift * 0.85);
+    // On the first reveal she shares a three-quarter look with the visitor,
+    // then turns back to what she found. The follow camera stays in their hands.
+    if (glance && active !== glance.mark) glance = null;
+    if (glance && glance.started === null && !target && player.speed < .3 && player.grounded) {
+      sharedDiscovery = true;
+      glance.started = clock;
+      glance.from = player.heading;
+      glance.toward = Math.atan2(camera.position.x - player.x, player.z - camera.position.z) - .58;
+      const focus = local(active, active.exhibit.focus || active.exhibit.egg);
+      glance.back = Math.hypot(focus.x - player.x, focus.z - player.z) > .15
+        ? Math.atan2(focus.x - player.x, player.z - focus.z) : active.yaw;
+      actor?.notice('discover', player.x, player.z);
+    }
     if (actor) actor.pose(player, dt);
+    if (glance && glance.started !== null) {
+      const t = clock - glance.started;
+      const turn = angle(glance.toward - glance.from);
+      player.heading = glance.from + turn * smooth(0, .42, t)
+        + angle(glance.back - glance.toward) * smooth(1.04, 1.6, t);
+      if (t >= 1.6) glance = null;
+    } else if (!target && player.idle > .55 && player.grounded && atPond() && !active) {
+      const duckling = ducks[1].position;
+      const bearing = Math.atan2(POND.x + duckling.x - player.x, player.z - POND.z - duckling.z);
+      player.heading += angle(bearing - player.heading) * (reducedMotion ? 1 : 1 - Math.exp(-5 * dt));
+    }
     hero.rotation.y = Math.PI - player.heading;
     if (actor) return;
     const t = reducedMotion ? 0 : clock;
@@ -1415,6 +1528,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     sun.target.position.set(shadowX, groundY, shadowZ);
     if (!reducedMotion || !frames) for (const tick of ticks) tick(clock, dt);
     if (run?.state === 'playing') run.toy.pose?.(dt);
+    swimDucks(dt);
     pose(dt);
     frameCamera(dt);
     frames++;
@@ -1464,6 +1578,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       keys.add(key);
       if (key.startsWith('Arrow')) event.preventDefault();
     } else if (key === ' ' && !onControl) {
+      if (target?.ballChase) target = null;
       if (player.grounded) {
         player.grounded = false;
         player.vy = 8.6;
@@ -1517,7 +1632,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const size = canvas.getBoundingClientRect();
       ray.setFromCamera({ x: ((event.clientX - size.left) / size.width) * 2 - 1, y: -((event.clientY - size.top) / size.height) * 2 + 1 }, camera);
       const hit = ray.intersectObject(ground)[0];
-      if (hit && edge(hit.point.x, hit.point.z) < 1) {
+      const tappedBall = Math.hypot(player.x - ball.position.x, player.z - ball.position.z) < 6 &&
+        ray.ray.distanceToPoint(ball.position) < .38 && tossBall();
+      if (!tappedBall && hit && edge(hit.point.x, hit.point.z) < 1) {
         setTarget(hit.point.x, hit.point.z);
         focusOnArrive = null;
       }
@@ -1530,6 +1647,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   function route() {
     const from = marks.find((mark) => '#' + mark.id === location.hash);
     if (from) {
+      glance = null;
       Object.assign(player, { x: from.sx, z: from.sz, y: height(from.sx, from.sz), vx: 0, vz: 0, vy: 0,
         grounded: true, speed: 0, idle: 0, sit: 0, land: 0, heading: from.yaw });
       actor?.reset();
