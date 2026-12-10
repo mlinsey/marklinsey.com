@@ -1496,7 +1496,8 @@ def check_pointer_focus(browser):
     page.goto((ROOT / "index.html").as_uri())
     page.wait_for_function("window.__play && __play.fps > 0")
     page.keyboard.press("Escape")
-    page.wait_for_function("document.querySelector('#talk').hidden && __play.cam.lift < .1")
+    # Project test points only after the welcome's wide lens returns to the desktop field of view.
+    page.wait_for_function("document.querySelector('#talk').hidden && __play.cam.lift < .1 && Math.abs(__play.camera.fov - 50) < .05")
     page.evaluate("""() => {
         const world = __play.actor.hero.parent;
         window.hover = world.getObjectByName('walk-hover');
