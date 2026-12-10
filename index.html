@@ -16,7 +16,9 @@
       --pixel: 'Spectral', Georgia, serif;
     }
     .stage { --s: 2; }
-    #scene { width: 100%; height: 100%; image-rendering: auto; touch-action: none; cursor: grab; }
+    #scene { width: 100%; height: 100%; image-rendering: auto; touch-action: none; cursor: default; }
+    #scene.walkable { cursor: pointer; }
+    .orbiting :is(#scene, .mark, #marker-cue) { cursor: grabbing; }
     .mark { touch-action: none; transition: none; }
     .hud { padding: clamp(12px, 2vw, 28px); gap: 6px; }
     .hud .hud-where {
@@ -187,7 +189,7 @@
     </nav>
     <p class="controls" hidden>
       <span class="touch-controls">Tap to walk &middot; drag to look</span>
-      <span class="keyboard-controls"><span class="keys">&larr; &uarr; &rarr;</span> or tap to walk<span class="controls-extra"> &middot; <span class="keys">Space</span> jumps &middot; <span class="keys">C</span> strolls &middot; <span class="keys">Shift</span> runs &middot; <span class="keys">B</span> barks &middot; drag to look around &middot; sniff out the biscuits</span></span>
+      <span class="keyboard-controls">Click to walk &middot; right-drag to look<span class="controls-extra"> &middot; <span class="keys">&larr; &uarr; &rarr;</span> walk &middot; <span class="keys">Space</span> jumps &middot; <span class="keys">C</span> strolls &middot; <span class="keys">Shift</span> runs &middot; <span class="keys">B</span> barks &middot; sniff out the biscuits</span></span>
     </p>
     <section id="talk" class="talk" aria-label="Project dialogue" hidden></section>
     <p id="town-announcement" class="visually-hidden" role="status"></p>

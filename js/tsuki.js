@@ -141,7 +141,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     return best;
   };
-  let ground;
+  let pickTerrain;
   {
     const geo = new T.PlaneGeometry(350, EDGE.rz * 2.42, 234, Math.ceil(EDGE.rz * 1.62));
     geo.rotateX(-Math.PI / 2);
@@ -182,9 +182,51 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const tex = K.pixelTexture(tc);
     tex.wrapS = tex.wrapT = T.RepeatWrapping;
     tex.repeat.set(100, 72);
-    ground = new T.Mesh(geo, K.toon({ vertexColors: true, map: tex }));
+    const ground = new T.Mesh(geo, K.toon({ vertexColors: true, map: tex }));
     ground.receiveShadow = true;
     scene.add(ground);
+
+    // Keep the rendered terrain as one mesh. A box around each small patch
+    // lets pointer rays skip most of its triangles, including the cliff slopes.
+    const {widthSegments: columns, heightSegments: rows} = geo.parameters;
+    const tiles = [];
+    const tileSize = 12;
+    const vertexA = new T.Vector3(), vertexB = new T.Vector3(), vertexC = new T.Vector3();
+    for (let z = 0; z < rows; z += tileSize) {
+      for (let x = 0; x < columns; x += tileSize) {
+        const endX = Math.min(x + tileSize, columns), endZ = Math.min(z + tileSize, rows);
+        const bounds = new T.Box3();
+        for (let row = z; row <= endZ; row++) {
+          for (let col = x; col <= endX; col++) {
+            bounds.expandByPoint(vertexA.fromBufferAttribute(pos, row * (columns + 1) + col));
+          }
+        }
+        tiles.push({x, z, endX, endZ, bounds});
+      }
+    }
+    const indices = geo.index.array, hit = new T.Vector3(), nearest = new T.Vector3();
+    pickTerrain = raycaster => {
+      const {ray, near, far} = raycaster;
+      let best = Infinity;
+      for (const tile of tiles) {
+        if (!ray.intersectsBox(tile.bounds)) continue;
+        for (let row = tile.z; row < tile.endZ; row++) {
+          const end = (row * columns + tile.endX) * 6;
+          for (let i = (row * columns + tile.x) * 6; i < end; i += 3) {
+            vertexA.fromBufferAttribute(pos, indices[i]);
+            vertexB.fromBufferAttribute(pos, indices[i + 1]);
+            vertexC.fromBufferAttribute(pos, indices[i + 2]);
+            if (!ray.intersectTriangle(vertexA, vertexB, vertexC, true, hit)) continue;
+            const distance = ray.origin.distanceTo(hit);
+            if (distance >= near && distance <= far && distance < best) {
+              nearest.copy(hit);
+              best = distance;
+            }
+          }
+        }
+      }
+      return best === Infinity ? null : nearest.clone();
+    };
   }
   // Cobbles on the square.
   {
@@ -194,6 +236,69 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     disc3.receiveShadow = true;
     scene.add(disc3);
   }
+
+  // A pale band with a dark keyline reads on both limestone and shaded grass.
+  // Both markers share one painted ring; the gold one briefly confirms a walk.
+  const walkFeedback = (() => {
+    const [canvas, ink] = canvasOf(128, 128);
+    ink.beginPath();
+    ink.arc(64, 64, 47, 0, Math.PI * 2);
+    ink.lineWidth = 22;
+    ink.strokeStyle = '#263a33';
+    ink.stroke();
+    ink.lineWidth = 10;
+    ink.strokeStyle = '#fff7de';
+    ink.stroke();
+    const map = K.pixelTexture(canvas);
+    const shape = new T.PlaneGeometry(1.12, 1.12);
+    shape.rotateX(-Math.PI / 2);
+    function ring(name, color) {
+      const mesh = new T.Mesh(shape, new T.MeshBasicMaterial({
+        map, color, transparent: true, depthWrite: false, fog: false,
+      }));
+      mesh.name = name;
+      mesh.visible = false;
+      scene.add(mesh);
+      return mesh;
+    }
+    const hoverRing = ring('walk-hover', '#ffffff');
+    const destination = ring('walk-destination', '#ffbf63');
+    const up = new T.Vector3(0, 1, 0);
+    const normal = new T.Vector3();
+    const duration = .85;
+    let remaining = 0;
+
+    function place(mesh, point) {
+      const {x, y, z} = point;
+      // Follow the local hillside and sit just above the courtyard paving and approach stones.
+      normal.set(height(x - .25, z) - height(x + .25, z), .5,
+        height(x, z - .25) - height(x, z + .25)).normalize();
+      mesh.quaternion.setFromUnitVectors(up, normal);
+      mesh.position.set(x, y + .11, z);
+      mesh.visible = true;
+    }
+    return {
+      hover(point) {
+        if (point) place(hoverRing, point);
+        else hoverRing.visible = false;
+      },
+      confirm(point) {
+        place(destination, point);
+        destination.scale.setScalar(1.12);
+        destination.material.opacity = 1;
+        remaining = duration;
+      },
+      update(dt) {
+        if (!destination.visible) return;
+        remaining = Math.max(0, remaining - dt);
+        destination.visible = remaining > 0;
+        if (!reducedMotion) {
+          destination.scale.setScalar(1.12 + .35 * (1 - remaining / duration));
+          destination.material.opacity = Math.min(1, remaining / .28);
+        }
+      },
+    };
+  })();
 
   // Worn, half-buried stones mark the old approach. A single instanced draw
   // gives the player a readable sense of speed as the camera passes over them.
@@ -817,12 +922,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const mouth = el('span', {class: 'mark-mouth'});
     const badge = el('div', {class: 'speaker mark-portrait', 'aria-hidden': 'true'}, [mouth]);
     const line = el('span', {class: 'spoken'});
-    const walk = touchControls.matches ? 'Tap the path' : 'Use the arrow keys';
+    const select = touchControls.matches ? 'Tap' : 'Click';
     const cues = mark ? [mark.blurb] : [
       'Welcome to TsukiLand! I’m Mark.',
       'This is Tsuki, my French bulldog.',
-      walk + ' to walk with her.',
-      'Tap a building to explore my projects.',
+      select + ' the path to walk with her.',
+      select + ' a building to explore my projects.',
       'We hid games in the courtyards!',
     ];
     const text = cues.join(' ');
@@ -1678,6 +1783,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
   let frames = 0;
   function draw(dt) {
+    walkFeedback.update(dt);
     for (const mark of marks) {
       const distance = Math.hypot(mark.x - player.x, mark.z - player.z);
       mark.group.visible = distance < scene.fog.far + 17;
@@ -1693,9 +1799,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     swimDucks(dt);
     pose(dt);
     frameCamera(dt);
+    placeButtons();
+    updateWalkHover();
     frames++;
     renderer.render(scene, camera);
-    placeButtons();
   }
   function resize() {
     const size = stage.getBoundingClientRect();
@@ -1769,46 +1876,91 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   window.addEventListener('blur', () => keys.clear());
 
   const ray = new T.Raycaster();
+  const worldSurface = '#scene, .mark, #marker-cue';
   let press = null;
+  let mouse = null;
   let suppressClick = false;
-  stage.addEventListener('pointerdown', (event) => {
-    if (!event.isPrimary || event.button !== 0) return;
-    const surface = event.target.closest('#scene, .mark, #marker-cue');
-    if (!surface) return;
-    // A press on a building must not run the keyboard focus route; a click
-    // focuses it below. Presses on the scene keep the browser's focus handling.
-    if (surface !== canvas) event.preventDefault();
+
+  function aimRay(x, y) {
+    const size = canvas.getBoundingClientRect();
+    ray.setFromCamera({x: (x - size.left) / size.width * 2 - 1, y: 1 - (y - size.top) / size.height * 2}, camera);
+  }
+  function walkPoint() {
+    const point = pickTerrain(ray);
+    return point && walkingPath.canStand(point) ? point : null;
+  }
+  function updateWalkHover() {
+    if (!mouse && !canvas.classList.contains('walkable')) return;
+    let point = null;
+    // Camera motion can bring a roof, a control or a different patch of ground under a stationary mouse.
+    if (mouse && !press?.orbit && document.elementFromPoint(mouse.x, mouse.y) === canvas) {
+      aimRay(mouse.x, mouse.y);
+      point = walkPoint();
+    }
+    walkFeedback.hover(point);
+    canvas.classList.toggle('walkable', !!point);
+  }
+  function endPress() {
+    press = null;
+    stage.classList.remove('orbiting');
+  }
+  stage.addEventListener('contextmenu', event => {
+    if (event.target.closest(worldSurface) && (event.button === 2 || event.ctrlKey)) event.preventDefault();
+  });
+  stage.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || press) return;
+    // Control-drag also works with a single-button Mac trackpad.
+    const orbit = event.pointerType === 'mouse' && (event.button === 2 || (event.button === 0 && event.ctrlKey));
+    const surface = event.target.closest(worldSurface);
+    if (!surface || (!orbit && event.button !== 0)) return;
+    // Let a normal scene click clear focus. Landmark focus would start the keyboard route.
+    if (surface !== canvas || orbit) event.preventDefault();
     suppressClick = false;
-    press = { surface, id: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX, dragged: false };
+    mouse = event.pointerType === 'mouse' ? {x: event.clientX, y: event.clientY} : null;
+    press = {surface, id: event.pointerId, orbit, x: event.clientX, y: event.clientY, lastX: event.clientX, dragged: false};
+    if (orbit) stage.classList.add('orbiting');
+    updateWalkHover();
     surface.setPointerCapture(event.pointerId);
   });
-  stage.addEventListener('pointermove', (event) => {
+  stage.addEventListener('pointermove', event => {
+    if (!event.isPrimary) return;
+    mouse = event.pointerType === 'mouse' ? {x: event.clientX, y: event.clientY} : null;
     if (press?.id !== event.pointerId) return;
     if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) press.dragged = true;
-    if (press.dragged) {
-      cam.yaw -= (event.clientX - press.lastX) * 0.006;
+    if (press.dragged && (press.orbit || event.pointerType !== 'mouse')) {
+      cam.yaw -= (event.clientX - press.lastX) * .006;
       cam.face = null;
       cam.hold = 2.5;
     }
     press.lastX = event.clientX;
   });
-  stage.addEventListener('pointerup', (event) => {
+  stage.addEventListener('pointerup', event => {
     if (press?.id !== event.pointerId) return;
-    suppressClick = press.dragged;
-    if (press.surface === canvas && !press.dragged) {
-      const size = canvas.getBoundingClientRect();
-      ray.setFromCamera({ x: ((event.clientX - size.left) / size.width) * 2 - 1, y: -((event.clientY - size.top) / size.height) * 2 + 1 }, camera);
-      const hit = ray.intersectObject(ground)[0];
-      const tappedBall = Math.hypot(player.x - ball.position.x, player.z - ball.position.z) < 6 &&
-        ray.ray.distanceToPoint(ball.position) < .38 && tossBall();
-      if (!tappedBall && hit && edge(hit.point.x, hit.point.z) < 1) {
-        setTarget(hit.point.x, hit.point.z);
-        focusOnArrive = null;
-      }
+    const isMouse = event.pointerType === 'mouse';
+    const {dragged, orbit, surface} = press;
+    suppressClick = dragged || orbit;
+    endPress();
+    if (orbit || (dragged && !isMouse) || (surface !== canvas && !dragged)) return;
+    if (isMouse && document.elementFromPoint(event.clientX, event.clientY) !== canvas) return;
+    aimRay(event.clientX, event.clientY);
+    if (!dragged && Math.hypot(player.x - ball.position.x, player.z - ball.position.z) < 6 &&
+        ray.ray.distanceToPoint(ball.position) < .38 && tossBall()) return;
+    const point = isMouse ? walkPoint() : pickTerrain(ray);
+    if (point && edge(point.x, point.z) < 1) {
+      setTarget(point.x, point.z);
+      focusOnArrive = null;
+      if (isMouse && target) walkFeedback.confirm(point);
     }
-    press = null;
   });
-  stage.addEventListener('pointercancel', event => { if (press?.id === event.pointerId) press = null; });
+  stage.addEventListener('pointerleave', () => { mouse = null; });
+  function cancelPress(event) {
+    if (press?.id !== event.pointerId) return;
+    mouse = null;
+    endPress();
+  }
+  stage.addEventListener('pointercancel', cancelPress);
+  stage.addEventListener('lostpointercapture', cancelPress);
+  window.addEventListener('blur', () => { mouse = null; endPress(); });
 
   // #<project id> starts in front of that building.
   function route() {

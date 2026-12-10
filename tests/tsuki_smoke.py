@@ -80,6 +80,8 @@ def check_welcome(browser, motion):
     mouth = speaker.locator(".mark-mouth")
     full_text = card.locator(".speech-copy > .visually-hidden").text_content()
     assert "project" in full_text.lower()
+    assert ("Tap" if portrait else "Click") + " a building to explore my projects." in full_text
+    assert ("Tap" if portrait else "Click") + " the path to walk with her." in full_text
     assert "tsukiland" in card.inner_text().lower() or "tsukiland" in full_text.lower()
     assert card.bounding_box()["width"] >= (viewport["width"] * .9 if portrait else 850)
     assert line.evaluate("node => parseFloat(getComputedStyle(node).fontSize)") >= (20 if portrait else 24)
@@ -97,6 +99,14 @@ def check_welcome(browser, motion):
         }""")
         assert page.evaluate("([x, y]) => document.elementFromPoint(x, y)?.id === 'scene'", [x, y])
         touch = page.context.new_cdp_session(page)
+        yaw = page.evaluate("__play.cam.yaw")
+        touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+        touch.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x + 48, "y": y}]})
+        touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        assert abs(page.evaluate("__play.cam.yaw") - yaw) > .2
+        assert page.evaluate("__play.target === null")
+        page.evaluate("yaw => __play.cam.yaw = yaw", yaw)
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
         touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
         page.evaluate("async () => { for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame); }")
         touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
@@ -146,7 +156,7 @@ def check_welcome(browser, motion):
         assert change.histogram()[255] > resting.width * resting.height * .003
         page.wait_for_function("""() => document.querySelector('.speech-current')?.textContent === 'We hid games in the courtyards!'
             && !document.querySelector('.glyph-pop')""")
-        assert card.locator(".speech-previous").inner_text() == "Tap a building to explore my projects."
+        assert card.locator(".speech-previous").inner_text() == "Click a building to explore my projects."
         assert mouth.evaluate("node => !node.getAnimations().length && getComputedStyle(node).opacity === '0'")
         finished = page.evaluate("performance.now()")
         page.locator("#talk").wait_for(state="hidden")
@@ -301,9 +311,10 @@ def check_town(browser, width, height, density, motion):
         }""")
         yaw = page.evaluate("__play.cam.yaw")
         page.mouse.move(x, y)
-        page.mouse.down()
+        page.mouse.down(button="right")
+        assert page.locator("#scene").evaluate("node => getComputedStyle(node).cursor === 'grabbing'")
         page.mouse.move(x + 90, y, steps=4)
-        page.mouse.up()
+        page.mouse.up(button="right")
         page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
         assert abs(page.evaluate("__play.cam.yaw") - yaw) > .3
         assert page.evaluate("__play.target === null")
@@ -406,9 +417,9 @@ def check_town(browser, width, height, density, motion):
     page.wait_for_function("__play.target !== null")
     yaw = page.evaluate("__play.cam.yaw")
     page.mouse.move(width * 0.35, height * 0.81)
-    page.mouse.down()
+    page.mouse.down(button="right")
     page.mouse.move(width * 0.52, height * 0.81, steps=4)
-    page.mouse.up()
+    page.mouse.up(button="right")
     page.wait_for_function("yaw => Math.abs(__play.cam.yaw - yaw) > 0.1", arg=yaw)
     start = page.evaluate("__play.player.z")
     page.keyboard.down("ArrowUp")
@@ -1441,16 +1452,62 @@ def check_pointer_focus(browser):
     page.route("https://**/*", lambda route: route.abort())
     page.goto((ROOT / "index.html").as_uri())
     page.wait_for_function("window.__play && __play.fps > 0")
+    page.keyboard.press("Escape")
+    page.wait_for_function("document.querySelector('#talk').hidden && __play.cam.lift < .1")
+    page.evaluate("""() => {
+        const world = __play.actor.hero.parent;
+        window.hover = world.getObjectByName('walk-hover');
+        window.destination = world.getObjectByName('walk-destination');
+        window.pickGround = lateral => {
+            const {player, cam, camera} = __play, fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
+            const x = player.x + 2.5 * fx - lateral * fz, z = player.z + 2.5 * fz + lateral * fx;
+            const p = new THREE.Vector3(x, __play.height(x, z), z).project(camera);
+            return {x, z, px: (1 + p.x)*innerWidth/2, py: (1 - p.y)*innerHeight/2};
+        };
+        window.matchesGround = (point, node) => node.visible &&
+            Math.hypot(node.position.x - point.x, node.position.z - point.z) < .12;
+    }""")
+    ground = page.evaluate("pickGround(-.6)")
+    page.mouse.move(ground["px"], ground["py"])
+    page.wait_for_function("p => getComputedStyle(scene).cursor === 'pointer' && matchesGround(p, hover)", arg=ground)
     # A press on the scene clears focus, so Enter cannot follow a stale link.
     page.get_by_role("link", name="Blog", exact=True).focus()
     x, y = page.evaluate("""() => {
-        for (let y = 40; y < 200; y += 10)
+        for (let y = 3; y < 80; y += 10)
             for (let x = 200; x < innerWidth - 200; x += 20)
                 if (document.elementFromPoint(x, y)?.id === 'scene') return [x, y];
         throw Error('No open sky');
     }""")
+    page.mouse.move(x, y)
+    page.wait_for_function("getComputedStyle(scene).cursor === 'default' && !hover.visible")
     page.mouse.click(x, y)
-    assert page.evaluate("document.activeElement === document.body")
+    assert page.evaluate("document.activeElement === document.body && !__play.target")
+
+    # Both a click and a primary drag use the release point, with a marker on the actual ground.
+    for drag in (False, True):
+        end = page.evaluate("pickGround(.7)")
+        start = page.evaluate("pickGround(-.8)") if drag else end
+        yaw = page.evaluate("__play.cam.yaw")
+        page.mouse.move(start["px"], start["py"])
+        page.mouse.down()
+        page.mouse.move(end["px"], end["py"], steps=4)
+        assert abs(page.evaluate("__play.cam.yaw") - yaw) < .03
+        assert page.evaluate("!__play.target")
+        page.mouse.up()
+        page.wait_for_function("""p => __play.target && matchesGround(p, destination) &&
+            Math.hypot(__play.target.x - p.x, __play.target.z - p.z) < .12""", arg=end)
+        page.wait_for_function("!__play.target && __play.player.speed < .05")
+    # A single-button Mac trackpad can orbit with Control-drag.
+    start = page.evaluate("pickGround(-.6)")
+    yaw = page.evaluate("__play.cam.yaw")
+    page.mouse.move(start["px"], start["py"])
+    page.keyboard.down("Control")
+    page.mouse.down()
+    page.mouse.move(start["px"] + 70, start["py"], steps=4)
+    assert page.locator("#scene").evaluate("node => getComputedStyle(node).cursor === 'grabbing'")
+    page.mouse.up()
+    page.keyboard.up("Control")
+    assert abs(page.evaluate("__play.cam.yaw") - yaw) > .25 and page.evaluate("!__play.target")
     # A click on a building focuses its button without a second route.
     x, y = page.evaluate("""() => {
         for (let y = 80; y < innerHeight - 80; y += 10)
@@ -1460,7 +1517,10 @@ def check_pointer_focus(browser):
     }""")
     page.mouse.click(x, y)
     assert page.evaluate("document.activeElement.classList.contains('mark')")
-    page.wait_for_function("__play.target !== null")
+    page.wait_for_function("""() => {
+        const mark = __play.marks.find(m => m.button === document.activeElement);
+        return __play.target?.x === mark.sx && __play.target.z === mark.sz;
+    }""")
 
 
 def check_no_script(browser):

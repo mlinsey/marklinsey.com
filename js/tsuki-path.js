@@ -85,6 +85,7 @@ window.TsukiPaths = function (bounds, edge, solids) {
     }
     return path;
   }
+  route.canStand = point => clear(point, point, footRadius);
   // Sight needs an unobstructed centerline, without the walking clearance for paws.
   route.hasSightline = (start, end) => clear(start, end, 0);
   return route;

@@ -40,7 +40,7 @@ Outside the courtyards, stop beside the pond to watch the ducklings. Barking sen
 
 ## TsukiLand town models
 
-Open `index.html` to explore the 3D town. The editable model library is `art/town.blend`. Each named mesh has its game pivot at its origin. The layout in Blender lets you inspect the models side by side. Select a connected island in Edit Mode to adjust an individual rose, roof tile, or feather.
+Open `index.html` to explore the 3D town. On desktop, a cream ring shows where Tsuki can walk. Left-click or release a left drag to send her there. Right-drag to turn the camera, or use Control-drag or Q/E on a trackpad. On touchscreens, tap to walk and drag to look around. The editable model library is `art/town.blend`. Each named mesh has its game pivot at its origin. The layout in Blender lets you inspect the models side by side. Select a connected island in Edit Mode to adjust an individual rose, roof tile, or feather.
 
 After editing the Blender file, run the following from the project root:
 
