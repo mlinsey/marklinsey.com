@@ -15,12 +15,12 @@ window.airMail = function ({scene, camera, balloon, hero, actor, marks, stage, r
     github: ['For the public code repositories. Please send a bucket down for my latest commit.', 'The octopus hauled up your code. Eight arms make short work of a merge.'],
     'lantern-reader': ['My newspaper needs a new rule. More local birds, fewer distant cats.', 'The news feed now has a whole section for sightings at the duck pond.'],
     'lantern-podcasts': ['Please record a ten-minute show about migrating geese. Our choir can sing the jingle.', 'Five stories, five reactions and a surprisingly tuneful honk.'],
-    lens: ['I only came to YouTube for a knot tutorial. Can you hide all these dog videos?', 'The unrelated videos disappeared. Tsuki saved one for after work.'],
+    lens: ['I came to YouTube to learn to sew a pocket. Can you hide all these dog videos?', 'One sewing lesson left on the screen. One biscuit pocket on the coat.'],
     lanternos: ['I keep unlocking my phone and forgetting why. Could my home screen ask me first?', 'The launcher asked what you came for. You remembered the weather forecast.'],
     commander: ['My tiny robots are lined up on the lawn. Can I give orders with my voice?', 'One bark and the whole squad saluted. Even the one facing backwards.'],
     crossboard: ['My chess knight was captured at a shogi tournament. Can he play for the other side?', 'The shogi player dropped the knight back on the board. Check!'],
     crash: ['I have twelve weeks to learn fashion design. Where do I hand in my homework?', 'The design course accepted your sketch. Next lesson, sleeves for four legs.'],
-    bench: ['Please test this AI on work I already shipped. I hid one awful tip in the code review.', 'The judges caught the bad advice. The owls are still arguing over second place.'],
+    bench: ['Please test this AI on work I already shipped. I hid one awful tip in the code review.', 'The judges caught the bad advice. The owls never even saw the model names.'],
   };
   const pairs = [
     ['ownthread', 'blog'], ['beanmap', 'tsukiland'], ['github', 'hq'],

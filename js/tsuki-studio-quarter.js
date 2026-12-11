@@ -9,7 +9,7 @@
       x: -2.35,
       z: 7.4,
       title: 'Just What You Came For',
-      line: 'Each little screen is a suggested video. Lens reads what you want to watch and hides the ones that wander off topic. If only it worked on squirrels.'
+      line: 'On a sewing day, the dog video is a distraction. On the day you teach Tsuki to sit, it’s the only one you need. You get to decide.'
     },
     lanternos: {
       x: -2.35,
@@ -24,8 +24,7 @@
     linen = '#e8d6ad';
   const walnut = '#644a3e',
     slate = '#475761',
-    sage = '#799471',
-    rose = '#c67a72';
+    sage = '#799471';
   const pi = Math.PI;
   const phase = (t, start, duration) => {
     const u = Math.max(0, Math.min(1, (t - start) / duration));
@@ -43,11 +42,6 @@
       profiles.set(key, geo);
     }
     return K.add(g, profiles.get(key), K.mat(color), x, y, z);
-  }
-  function shaft(g, color, a, b, r) {
-    const dir = new T.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-    const m = C(g, color, r, r, dir.length(), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
-    m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize());
   }
   // A flush brass paw print shows where Tsuki can sniff out each discovery.
   function pawMark(g, x, z) {
@@ -86,147 +80,103 @@
   }
 
   function lens(g, block) {
-    // A specimen house with a copper hip roof and a revolving optician's wheel.
-    const rig = G(g, -2.85, 0.05, 3.85, 0.31);
-    C(rig, linen, 1.45, 1.56, 0.34, 0, 0.17, 0, 8);
-    C(rig, pine, 1.48, 1.43, 0.17, 0, 0.425, 0, 8);
-    for (const x of [-1, 1])
-      for (const z of [-0.67, 0.67]) {
-        C(rig, pine, 0.065, 0.1, 2.38, x, 1.7, z);
-        C(rig, gold, 0.16, 0.1, 0.18, x, 2.81, z);
-      }
-    const sideGlass = K.glass('#a1c7b4', 0.19);
-    for (const side of [-1, 1]) {
-      B(rig, sideGlass, 0.034, 2.18, 1.25, side, 1.67, 0).castShadow = false;
-      B(rig, gold, 0.07, 0.075, 1.32, side, 1.34, 0);
-      for (const z of [-0.35, 0.35]) B(rig, pine, 0.055, 2.2, 0.045, side, 1.65, z);
-    }
-    B(rig, pine, 2.8, 0.12, 2, 0, 2.95, 0);
-    const roof = C(rig, copper, 0.42, 1.96, 0.72, 0, 3.37, 0, 4);
-    roof.rotation.y = pi / 4;
-    roof.scale.z = 0.73;
-    for (const side of [-1, 1]) {
-      for (const end of [-1, 1]) shaft(rig, gold, [side * 1.38, 3.02, end * 1.01], [side * 0.3, 3.73, end * 0.22], 0.034);
-    }
-    C(rig, gold, 0.09, 0.26, 0.34, 0, 3.9, 0);
-    C(rig, copper, 0.55, 0.38, 0.56, 0, 0.79, -0.15, 12);
-    shaft(rig, sage, [0, 1.05, -0.15], [0, 2.24, -0.15], 0.065);
-    const petal = [
-      [0, -0.04],
-      [-0.19, 0.2],
-      [-0.21, 0.43],
-      [-0.09, 0.68],
-      [0.07, 0.75],
-      [0.23, 0.44],
-      [0.15, 0.19]
+    const rig = G(g, -2.95, 0.05, 3.85, 0.31);
+    const velvet = '#ab3540', navy = '#1b3443', brass = '#edb456';
+    // A miniature picture palace. The three films borrow their posters from
+    // elsewhere in town so even a silent screening tells you what each is about.
+    const films = [
+      { id: 'ownthread', label: 'Sew a pocket', title: 'A patch pocket for a coat', tag: 'SEWING' },
+      { id: 'beanmap', label: 'Pull a shot', title: 'Your first espresso', tag: 'ESPRESSO' },
+      { id: 'tsukiland', label: 'Teach “sit”', title: 'Sit with Tsuki', tag: 'DOG TRAINING' },
     ];
-    for (const side of [-1, 1]) cut(rig, sage, petal, 0.07, 0, 1.27, -0.15).rotation.z = side * 0.9;
-    const bloom = G(rig, 0, 2.23, -0.14);
-    for (let i = 0; i < 8; i++)
-      cut(bloom, i % 2 ? rose : '#d99b83', petal, 0.06, 0, 0, (i % 2) * 0.075).rotation.z = (i * pi) / 4;
-    S(bloom, gold, 0.24, 0, 0, 0.14, 1, 1, 0.55);
-    // Wheel bearings attach to the front columns. Each coloured cell crosses the specimen.
-    const wheel = G(rig, 0, 1.73, 0.74);
-    B(rig, pine, 2.12, 0.095, 0.12, 0, 1.73, 0.64);
-    R(wheel, gold, 0.98, 0.042, 0, 0, 0);
-    for (let i = 0; i < 3; i++) {
-      const a = (i * 2 * pi) / 3,
-        x = 0.59 * Math.sin(a),
-        y = 0.59 * Math.cos(a);
-      shaft(wheel, gold, [0, 0, 0], [x * 0.36, y * 0.36, 0], 0.04);
-      R(wheel, pine, 0.39, 0.05, x, y, 0.055);
-      S(wheel, K.glass([rose, '#73c1bb', gold][i], 0.43), 0.38, x, y, 0.055, 1, 1, 0.13);
-    }
-    S(wheel, gold, 0.12, 0, 0, 0.06);
-    // Three miniature video suggestions on the eaves. Turning the wheel
-    // folds away both distractions and leaves the matching relief on show.
-    const filters = [
-      { label: 'Focus', tag: 'ROSE LENS', intent: 'Grow flowers', video: 'Daisies from seed' },
-      { label: 'Calm', tag: 'SEAFOAM LENS', intent: 'Fall asleep', video: 'Rain on the greenhouse roof' },
-      { label: 'Warm', tag: 'AMBER LENS', intent: 'Make coffee', video: 'Pull a shot with BeanMap' },
-    ];
-    const screens = filters.map(({label}, i) => {
-      const screen = G(rig, (i - 1) * 0.91, 3.13, 1.06);
-      screen.name = 'LensVideo' + label;
-      B(screen, gold, 0.86, 0.55, 0.08, 0, 0, 0);
-      B(screen, pine, 0.79, 0.48, 0.04, 0, 0, 0.05);
-      cut(screen, linen, [[-0.30, -0.07], [-0.19, 0], [-0.30, 0.07]], 0.035, 0, 0, 0.09);
-      if (i === 0) {
-        for (let j = 0; j < 6; j++) {
-          const a = j * pi / 3;
-          S(screen, '#ff978a', 0.08, 0.1 + 0.105 * Math.cos(a), 0.105 * Math.sin(a), 0.11, 1, 1, 0.6);
-        }
-        S(screen, gold, 0.086, 0.1, 0, 0.14);
-      } else if (i === 1) {
-        for (const dx of [-0.11, 0, 0.11]) {
-          S(screen, linen, 0.095, 0.1 + dx, dx === 0 ? 0.11 : 0.06, 0.11);
-          B(screen, '#73c1bb', 0.04, 0.105, 0.04, 0.08 + dx, -0.12, 0.1).rotation.z = -0.38;
-        }
-      } else {
-        R(screen, linen, 0.082, 0.025, 0.235, 0, 0.11);
-        C(screen, '#ffc966', 0.16, 0.11, 0.21, 0.065, -0.016, 0.13, 12);
-        C(screen, walnut, 0.14, 0.14, 0.017, 0.065, 0.092, 0.13, 12);
-        B(screen, linen, 0.41, 0.037, 0.14, 0.075, -0.14, 0.13);
+    B(rig, linen, 3.95, .32, 1.43, 0, .16, 0);
+    B(rig, pine, 3.8, .5, 1.24, 0, .53, 0);
+    B(rig, brass, 3.95, .1, 1.34, 0, .78, 0);
+    B(rig, navy, 3.7, 2.12, .58, 0, 1.86, -.21);
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 3; i++) {
+        const x = s * (1.88 - .09 * i);
+        S(rig, i === 1 ? '#d95147' : velvet, .16, x, 1.88, .18 + .08 * i, .85, 7.8, 1);
+        S(rig, velvet, .37, s * (.35 + .57 * i), 2.92, .23, 1.35, 1, .8);
       }
-      return screen;
+      C(rig, brass, .23, .23, .12, s * 1.8, 1.7, .27, 12);
+      C(rig, brass, .07, .07, 2.17, s * 1.98, 1.87, .12);
+      S(rig, brass, .12, s * 1.98, 3.16, .12);
+    }
+    B(rig, pine, 4.15, .28, 1.15, 0, 3, 0);
+    B(rig, brass, 4.24, .075, 1.22, 0, 3.17, 0);
+    const bulb = K.glow('#fff3b0');
+    for (let i = -8; i <= 8; i++) S(rig, bulb, .062, .23 * i, 3, .58);
+    // Perforated film winds across the footlights.
+    for (let i = -7; i <= 7; i++)
+      for (const y of [.39, .67]) B(rig, linen, .13, .075, .03, i * .24, y, .625);
+    const reel = G(rig, 0, .53, .68);
+    R(reel, brass, .31, .042, 0, 0, 0);
+    for (let i = 0; i < 3; i++) B(reel, brass, .6, .055, .055, 0, 0, 0).rotation.z = i * pi/3;
+    S(reel, copper, .105, 0, 0, .04);
+    const cards = films.map(({id}, i) => {
+      const card = G(rig, (i - 1) * 1.12, 1.77, .33);
+      card.name = 'LensVideo-' + id;
+      B(card, brass, 1.075, .84, .065, 0, 0, 0);
+      const poster = K.art(96, 72, c => {
+        c.drawImage(window.Paintings.painting({id}), 0, 0);
+        K.rect(c, '#dd302c', 4, 48, 26, 17);
+        for (let j = 0; j < 9; j++) K.rect(c, '#ffffff', 13 + j, 51 + j/2, 1, 11 - j);
+        K.rect(c, '#fff5d5', 0, 69, 96, 3);
+        K.rect(c, '#e7342a', 0, 69, 13 + i * 22, 3);
+      }, false);
+      K.PL(card, poster, 1, .75, 0, 0, .04);
+      return card;
     });
-    function filterVideos(selected, ease) {
-      screens.forEach((screen, i) => {
-        const keep = selected === null || i === selected;
-        const angle = keep ? 0 : pi / 2;
-        screen.rotation.x += (angle - screen.rotation.x) * ease;
-        screen.visible = keep || angle - screen.rotation.x > 0.02;
+    // Retract the other posters while enlarging the match. Selecting another
+    // goal mid-transition always starts from the current positions.
+    function filter(chosen, ease) {
+      cards.forEach((card, i) => {
+        const match = chosen === i;
+        const size = chosen === null ? 1 : match ? 2.08 : 0;
+        const next = card.scale.x + (size - card.scale.x) * ease;
+        card.scale.setScalar(Math.abs(next - size) < .01 ? size : next);
+        card.visible = card.scale.x > 0;
+        const x = match ? 0 : (i - 1) * 1.12;
+        card.position.x += (x - card.position.x) * ease;
+        card.position.z = match ? .52 : .33;
       });
     }
-    block(rig.position.x, rig.position.z, 1.49, true);
-    let locked = null, browsing = false;
-    return stage(
-      'lens',
-      rig,
-      2,
-      (t) => { if (!browsing) wheel.rotation.z = 0.09 * Math.sin(t); },
-      (e) => {
-        if (locked !== null) {
-          wheel.rotation.z = locked;
-          return;
-        }
-        wheel.rotation.z = -0.12 - 0.18 * phase(e, 0, 0.35) + 2.4 * phase(e, 0.35, 2.25) - 0.09 * phase(e, 2.6, 0.48);
-      },
+    for (const side of [-1, 1]) block(rig.position.x + side * .95, rig.position.z - side * .31, 1.03, true);
+    return stage('lens', rig, 1.9,
+      t => { reel.rotation.z = t * .7; },
+      e => { reel.rotation.z = 2 * pi * phase(e, 0, 1.5); },
       () => {
-        const bubble = K.bubble(rig, 0, 4.15, 0.2, 2.1);
-        let api, current = 0, targetAngle = 0;
+        const bubble = K.bubble(rig, 0, 3.67, .2, 2.1);
+        let api, current;
         function choose(i) {
           current = i;
-          targetAngle = i * 2 * pi / 3;
-          bubble.userData.say(filters[i].tag);
-          api.say('“' + filters[i].intent + '” keeps “' + filters[i].video + '.” Bark to lock it in.');
+          bubble.userData.say(films[i].tag);
+          api.say('“' + films[i].title + '” fits your goal. Bark to set your focus.');
         }
         return {
-          heading: 'Filter Tsuki’s video suggestions.',
+          heading: 'What did you come to YouTube for?',
           start(controls) {
             api = controls;
-            browsing = true;
-            locked = null;
-            api.buttons(filters.map((f, i) => ({ label: f.label, name: 'Try the ' + f.label + ' lens', press: () => choose(i) })));
-            choose(0);
+            current = null;
+            filter(null, 1);
+            api.buttons(films.map((f, i) => ({ label: f.label, name: f.label, press: () => choose(i) })));
+            api.say('Pick a goal and see which of the three videos stays.');
           },
           update(dt, io) {
             if (!io.barks) return;
-            locked = targetAngle;
-            bubble.userData.say('LOCKED!');
+            if (current === null) {
+              api.say('Choose what you want to learn first. Then bark to set your focus.');
+              return;
+            }
+            bubble.userData.say('IN FOCUS!');
             api.sound('ding');
-            api.win('Now playing “' + filters[current].video + '.” Two distractions tucked away.');
+            api.win('Just “' + films[current].title + '.” Two distractions tucked away.');
           },
-          pose(dt) {
-            const ease = api.reduced ? 1 : Math.min(1, dt * 10);
-            filterVideos(current, ease);
-            wheel.rotation.z += (targetAngle - wheel.rotation.z) * ease;
-          },
+          pose(dt) { filter(current, api.reduced ? 1 : Math.min(1, dt * 11)); },
           stop(reason) {
             bubble.userData.say('');
-            browsing = false;
-            filterVideos(reason === 'win' ? current : null, 1);
-            wheel.rotation.z = reason === 'win' ? targetAngle : 0;
+            filter(reason === 'win' ? current : null, 1);
           },
         };
       }

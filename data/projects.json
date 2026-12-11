@@ -5,8 +5,8 @@
       "name": "Ownthread",
       "district": "main",
       "status": "live",
-      "summary": "Design made-to-order clothing from a photo or description.",
-      "blurb": "Describe a garment and see a preview. For supported designs, Ownthread drafts a tech pack with measurements and sewing instructions for a technical designer to check.",
+      "summary": "Turn a photo or a few words into a made-to-order garment design.",
+      "blurb": "What if you could ask for the coat you saw on the street, with a different cut and deeper pockets? Start with a photo or a description. Ownthread previews the design and, for supported garments, drafts a tech pack with measurements and sewing instructions for a technical designer to check.",
       "links": [
         {"label": "ownthread.com", "url": "https://www.ownthread.com"}
       ]
@@ -16,8 +16,8 @@
       "name": "BeanMap",
       "district": "main",
       "status": "live",
-      "summary": "Find the beans and machines behind café counters with Espresso Map.",
-      "blurb": "BeanMap is the town café for Espresso Map. Look up a café’s house espresso and machine, then check the sources behind the listing. It started in Manhattan and now spans cities across the US and Canada.",
+      "summary": "Find out which beans and machines a café uses for espresso.",
+      "blurb": "When I find an espresso I love, I want to know who else serves those beans. I started Espresso Map in Manhattan. Now you can check the beans, machine and sources for cafés across the US and Canada. BeanMap is its café in TsukiLand.",
       "links": [
         {"label": "Visit Espresso Map", "url": "https://espressomap.app/"}
       ]
@@ -27,8 +27,8 @@
       "name": "TsukiLand",
       "district": "main",
       "status": "live",
-      "summary": "Explore my projects as Tsuki, my French bulldog.",
-      "blurb": "My homepage is a hilltop town. Walk Tsuki the French bulldog from one project to the next, play the courtyard games and sniff out eight hidden biscuits.",
+      "summary": "Walk my French bulldog, Tsuki, through a town of playable projects.",
+      "blurb": "I turned my homepage into a hilltop town. Each project gets a place you can visit as Tsuki, my French bulldog. Deliver letters by balloon, play the courtyard games and sniff out eight hidden biscuits.",
       "links": [
         {"label": "GitHub", "url": "https://github.com/mlinsey/marklinsey.com"}
       ]
@@ -38,7 +38,7 @@
       "name": "The Gazette",
       "district": "main",
       "status": "log",
-      "blurb": "Notes from my workbench, including the bits that go sideways.",
+      "blurb": "My place for stories about building these projects. The first issue is a hello from TsukiLand.",
       "links": [
         {"label": "All entries", "url": "blog/index.html"}
       ]
@@ -48,8 +48,8 @@
       "name": "Superfast Jellyfish",
       "district": "main",
       "status": "live",
-      "summary": "My one-person software company.",
-      "blurb": "My one-person company. I build tools that give people more control over what they see online.",
+      "summary": "My one-person software company behind the Lantern projects.",
+      "blurb": "I run Superfast Jellyfish with a crew of AI assistants. One question connects our news reader, Android launcher and YouTube extension. Who gets to decide what deserves your attention?",
       "links": [
         {"label": "superfastjellyfish.org", "url": "https://superfastjellyfish.org"},
         {"label": "X / Twitter", "url": "https://x.com/sufastjellyfish"},
@@ -61,8 +61,8 @@
       "name": "The Source Well",
       "district": "main",
       "status": "live",
-      "summary": "My public code on GitHub.",
-      "blurb": "The public side of my GitHub account. Most of my projects live in private repositories.",
+      "summary": "Browse my public code, including the source for this town.",
+      "blurb": "You can open up TsukiLand on GitHub and see how the town works, from the windmill down to Tsuki’s walk. Most of my other repositories are private.",
       "links": [
         {"label": "github.com/mlinsey", "url": "https://github.com/mlinsey"}
       ]
@@ -73,7 +73,7 @@
       "district": "lantern",
       "status": "live",
       "summary": "Rank the news with rules you write in plain English.",
-      "blurb": "Write rules for your news feed in plain English. Lantern Reader ranks stories, rewrites clickbait headlines and flags weak claims.",
+      "blurb": "“Follow local elections. Skip the horse race.” Lantern Reader lets you write rules like that for your feed. It ranks stories, rewrites clickbait headlines and flags weak claims.",
       "links": [
         {"label": "lanternreader.com", "url": "https://lanternreader.com"}
       ]
@@ -83,8 +83,8 @@
       "name": "Lantern Podcasts",
       "district": "lantern",
       "status": "live",
-      "summary": "Ten-minute daily briefings on niche topics.",
-      "blurb": "Each daily show covers one niche in about ten minutes. Five stories, five reactions and enough time to finish your coffee.",
+      "summary": "Catch up on a niche topic in a ten-minute daily podcast.",
+      "blurb": "I wanted a morning briefing on the subjects I follow closely. Each daily show takes one subject, picks five stories and pairs each with a reaction. It fits into about ten minutes.",
       "links": [
         {"label": "lanternpodcasts.com", "url": "https://www.lanternpodcasts.com"}
       ]
@@ -94,16 +94,16 @@
       "name": "LanternOS",
       "district": "lantern",
       "status": "active",
-      "summary": "An Android launcher for managing distractions and notifications.",
-      "blurb": "An Android launcher with a voice assistant. Pick a focus mode, give yourself a timed pass to an app or save notifications for a quiet digest."
+      "summary": "Give distracting apps a time limit and save notifications for later.",
+      "blurb": "I want to check the weather without losing half an hour to my phone. LanternOS is an Android launcher with a voice assistant, focus modes, timed app passes and a digest for notifications that can wait."
     },
     {
       "id": "lens",
       "name": "Lens",
       "district": "lantern",
       "status": "active",
-      "summary": "Hide YouTube recommendations unrelated to what you came to watch.",
-      "blurb": "Tell Lens what you came to YouTube for. This browser extension hides unrelated video suggestions in Chrome on desktop and Vivaldi on desktop and Android."
+      "summary": "Filter YouTube suggestions by what you came to learn or watch.",
+      "blurb": "I want the sewing tutorial without the detour through dog videos. Tell Lens what you came to YouTube for in plain English. It hides suggestions that don’t fit your goal. The extension runs in Chrome on desktop and Vivaldi on desktop and Android."
     },
     {
       "id": "crossboard",
@@ -111,7 +111,7 @@
       "district": "workshop",
       "status": "live",
       "summary": "Play chess, shogi and xiangqi armies against each other.",
-      "blurb": "Pair two armies from chess, shogi and xiangqi on one board. Only the shogi player can bring captured pieces back into play. Play side by side or send a match link.",
+      "blurb": "What happens when a shogi player captures a chess knight? They can drop it back on the board for their own side. Pair any two armies from chess, shogi and xiangqi. Play side by side or send a match link.",
       "links": [
         {"label": "Play Crossboard", "url": "https://crossboardgame.com/"},
         {"label": "Engine fork on GitHub", "url": "https://github.com/mlinsey/Fairy-Stockfish"}
@@ -122,8 +122,8 @@
       "name": "Commander",
       "district": "workshop",
       "status": "live",
-      "summary": "Command toy robots in a 3D strategy game by voice or text.",
-      "blurb": "A 3D real-time strategy game you command by voice or text in the browser. Build a base, gather scrap and face off against a swarm of toy robots.",
+      "summary": "Lead toy robots by voice or text in a real-time strategy game.",
+      "blurb": "I wanted to give orders out loud while watching the whole battlefield. In this 3D browser game, you can speak or type orders to gather scrap, build a base and take on a swarm of toy robots.",
       "links": [
         {"label": "Play Commander", "url": "https://commander-aizh.onrender.com/"}
       ]
@@ -133,13 +133,13 @@
       "name": "Crash School",
       "district": "workshop",
       "status": "active",
-      "summary": "Courses I take with an AI grader.",
-      "blurb": "I build short courses for myself, do the homework and let an AI grader mark it up.",
+      "summary": "Courses I take in AI, robotics and fashion, with an AI grader.",
+      "blurb": "I’m learning the work behind my projects by doing it myself. I build short courses, turn in my homework and have an AI grader mark it up. In fashion class, I can compare my work with Ownthread’s.",
       "items": [
         {"name": "Crash Research", "blurb": "Four 12-week courses in AI research and safety, with practical experiments."},
-        {"name": "Crash Robotics", "blurb": "A robotics track, with manipulation as the core thread."},
+        {"name": "Crash Robotics", "blurb": "A robotics course focused on how robots pick up and move objects."},
         {"name": "Crash Atelier", "blurb": "Twelve weeks of fashion design in New York. I make a tech pack one page at a time, then compare it to Ownthread’s for the same garment."},
-        {"name": "Crash iOS", "blurb": "The courses as a native iPhone app: offline lessons, online grading."}
+        {"name": "Crash iOS", "blurb": "A native iPhone app for studying offline and sending in homework for grading when I’m back online."}
       ]
     },
     {
@@ -147,8 +147,8 @@
       "name": "MyBench",
       "district": "workshop",
       "status": "live",
-      "summary": "Now Ownbench. Compare coding agents on real pull requests.",
-      "blurb": "MyBench grew into Ownbench. Replay a task from your own pull requests, slip bad advice into a code review and see which coding models push back. Two blind judges score the work.",
+      "summary": "Test coding agents on real pull requests and deliberately bad advice.",
+      "blurb": "MyBench grew into Ownbench. I wanted to know which coding agents would challenge a bad review. Replay a task from your own pull requests, slip in a misleading comment and see who pushes back. Two judges score the work without seeing the model names.",
       "links": [
         {"label": "Open Ownbench", "url": "https://ownbench-app.onrender.com/"}
       ]

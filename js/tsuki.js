@@ -951,13 +951,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // Generate the guide when opened so the stamps reflect this walk’s discoveries.
   const guide = $('#guide');
   const activities = {
-    ownthread: 'Design clothes in words', blog: 'Stories from the workshop',
-    beanmap: 'Look up espresso beans', tsukiland: 'Explore the miniature town',
-    hq: 'Meet the company', github: 'Browse public code',
+    ownthread: 'Design your own clothes', blog: 'Stories from the workshop',
+    beanmap: 'Find a café by its beans', tsukiland: 'Explore the miniature town',
+    hq: 'Meet my one-person company', github: 'Read the town’s code',
     'lantern-reader': 'Set your own news rules', 'lantern-podcasts': 'Listen to a daily briefing',
-    lanternos: 'A quieter Android home', lens: 'Filter YouTube suggestions',
+    lanternos: 'A quieter Android home', lens: 'Stay on topic on YouTube',
     crossboard: 'Play chess against shogi', commander: 'Lead a squad by voice',
-    crash: 'Take a crash course', bench: 'Test AI on real work',
+    crash: 'See my AI-graded homework', bench: 'Test an AI’s judgment',
   };
   const atlas = $('#atlas');
   const atlasCamera = new T.OrthographicCamera(-113, 113, 30, -30, 1, 350);

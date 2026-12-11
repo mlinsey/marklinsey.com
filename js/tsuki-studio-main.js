@@ -17,13 +17,13 @@
     'lantern-reader': ["A Feed You Chose",
       "Lantern Reader rewrites clickbait, too. “You won’t BELIEVE what’s in this pocket!” becomes “One biscuit.” Still front-page news around here."],
     'lantern-podcasts': ["Five Stories, One Little Orchestra",
-      "Five horns, one per story. The wren likes to conduct the reactions too, but Tsuki insists that listeners can do that part themselves."],
+      "Each brass horn gets one story in the daily show. The wren just recorded the opening jingle. Tsuki would like a credit on the record."],
     'ownthread': ["The Biscuit Pocket",
       "There’s your biscuit pocket. For a real coat, Ownthread puts the measurements and sewing instructions into a tech pack for a designer to check."],
-    'beanmap': ["Verified House Shot",
+    'beanmap': ["The House Espresso",
       "A café can swap its machine or change beans overnight. That’s why I keep the sources with the café on Espresso Map. Tsuki checks the water bowl daily."],
     'tsukiland': ["The Town Inside the Town",
-      "All this fits in a folder of files you can open in a browser. The windmill still turns with the internet unplugged."],
+      "I put a tiny model of the town inside the town. You can download the whole place and the windmill still turns with the internet unplugged."],
     'hq': ["One Bell, Whole Crew",
       "One ring brings my AI crew to the workbench. Two rings would be lunch, but Tsuki swears she heard three. Apparently that means second lunch."],
     'github': ["The Public Merge",
@@ -916,21 +916,21 @@
       const pin=S(board,dimPin,.075,shop.x,shop.y,.08);
       return pin;
     });
-    const verified=print(board,'VERIFIED','EVIDENCE LOG',.84,.3,0,1.58,.05,true);
-    verified.name='BeanMapVerified';
-    verified.visible=false;
+    const receipt=print(board,'SHOT PULLED','MANHATTAN',.84,.3,0,1.58,.05,true);
+    receipt.name='BeanMapReceipt';
+    receipt.visible=false;
     block(x,z,1.35,true);
-    batch(p,[lever,stream,crema,verified,...steam,...pins]);
+    batch(p,[lever,stream,crema,receipt,...steam,...pins]);
     let chosen=0, pulled=false;
     function pose(s,t) {
       const pull=phase(s,.15,1.15), pour=phase(s,.95,2.2), stamp=phase(s,2.1,2.8);
       lever.rotation.x=s<0?.12*sin(t*1.2):1.15*pull-.35*phase(s,2.2,3.1);
       stream.visible=s>=0 && pour>.05 && pour<.95;
       crema.visible=pulled || pour>.45;
-      verified.visible=pulled || stamp>.5;
-      verified.position.y=1.50+.12*(pulled ? 1 : stamp);
+      receipt.visible=pulled || stamp>.5;
+      receipt.position.y=1.50+.12*(pulled ? 1 : stamp);
       for(let i=0;i<pins.length;i++) {
-        const on=i===chosen || s>1.8;
+        const on=i===chosen;
         pins[i].material=on ? litPin : dimPin;
         pins[i].scale.setScalar(on ? 1.3 : 1);
       }
@@ -962,7 +962,7 @@
       update(dt,io) {
         if (!io.barks) return;
         pulled=true;
-        note.userData.say('VERIFIED!');
+        note.userData.say('FRESH SHOT!');
         api.sound('ding');
         api.win('One shot from ' + shops[chosen].label + '. Fresh water for the tasting assistant.');
       },
@@ -970,8 +970,8 @@
         lever.rotation.x=pulled ? 1.05 : .15;
         stream.visible=pulled;
         crema.visible=pulled;
-        verified.visible=pulled;
-        verified.position.y=1.62;
+        receipt.visible=pulled;
+        receipt.position.y=1.62;
         for(let i=0;i<pins.length;i++) {
           pins[i].material=i===chosen ? litPin : dimPin;
           pins[i].scale.setScalar(i===chosen ? 1.35 : 1);

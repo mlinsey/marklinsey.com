@@ -90,16 +90,23 @@ window.Town = (() => {
       beam.add(ray2);
       anim((t) => { beam.rotation.y = t * 0.6; });
       win(tower, 0, 2.6, 1.02, 0, 0.6, '#fff6dc', true);
-      // The algorithm, with sliders anyone may move.
-      const panel = G(g, -2.4, 0, 1.6, 0.5);
-      B(panel, DWOOD, 0.1, 1.2, 0.1, -0.5, 0.6, 0);
-      B(panel, DWOOD, 0.1, 1.2, 0.1, 0.5, 0.6, 0);
-      B(panel, INK, 1.3, 0.9, 0.1, 0, 1.3, 0);
-      const knobs = [0, 1, 2].map((i) => {
-        B(panel, '#6a6a8a', 1.0, 0.05, 0.03, 0, 1.56 - i * 0.26, 0.06);
-        return B(panel, [GOLD, '#7ee787', '#ff9bce'][i], 0.14, 0.18, 0.08, 0, 1.56 - i * 0.26, 0.09);
-      });
-      anim((t) => knobs.forEach((k, i) => { k.position.x = Math.sin(t * (0.5 + i * 0.23) + i * 2) * 0.42; }));
+      // The newsstand shows the same headline before and after a rewrite.
+      const news = G(g, -2.43, 0, 1.68, .42);
+      for (const x of [-.73, .73]) B(news, DWOOD, .13, 2.58, .14, x, 1.29, 0);
+      B(news, '#315f55', 1.98, 1.94, .19, 0, 1.56, 0);
+      B(news, GOLD, 2.13, .14, .29, 0, 2.54, 0);
+      PL(news, art(176, 172, c => {
+        rect(c, '#fff1ce', 0, 0, 176, 172);
+        text(c, 'GUESS WHAT?!', 88, 22, '#934239', 21);
+        line(c, RED, 11, 29, 164, 12, 4);
+        text(c, 'One biscuit.', 88, 59, '#23483f', 22);
+        for (let i = 0; i < 7; i++) rect(c, '#9e856c', 12, 86+i*11, i%2 ? 58 : 68, 4);
+      }, false), 1.79, 1.74, 0, 1.56, .11);
+      const biscuit = G(news, .45, 1.17, .19);
+      biscuit.rotation.z = .55;
+      B(biscuit, GOLD, .58, .19, .13, 0, 0, 0);
+      for (const x of [-.27, .27]) for (const y of [-.088, .088]) S(biscuit, GOLD, .128, x, y, 0);
+      K.batchScenery(news);
       // A string of little lanterns across the front.
       const lights = [0, 1, 2, 3, 4].map((i) => {
         const x = -2.6 + i * 1.0;
@@ -155,21 +162,22 @@ window.Town = (() => {
           r.rotation.y = t * 0.3;
         });
       });
-      // A microphone big enough to be a statue.
-      const mic = G(g, -2.5, 0, 1.6);
-      C(mic, '#5a5a6a', 0.4, 0.5, 0.14, 0, 0.07, 0);
-      C(mic, '#5a5a6a', 0.06, 0.06, 1.3, 0, 0.7, 0, 6);
-      S(mic, '#e9e4f5', 0.36, 0, 1.75, 0, 1, 1.4, 1);
-      for (let i = 0; i < 3; i++) R(mic, '#9a94b0', 0.37, 0.025, 0, 1.55 + i * 0.2, 0).rotation.x = Math.PI / 2;
-      R(mic, GOLD, 0.44, 0.035, 0, 1.5, 0);
-      // Speakers that thump.
-      const cones = [0, 1].map((i) => {
-        B(g, INK, 0.8, 0.9, 0.6, 2.5, 0.45 + i * 0.92, 1.3, -0.4);
-        const c = C(g, '#8a80a8', 0.26, 0.26, 0.06, 2.36, 0.45 + i * 0.92, 1.58);
-        tilt(c, Math.PI / 2, 0, 0.4);
-        return c;
-      });
-      anim((t) => cones.forEach((c, i) => c.scale.setScalar(1 + Math.max(0, Math.sin(t * 8 + i)) * 0.18)));
+      // The broadcast runs for ten minutes. One light per story.
+      const studio = G(g, 2.5, 0, 1.57, -.39);
+      B(studio, DWOOD, 1.84, 1.07, .87, 0, .54, 0);
+      B(studio, GOLD, 1.94, .09, .99, 0, 1.09, 0);
+      PL(studio, art(120, 45, c => {
+        rect(c, INK, 0, 0, 120, 45);
+        text(c, '10:00', 60, 23, '#ffcf72', 36);
+      }, false), 1.53, .57, 0, .65, .45);
+      for (let i = -2; i <= 2; i++) S(studio, glow('#ffc060'), .067, i*.29, .21, .46);
+      C(studio, INK, .24, .38, .16, 0, 1.2, 0);
+      C(studio, GOLD, .055, .06, .74, 0, 1.58, 0);
+      S(studio, '#ecddc6', .4, 0, 2.17, 0, 1, 1.5, 1);
+      for (let i = -2; i <= 2; i++) R(studio, INK, .405 - i*i*.013, .034, 0, 2.17 + i*.125, 0).rotation.x = Math.PI/2;
+      for (const x of [-.45, .45]) B(studio, GOLD, .08, .69, .1, x, 1.9, 0);
+      B(studio, GOLD, .95, .09, .1, 0, 1.55, 0);
+      K.batchScenery(studio);
       // Tape reels on the wall, and a pair of headphones.
       const reels = [-0.45, 0.45].map((x) => {
         const r = C(g, '#fffaf0', 0.26, 0.26, 0.06, -1.0 + x, 2.5, 0.06, 10);
@@ -677,125 +685,75 @@ window.Town = (() => {
       for (const [x, z] of [[-2.2, -0.3], [2.2, -0.3], [-2.2, -3.2], [2.2, -3.2]]) B(g, DWOOD, 0.2, z < -1 ? 2.4 : 3.0, 0.2, x, z < -1 ? 1.2 : 1.5, z);
       tilt(B(g, skin('shingle', '#c98a4a', '#8a5a3a', 3, 2), 5.2, 0.14, 3.8, 0, 2.85, -1.75), -0.2);
       block(g, 4.4, 2.2, 0.2, 'plank', '#b98a56', '#6f4a32', 0, 0, -3.2);
-      // Pegboard of tools and the bench itself.
-      PL(g, art(32, 14, (c) => {
-        rect(c, '#e9dcae', 0, 0, 32, 14);
-        rect(c, '#5a5a6a', 3, 2, 2, 9); rect(c, RED, 2, 8, 4, 4);
-        rect(c, '#5a5a6a', 9, 2, 6, 2); rect(c, DWOOD, 11, 4, 2, 8);
-        rect(c, '#5a5a6a', 19, 2, 1, 10); rect(c, GOLD, 18, 9, 3, 3);
-        disc(c, '#5a5a6a', 27, 6, 3); disc(c, '#e9dcae', 27, 6, 1);
-      }), 3.2, 1.3, 0, 1.5, -3.05);
-      B(g, WOOD, 3.6, 0.14, 1.0, 0, 0.9, -2.4);
-      B(g, DWOOD, 0.14, 0.9, 0.9, -1.6, 0.45, -2.4);
-      B(g, DWOOD, 0.14, 0.9, 0.9, 1.6, 0.45, -2.4);
-      B(g, '#5a5a6a', 0.3, 0.26, 0.3, 1.3, 1.1, -2.2);
-      plaque(g, mark, 1.2, 0, 3.2, 0.1).rotation.x = 0.2;
-      // The scoreboard: four contenders, scores still moving.
-      const bars = ['#79c0ff', '#ff9bce', GOLD, '#7ee787'].map((c, i) => {
-        const b = G(g, -1.1 + i * 0.5, 0.97, -2.4);
-        B(b, c, 0.3, 1, 0.3, 0, 0.5, 0);
-        return b;
-      });
-      anim((t) => bars.forEach((b, i) => { b.scale.y = 0.35 + 0.3 * (1 + Math.sin(t * (0.5 + i * 0.17) + i * 2)); }));
-      // The scales: real work against one planted piece of bad advice.
-      const scales = G(g, 2.5, 0, 1.5);
-      C(scales, GOLD, 0.3, 0.4, 0.14, 0, 0.07, 0);
-      C(scales, GOLD, 0.05, 0.05, 1.9, 0, 1.0, 0, 6);
-      const beam = G(scales, 0, 1.9, 0);
-      B(beam, GOLD, 1.7, 0.06, 0.06, 0, 0, 0);
-      const pans = [-0.8, 0.8].map((x, i) => {
-        const p = G(beam, x, 0, 0);
-        B(p, INK, 0.02, 0.6, 0.02, 0, -0.3, 0);
-        C(p, GOLD, 0.3, 0.2, 0.08, 0, -0.62, 0, 10);
-        if (i) { S(p, '#b48cff', 0.14, 0, -0.46, 0); B(p, RED, 0.03, 0.12, 0.03, 0.05, -0.3, 0); }
-        else { S(p, '#7ee787', 0.11, -0.08, -0.5, 0); S(p, '#7ee787', 0.11, 0.1, -0.5, 0.04); S(p, '#7ee787', 0.1, 0, -0.38, 0); }
-        return p;
-      });
-      anim((t) => { const a = Math.sin(t * 0.9) * 0.16 + 0.08; beam.rotation.z = a; pans.forEach((p) => { p.rotation.z = -a; }); });
-      // A podium for the models that finish.
-      const podium = G(g, -2.4, 0, 1.6, 0.4);
-      [[0, 0.7, GOLD], [-0.6, 0.5, '#cfd6e0'], [0.6, 0.34, '#c98a4a']].forEach(([x, h, c]) => B(podium, c, 0.58, h, 0.6, x, h / 2, 0));
-      const racers = [[0, 0.7, '#79c0ff'], [-0.6, 0.5, '#7ee787'], [0.6, 0.34, '#ff9bce']].map(([x, h, c]) => {
-        const r = G(podium, x, h, 0);
-        B(r, c, 0.3, 0.3, 0.24, 0, 0.15, 0);
-        B(r, '#e9e4f5', 0.24, 0.2, 0.2, 0, 0.4, 0);
-        B(r, INK, 0.14, 0.04, 0.02, 0, 0.42, 0.11);
-        return r;
-      });
-      anim((t) => { racers[0].position.y = 0.7 + Math.abs(Math.sin(t * 4)) * 0.2; racers[1].rotation.y = Math.sin(t * 2) * 0.4; });
-      // Two judges, blindfolded.
-      [1.2, 2.0].forEach((x, i) => {
-        const j = G(g, x, 0, 2.9, Math.PI + 0.2);
-        B(j, DWOOD, 0.44, 1.0, 0.44, 0, 0.5, 0);
-        B(j, DWOOD, 0.44, 0.7, 0.06, 0, 1.35, -0.2);
-        S(j, i ? '#cfd6e0' : '#e9c98a', 0.2, 0, 1.25, 0);
-        B(j, INK, 0.42, 0.08, 0.42, 0, 1.3, 0);
-        anim((t) => { j.rotation.y = Math.PI + 0.2 + Math.sin(t * 0.8 + i * 2) * 0.3; });
-      });
-      // A stopwatch.
-      const watch = G(g, -1.2, 1.6, 0.2);
-      tilt(C(watch, '#e9e4f5', 0.26, 0.26, 0.06, 0, 0, 0, 12), Math.PI / 2);
-      B(watch, GOLD, 0.08, 0.12, 0.06, 0, 0.3, 0);
-      const hand = G(watch, 0, 0, 0.05);
-      B(hand, RED, 0.03, 0.2, 0.02, 0, 0.1, 0);
-      B(g, DWOOD, 0.06, 1.5, 0.06, -1.2, 0.75, 0.14);
-      anim((t) => { hand.rotation.z = -t * 3; });
+      // Anonymous reviews on the back wall. One piece of advice is suspect.
+      const court = G(g);
+      for (const side of [-1, 1]) {
+        const review = G(court, side * .85, 1.12, -3.04);
+        B(review, '#fff0c9', 1.34, 1.68, .12, 0, 0, 0);
+        B(review, GOLD, .52, .22, .17, 0, .79, .07);
+        B(review, INK, .89, .18, .04, 0, .51, .07);
+        for (let i = 0; i < 4; i++) B(review, BLUE, i%2 ? .78 : 1, .05, .04, -.04, .27-i*.155, .07);
+        if (side < 0) {
+          B(review, '#197862', .31, .1, .05, -.23, -.57, .08).rotation.z = -.75;
+          B(review, '#197862', .66, .1, .05, .09, -.45, .08).rotation.z = .76;
+        } else {
+          for (const a of [-.78, .78]) B(review, RED, .66, .11, .05, 0, -.48, .08).rotation.z = a;
+        }
+      }
+      plaque(court, mark, 1.2, 0, 3.2, .1).rotation.x = .2;
+      window.TownModels.place(court, 'JudgesScales', 2.48, .04, 1.68, -.48).scale.setScalar(.94);
+      K.batchScenery(court);
       return 4.2;
     },
 
-    // Lens filters video suggestions to match a viewing goal.
+    // Lens. A picture house projects one film at a time.
     lens(g, mark) {
-      add(g, new T.CylinderGeometry(1.8, 1.8, 2.6, 6), skin('plank', '#35b0a8', '#1d7f80', 6, 2), 0, 1.3, -2.0);
-      const cap = N(g, GOLD, 2.3, 1.4, 0, 3.3, -2.0, 6);
-      cap.rotation.y = 0;
-      S(g, RED, 0.16, 0, 4.1, -2.0);
-      door(g, 0, '#1d7f80', -0.42);
-      plaque(g, mark, 1.0, 0, 2.3, -0.4);
-      hangSign(g, -1.6, 2.2, -1.1, (c) => { disc(c, INK, 5, 7, 3); disc(c, '#bfe6ff', 5, 7, 2); disc(c, INK, 11, 7, 3); disc(c, '#bfe6ff', 11, 7, 2); rect(c, INK, 7, 6, 2, 1); });
-      // A magnifying glass, and the flower it flatters.
-      const stand = G(g, 2.3, 0, 1.6);
-      C(stand, DWOOD, 0.3, 0.36, 0.12, 0, 0.06, 0);
-      const mag = G(stand, 0, 0.1, 0);
-      tilt(C(mag, DWOOD, 0.06, 0.06, 0.9, 0, 0.45, 0, 6), 0, 0, 0);
-      R(mag, INK, 0.6, 0.07, 0, 1.5, 0);
-      const pane = add(mag, new T.CircleGeometry(0.58, 16), glass('#d6f1ff', 0.35), 0, 1.5, 0);
-      pane.castShadow = false;
-      anim((t) => { mag.rotation.y = Math.sin(t * 0.5) * 0.7 - 0.5; });
-      C(g, '#4fa84a', 0.03, 0.03, 0.4, 2.9, 0.2, 0.9, 5);
-      S(g, '#ff9bce', 0.09, 2.9, 0.45, 0.9);
-      C(g, '#4fa84a', 0.07, 0.07, 1.3, 2.4, 0.65, 0.7, 5);
-      S(g, '#ff9bce', 0.3, 2.4, 1.5, 0.7, 1, 0.5, 1);
-      S(g, GOLD, 0.14, 2.4, 1.56, 0.7);
-      // Three colored filters slide over a phone.
-      const rig = G(g, -2.4, 0, 1.6, 0.5);
-      B(rig, '#cfc8b8', 0.7, 0.7, 0.6, 0, 0.35, 0);
-      B(rig, INK, 0.6, 1.1, 0.07, 0, 1.3, 0);
-      B(rig, glow('#e9f5ff'), 0.5, 0.96, 0.02, 0, 1.3, 0.04);
-      const layers = [[RED, 0.16], ['#7ee787', 0.3], ['#79c0ff', 0.44]].map(([c, z], i) => {
-        const l = add(rig, new T.PlaneGeometry(0.56, 1.0), glass(c, 0.45), 0, 1.3, z);
-        l.castShadow = false;
-        B(rig, c, 0.2, 0.06, 0.02, -0.12 + i * 0.1, 1.55 - i * 0.26, z + 0.01);
-        return l;
-      });
-      anim((t) => layers.forEach((l, i) => { l.position.x = Math.sin(t * 0.9 + i * 2.1) * 0.5; l.position.z = 0.16 + i * 0.14; }));
-      // A small robot minding the stall.
-      const bot = G(g, -1.5, 0, 2.7, 0.3);
-      S(bot, '#7ee787', 0.22, 0, 0.3, 0, 1, 1.1, 1);
-      S(bot, '#7ee787', 0.2, 0, 0.62, 0, 1, 0.7, 1);
-      B(bot, INK, 0.04, 0.04, 0.02, -0.07, 0.64, 0.18);
-      B(bot, INK, 0.04, 0.04, 0.02, 0.07, 0.64, 0.18);
-      const ant = [-1, 1].map((s) => tilt(B(bot, '#7ee787', 0.02, 0.16, 0.02, s * 0.1, 0.82, 0), 0, 0, -s * 0.4));
-      const hand = G(bot, 0.24, 0.4, 0);
-      B(hand, '#7ee787', 0.06, 0.24, 0.06, 0, 0.12, 0);
-      anim((t) => { hand.rotation.z = -1.2 + Math.sin(t * 5) * 0.5; ant.forEach((a, i) => { a.rotation.x = Math.sin(t * 4 + i) * 0.2; }); });
-      // An eye chart, for the fine print.
-      B(g, DWOOD, 0.08, 1.6, 0.08, 1.4, 0.8, 2.9);
-      PL(g, art(14, 18, (c) => {
-        rect(c, '#fffaf0', 0, 0, 14, 18);
-        rect(c, INK, 5, 1, 4, 4);
-        for (let r = 0; r < 4; r++) for (let i = 0; i < r + 2; i++) rect(c, INK, 2 + i * (10 / (r + 2)), 7 + r * 3, Math.max(1, 3 - r), Math.max(1, 2 - (r > 1 ? 1 : 0)));
-      }), 0.6, 0.78, 1.4, 1.35, 2.95, -0.3);
-      bush(g, 2.9, -0.4, 0.5);
+      const teal = '#226565', brass = '#edb456', ruby = '#af3840';
+      const house = G(g);
+      block(house, 4, 3.1, 3.65, 'plaster', '#36817b', teal);
+      door(house, 0, ruby);
+      B(house, teal, 4.38, .24, 3.95, 0, 3.1, -1.8);
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 3; i++) {
+          const y = 3.27 + i * .27;
+          B(house, i % 2 ? teal : brass, .39, y, .28, side * (1.85 - .35*i), y/2, .06);
+        }
+        PL(house, art(72, 96, c => {
+          rect(c, '#fff1c9', 0, 0, 72, 96);
+          c.drawImage(window.Paintings.painting({id: side < 0 ? 'ownthread' : 'tsukiland'}), 4, 14, 64, 48);
+          rect(c, ruby, 8, 68, 56, 7);
+          rect(c, teal, 14, 80, 44, 3);
+        }), .88, 1.17, side * 1.41, 1.18, .21);
+      }
+      B(house, ruby, 4.6, .52, 1.2, 0, 2.41, .52);
+      const lamp = glow('#ffed9a');
+      for (const y of [2.12, 2.7]) {
+        B(house, brass, 4.74, .12, 1.26, 0, y, .52);
+        for (let i = -8; i <= 8; i++) S(house, lamp, .062, i * .27, y, 1.16);
+      }
+      PL(house, art(192, 32, c => text(c, 'L E N S', 96, 17, '#fff3c7', 29), false), 2.64, .44, 0, 2.41, 1.135);
+      B(house, teal, 2.05, 1.28, .42, 0, 3.38, 0);
+      plaque(house, mark, 1.48, 0, 3.42, .34, 0, brass);
+      // Twin spools feed the brass projector beside the entrance.
+      const projector = G(house, 2.52, 0, 1.79, -.55);
+      for (const side of [-1, 1]) {
+        for (const z of [-.32, .32])
+          tilt(B(projector, DWOOD, .13, 1.24, .13, side * .41, .62, z), 0, 0, side * .32);
+        const reel = G(projector, side * .48, 2.29, .07);
+        for (const z of [-.2, .2]) R(reel, brass, .44, .05, 0, 0, z);
+        tilt(C(reel, INK, .4, .4, .34, 0, 0, 0, 20), Math.PI/2);
+        for (let i = 0; i < 3; i++) tilt(B(reel, brass, .89, .07, .045, 0, 0, .2), 0, 0, i * Math.PI/3);
+        S(reel, ruby, .12, 0, 0, .23);
+        anim(t => { reel.rotation.z = -t * .83; });
+      }
+      B(projector, brass, 1.45, .13, .89, 0, 1.18, 0);
+      B(projector, teal, 1.35, .79, .86, 0, 1.64, 0);
+      for (let i = 0; i < 5; i++) B(projector, INK, .06, .42, .05, .46 - .14*i, 1.64, .43);
+      const lens = G(projector, -.76, 1.62, 0, -Math.PI/2);
+      tilt(C(lens, brass, .38, .24, .56, 0, 0, .11, 16), Math.PI/2);
+      S(lens, '#82cece', .32, 0, 0, .4, 1, 1, .44);
+      R(lens, INK, .34, .05, 0, 0, .41);
+      K.batchScenery(house);
       return 4.4;
     },
 
@@ -812,44 +770,32 @@ window.Town = (() => {
       S(boxG, '#c9342f', 0.9, 0, 2.9, 0, 0.8, 0.35, 0.8);
       plaque(g, mark, 1.0, 0, 3.9, -1.4);
       B(g, DWOOD, 0.08, 0.5, 0.08, 0, 3.35, -1.4);
-      // A brick of a phone, with one bar of signal.
-      const brick = G(g, -2.2, 0, 1.4, 0.5);
-      B(brick, '#cfc8b8', 0.9, 0.3, 0.7, 0, 0.15, 0);
-      B(brick, '#2f3340', 0.8, 1.9, 0.4, 0, 1.25, 0);
-      B(brick, glow('#a8dc8a'), 0.6, 0.44, 0.02, 0, 1.8, 0.21);
-      for (let y = 0; y < 4; y++) for (let x = 0; x < 3; x++) B(brick, '#f0ecf8', 0.14, 0.12, 0.04, -0.2 + x * 0.2, 1.36 - y * 0.2, 0.21);
-      B(brick, '#2f3340', 0.1, 0.7, 0.1, 0.28, 2.5, 0);
-      const blip = add(brick, new T.IcosahedronGeometry(0.08, 1), new T.MeshBasicMaterial({ color: RED }), 0.28, 2.9, 0);
-      const bars = [0, 1, 2, 3].map((i) => B(g, i ? '#9a94a8' : '#7ee787', 0.16, 0.24 + i * 0.22, 0.16, -3.0 + i * 0.24, 0.12 + i * 0.11, 2.6));
-      anim((t) => { blip.material.color.set(Math.sin(t * 3) > 0.6 ? '#ff4a3a' : '#5a1a1a'); bars[0].scale.y = 0.24 + Math.max(0, Math.sin(t * 3)) * 0.06; });
-      // A dial that still turns.
-      const dial = G(g, -1.4, 1.2, 2.7);
-      B(g, DWOOD, 0.1, 1.2, 0.1, -1.4, 0.6, 2.62);
-      const wheel = tilt(C(dial, '#fff6dc', 0.34, 0.34, 0.06, 0, 0, 0, 12), Math.PI / 2);
-      for (let i = 0; i < 8; i++) tilt(C(wheel, INK, 0.05, 0.05, 0.07, Math.cos(i * 0.7) * 0.23, 0, Math.sin(i * 0.7) * 0.23, 6), 0, 0, 0);
-      anim((t) => { const k = t % 3; wheel.rotation.y = k < 1 ? k * 2.5 : Math.max(0, 2.5 - (k - 1) * 4); });
-      // Scaffolding round the half-built bit.
-      const site = G(g, 2.3, 0, 0.9);
-      for (const [x, z] of [[-0.7, -0.5], [0.7, -0.5], [-0.7, 0.5], [0.7, 0.5]]) C(site, '#c9c2d8', 0.04, 0.04, 2.6, x, 1.3, z, 5);
-      B(site, WOOD, 1.6, 0.06, 1.1, 0, 1.2, 0);
-      B(site, WOOD, 1.6, 0.06, 1.1, 0, 2.3, 0);
-      block(site, 1.1, 0.9, 0.3, 'brick', '#d98a5a', '#8a4a32', 0, 0, 0.15);
-      for (let i = 0; i < 4; i++) B(site, '#d98a5a', 0.3, 0.14, 0.16, -0.3 + (i % 2) * 0.34, 1.3 + Math.floor(i / 2) * 0.15, 0.2);
-      const hammer = G(site, 0.4, 1.5, 0.1);
-      B(hammer, DWOOD, 0.04, 0.4, 0.04, 0, 0.2, 0);
-      B(hammer, '#5a5a6a', 0.2, 0.1, 0.1, 0, 0.4, 0);
-      anim((t) => { hammer.rotation.z = -0.3 - Math.max(0, Math.sin(t * 6)) * 0.9; });
-      // Cones, a barrier and a wheelbarrow of bricks.
-      for (const [x, z] of [[1.3, 2.6], [3.0, 2.3]]) { N(g, '#ff8a2a', 0.2, 0.5, x, 0.27, z, 8); B(g, '#ff8a2a', 0.44, 0.04, 0.44, x, 0.02, z); B(g, '#ffffff', 0.2, 0.08, 0.2, x, 0.3, z); }
-      PL(g, art(24, 6, (c) => { for (let i = 0; i < 8; i++) rect(c, i % 2 ? '#ffffff' : RED, i * 3, 0, 3, 6); }), 1.4, 0.3, 2.2, 0.8, 2.9);
-      B(g, DWOOD, 0.06, 0.9, 0.06, 1.6, 0.45, 2.9);
-      B(g, DWOOD, 0.06, 0.9, 0.06, 2.8, 0.45, 2.9);
-      const barrow = G(g, -2.9, 0, 0.3, 0.8);
-      B(barrow, '#5fb850', 0.7, 0.3, 0.5, 0, 0.42, 0);
-      tilt(C(barrow, INK, 0.16, 0.16, 0.08, 0, 0.16, 0.36, 8), 0, 0, Math.PI / 2);
-      B(barrow, DWOOD, 0.05, 0.05, 0.6, -0.3, 0.42, -0.5);
-      B(barrow, DWOOD, 0.05, 0.05, 0.6, 0.3, 0.42, -0.5);
-      for (let i = 0; i < 3; i++) B(barrow, '#d98a5a', 0.26, 0.12, 0.14, -0.15 + i * 0.15, 0.62, (i % 2) * 0.1);
+      // Wind Down gathers the overnight messages into one morning delivery.
+      const post = G(g, 2.46, 0, 1.71, -.42);
+      C(post, DWOOD, .38, .66, .8, 0, .4, 0);
+      C(post, GOLD, .93, .83, .14, 0, .87, 0, 16);
+      const mint = '#388576', cream = '#fff0cd';
+      for (const side of [-1, 1]) {
+        tilt(B(post, INK, .14, .44, .14, side * .49, 1.12, 0), 0, 0, side * .4);
+        tilt(S(post, mint, .36, side * .61, 2.53, 0, 1.2, .63, 1), 0, 0, -side * .63);
+      }
+      tilt(C(post, mint, .86, .86, .58, 0, 1.86, 0, 32), Math.PI/2);
+      tilt(C(post, cream, .76, .76, .05, 0, 1.86, .3, 32), Math.PI/2);
+      R(post, GOLD, .78, .045, 0, 1.86, .34);
+      for (let i = 0; i < 12; i++) {
+        const a = i * Math.PI/6;
+        tilt(B(post, INK, .046, .11, .03, Math.sin(a)*.64, 1.86 + Math.cos(a)*.64, .35), 0, 0, -a);
+      }
+      B(post, INK, .06, .59, .04, 0, 2.13, .37);
+      tilt(B(post, RED, .46, .085, .04, -.17, 1.76, .4), 0, 0, Math.PI/6);
+      S(post, GOLD, .084, 0, 1.86, .43);
+      for (let i = 0; i < 4; i++) B(post, i % 2 ? cream : '#f1bd85', 1, .093, .62, .11*i, .14*i + .1, .71, i*.09);
+      PL(post, art(80, 52, c => {
+        rect(c, cream, 0, 0, 80, 52);
+        for (const x of [0, 79]) line(c, DWOOD, x, 0, 40, 30, 3);
+        disc(c, RED, 40, 30, 7);
+      }), 1, .65, .35, .48, 1.12).rotation.x = -.26;
+      K.batchScenery(post);
       return 4.4;
     },
   };

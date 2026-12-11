@@ -1116,7 +1116,7 @@ def check_toys_by_keyboard(browser):
     # The plain-language set comes first.
     assert read <= {"Show the error where it happens.", "Give the mystery button a label.", "Hide the error so the screen looks fixed."}
     assert "Hide the error so the screen looks fixed." in read
-    page.wait_for_function("document.querySelector('#find strong')?.textContent === 'The Slip Gets Caught'")
+    page.wait_for_function("document.querySelector('#find strong')?.textContent === 'A Second Opinion'")
     assert not errors, errors
 
     # LanternOS: sit and stay; moving resets the stay.
@@ -1202,7 +1202,7 @@ def check_toys_by_touch(browser):
         if line(page).startswith("Guilty"):
             break
     page.wait_for_function("__play.toy.state === 'done'")
-    page.wait_for_function("document.querySelector('#find strong')?.textContent === 'The Slip Gets Caught'")
+    page.wait_for_function("document.querySelector('#find strong')?.textContent === 'A Second Opinion'")
     page.wait_for_function("document.querySelector('#find strong')?.textContent.startsWith('Bone')", timeout=12000)
     assert not errors, errors
 
@@ -1330,9 +1330,9 @@ def check_beanmap_shot(browser):
     page.wait_for_function("__bubble() === 'SOHO'")
     assert "La Cabra" in line(page) and "Mavam undercounter (2023)" in line(page)
     page.locator(".toy-bark").tap()
-    page.wait_for_function("__bubble() === 'VERIFIED!'")
+    page.wait_for_function("__bubble() === 'FRESH SHOT!'")
     page.wait_for_function("__play.active.exhibit.egg.found")
-    assert page.evaluate("__play.active.group.getObjectByName('BeanMapVerified').visible")
+    assert page.evaluate("__play.active.group.getObjectByName('BeanMapReceipt').visible")
     assert not errors, errors
     page.close()
 
@@ -1350,26 +1350,46 @@ def check_tsukiland_diorama(browser):
     page.close()
 
 
+LENS_FILTERED = """chosen => ['ownthread', 'beanmap', 'tsukiland'].every(id => {
+        const card = __play.active.group.getObjectByName('LensVideo-' + id);
+        if (!chosen) return card.visible && card.scale.x === 1;
+        if (id !== chosen) return !card.visible;
+        return card.visible && card.scale.x > 2 && Math.abs(card.position.x) < .02;
+    })"""
+
+
 def check_lens_swap(browser):
-    page, errors = open_toy_page(browser, "lens", motion="reduce")
+    page, errors = open_toy_page(browser, "lens", 390, 844, motion="reduce", touch=True)
     stand_at_marker(page)
-    assert page.evaluate("__bubble()") == "ROSE LENS"
-    filtered = """chosen => ['Focus', 'Calm', 'Warm'].every(name =>
-        __play.active.group.getObjectByName('LensVideo' + name).visible === (name === chosen))"""
-    page.wait_for_function(filtered, arg="Focus")
-    page.get_by_role("button", name="Try the Warm lens").click()
-    page.wait_for_function(filtered, arg="Warm")
-    assert "BeanMap" in line(page)
-    before = page.evaluate("__snapshot()")
-    page.get_by_role("button", name="Try the Calm lens").click()
-    page.wait_for_function("__bubble() === 'SEAFOAM LENS'")
-    page.wait_for_function(filtered, arg="Calm")
-    assert "Rain on the greenhouse roof" in line(page)
-    page.wait_for_function("before => __snapshot() !== before", arg=before)
-    page.keyboard.press("b")
-    page.wait_for_function("__bubble() === 'LOCKED!'")
+    assert page.evaluate(LENS_FILTERED)
+    page.locator(".toy-bark").tap()
+    page.wait_for_function("document.querySelector('#toy-line').textContent.includes('first')")
+    assert page.evaluate(LENS_FILTERED)
+    for goal, clip, title in [
+        ("Sew a pocket", "ownthread", "patch pocket"),
+        ("Pull a shot", "beanmap", "espresso"),
+        ("Teach “sit”", "tsukiland", "Sit with Tsuki"),
+    ]:
+        page.get_by_role("button", name=goal, exact=True).tap()
+        page.wait_for_function(LENS_FILTERED, arg=clip)
+        assert title in line(page)
+    page.locator(".toy-bark").tap()
+    page.wait_for_function("__bubble() === 'IN FOCUS!'")
     page.wait_for_function("__play.active.exhibit.egg.found")
-    assert page.evaluate(filtered, "Calm"), "The saved lens should still hide unrelated videos"
+    assert page.evaluate(LENS_FILTERED, "tsukiland"), "The chosen film should stay on screen"
+    assert not errors, errors
+    page.close()
+
+
+def check_lens_skip(browser):
+    page, errors = open_toy_page(browser, "lens")
+    stand_at_marker(page)
+    page.get_by_role("button", name="Teach “sit”").click()
+    page.get_by_role("button", name="Sew a pocket", exact=True).click()
+    page.wait_for_function(LENS_FILTERED, arg="ownthread")
+    page.locator("#toy-skip").click()
+    page.wait_for_function("__play.active.exhibit.egg.found")
+    assert page.evaluate(LENS_FILTERED), "Skipping should put all three posters back"
     assert not errors, errors
     page.close()
 
@@ -1910,6 +1930,8 @@ if __name__ == "__main__":
             check_tsukiland_diorama(browser)
         with launch() as browser:
             check_lens_swap(browser)
+        with launch() as browser:
+            check_lens_skip(browser)
         with launch() as browser:
             check_hosted(browser)
         with launch() as browser:

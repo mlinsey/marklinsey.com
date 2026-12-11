@@ -6,10 +6,10 @@
   const ink = '#334344', wood = '#84523b', gold = '#d6a35d', ivory = '#fff0cf';
   const teal = '#36837d', red = '#b84d3a', stone = '#c4ae8e', blue = '#4c6984';
   const copy = {
-    crossboard: [1.55, 5.7, 'Capture, Hand, Drop', 'A shogi pawn captures a chess knight. The knight waits in hand until you drop it back on the board. Tsuki, that’s the one time “drop it” starts a game.'],
+    crossboard: [1.55, 5.7, 'Capture, Hand, Drop', 'Only the shogi side can bring a captured piece back into play. Try it against a xiangqi army next. Tsuki, that’s what “drop it” means here.'],
     commander: [-1.5, 5.8, 'Wheel Into Formation', 'In Commander you can give orders by voice or text. On the Saltworks map you can even send a squad round the back. Don’t say “back door” too loudly around Tsuki.'],
-    crash: [1.6, 5.7, 'Stamp, Then Mortarboards', 'For Crash Atelier I build a tech pack for one garment, a page a week. Then I compare it with Ownthread’s version. Neither pattern calls for tooth marks.'],
-    bench: [-1.55, 5.7, 'The Slip Gets Caught', 'Two judges grade the work without seeing which model did it. Sometimes the right answer to a code review is “No, and here’s why.” Or one very firm bark.'],
+    crash: [1.6, 5.7, 'A Page a Week', 'For Crash Atelier I build a tech pack for one garment, a page a week. Then I compare it with Ownthread’s version. Neither pattern calls for tooth marks.'],
+    bench: [-1.55, 5.7, 'A Second Opinion', 'In Ownbench two judges grade the work without seeing the model names. Sometimes the right answer to a code review is “No, and here’s why.” Or one very firm bark.'],
   };
   const paint = K.toon({vertexColors: true});
   const labels = new Map();

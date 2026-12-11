@@ -2,20 +2,20 @@
 // each building's doorstep. Positive local z points out towards the promenade.
 window.TsukiPlots = (() => {
   const entries = {
-    ownthread: ['Ownthread', 'Buttonwood Yard', '#bf7c87', 'I built a clothing studio where you describe what to make. Tsuki ordered a coat with one pocket for biscuits and a second for emergencies. Also biscuits.'],
-    beanmap: ['BeanMap', 'Roaster’s Row', '#a66242', 'I started Espresso Map in Manhattan. Now you can look up beans and machines all the way to Vancouver. Tsuki, your water bowl is on the house.'],
-    tsukiland: ['TsukiLand', 'Overlook Square', '#4e8f84', 'This is my homepage. I put a tiny model of the town inside the town. Tsuki, mind the windmill. That one’s smaller than your nose.'],
-    blog: ['The Gazette', 'Press Garden', '#bb604f', 'I write about what I’m building, including the bits that go sideways. We’re still waiting on a quote from our local expert on squirrels.'],
-    hq: ['Superfast Jellyfish', 'Jellyfish Commons', '#549c92', 'I run Superfast Jellyfish to give people more say over what shows up on their screens. There’s one human on staff. Tsuki takes the lunch shift.'],
-    github: ['The Source Well', 'Octopus Spring', '#79819f', 'Most of my code is private, but you can browse the public projects on GitHub. Tsuki, the bucket comes back up if you let go of the rope.'],
-    'lantern-reader': ['Lantern Reader', 'Lamplighter’s Walk', '#d09446', 'I wanted a news reader that follows my rules in plain English. Tsuki’s first rule was “More local news.” Her second was “By local I mean this tree.”'],
-    'lantern-podcasts': ['Lantern Podcasts', 'Listening Grove', '#6b91ab', 'I make short daily shows about one subject at a time. Five stories and five reactions in about ten minutes. The wren is having trouble with the last note.'],
-    lanternos: ['LanternOS', 'Quiet Garden', '#93a376', 'My Android launcher asks what you came to do before it opens a distracting app. Tsuki has requested five minutes to check on a squirrel.'],
-    lens: ['Lens', 'Prism Court', '#7b9c9f', 'Tell Lens why you opened YouTube. My browser extension hides unrelated suggestions. Yes, Tsuki, “watch dog videos” counts as a reason.'],
-    crossboard: ['Crossboard', 'Dropstone Court', '#aa785b', 'I put chess, shogi and xiangqi on speaking terms. Pick any two. Tsuki, a knight captured by the shogi side can come back wearing a different uniform.'],
-    commander: ['Commander', 'Bugler’s Green', '#a76150', 'I made a browser strategy game you can command by voice. Brightside’s toy robots have a Team Lead. These eight have a French bulldog.'],
-    crash: ['Crash School', 'Tinker Quad', '#ce925e', 'I built myself crash courses in AI, robotics and fashion. An AI grades my work. Tsuki is appealing a decision about a sleeve.'],
-    bench: ['MyBench', 'Judges’ Yard', '#8b9aa3', 'MyBench grew into Ownbench. Models redo work you’ve shipped, then get a code review with bad advice hidden in it. Can you spot the rotten tip before the owls do?'],
+    ownthread: ['Ownthread', 'Buttonwood Yard', '#bf7c87', '“That coat, in my size, with bigger pockets.” I built a studio where you can design clothes that way. Tsuki wants biscuit pockets.'],
+    beanmap: ['BeanMap', 'Roaster’s Row', '#a66242', 'What’s in the grinder? I like to know before I walk across town. So I started mapping espresso beans and machines in Manhattan.'],
+    tsukiland: ['TsukiLand', 'Overlook Square', '#4e8f84', 'I wanted you to meet my projects the way Tsuki meets a new neighborhood. On foot, nose down, stopping at every interesting door.'],
+    blog: ['The Gazette', 'Press Garden', '#bb604f', 'This is where I’ll write about making things, especially the bits that go sideways. Our first edition is one very short hello.'],
+    hq: ['Superfast Jellyfish', 'Jellyfish Commons', '#549c92', 'I started Superfast Jellyfish to give people a say in what fills their screens. I’m the only human here. Come meet my AI crew.'],
+    github: ['The Source Well', 'Octopus Spring', '#79819f', 'Curious how I got a whole town into your browser? Drop the bucket. You can take home the code for the windmill, the well and Tsuki.'],
+    'lantern-reader': ['Lantern Reader', 'Lamplighter’s Walk', '#d09446', 'My news reader lets you set the rules in plain English. Tsuki tried “More local news.” Then “By local I mean this tree.”'],
+    'lantern-podcasts': ['Lantern Podcasts', 'Listening Grove', '#6b91ab', 'I make daily podcasts for people who follow one subject closely. Five stories and five reactions before your coffee gets cold.'],
+    lanternos: ['LanternOS', 'Quiet Garden', '#93a376', 'Ever unlock your phone to check the weather and forget why you picked it up? My Android launcher asks what you came to do.'],
+    lens: ['Lens', 'Picture Palace', '#7b9c9f', 'I open YouTube to learn to sew a pocket. Ten dog videos later, I still have no pocket. I built Lens to hide clips that don’t help.'],
+    crossboard: ['Crossboard', 'Dropstone Court', '#aa785b', 'I put chess, shogi and xiangqi on one board. Pick two armies. Careful, Tsuki. A shogi player can turn your knight against you.'],
+    commander: ['Commander', 'Bugler’s Green', '#a76150', '“Squad, go collect that scrap!” I made a strategy game you can play by voice. Tsuki can get eight robots moving with one bark.'],
+    crash: ['Crash School', 'Tinker Quad', '#ce925e', 'To understand what I’m asking Ownthread to do, I gave myself fashion homework. I take courses in AI and robotics too. AI grades me.'],
+    bench: ['MyBench', 'Judges’ Yard', '#8b9aa3', 'Will a coding agent push back if I give it lousy advice? I hide a bad suggestion in a review of real work and see who takes the bait.'],
   };
   const halfWidth = 10;
   const back = -7;
@@ -28,159 +28,168 @@ window.TsukiPlots = (() => {
     return Math.abs(across) <= halfWidth + pad && along >= back - pad && along <= front + pad;
   }
 
-  const families = {
-    market: ['blog', 'ownthread', 'beanmap', 'crash'],
-    orchard: ['lantern-reader', 'lanternos'],
-    sound: ['lantern-podcasts', 'lens'],
-    harbor: ['hq', 'github', 'tsukiland'],
-    board: ['crossboard', 'commander', 'bench'],
-  };
-  const style = Object.fromEntries(Object.entries(families).flatMap(([kind, ids]) => ids.map((id) => [id, kind])));
-
+  // A souvenir of each project on the side opposite its playable exhibit.
+  // Other stops integrate their props directly into the building.
   function surrounds(group, mark, block) {
-    const { G, B, C, S, R, batchScenery } = window.Kit;
+    const { G, B, C, S, N, R, PL, art, rect, line, disc, anim, batchScenery } = window.Kit;
     const { place } = window.TownModels;
-    const wood = '#71523e',
-      honey = '#bf995f',
-      green = '#596f58',
-      chalk = '#d4c6a5';
-    const x = mark.zone === 'old' ? 7 : -7,
-      z = -2.9;
-    const yard = G(group, x, 0.05, z);
+    const wood = '#80543e', brass = '#dcaa5c', jade = '#27756b', paper = '#fff1cd';
+    const rust = '#c84a3c', ink = '#263e49', blue = '#416c89';
     const id = mark.id;
-    switch (style[id]) {
-      case 'market': {
-        // The vendor's sample counter faces out under the scalloped awning.
-        place(yard, 'MarketFrame');
-        window.TownModels.cloth(yard, 'StripedCanvas', mark.accent);
-        B(yard, wood, 2.48, 0.78, 0.83, 0, 0.39, 0.18);
-        B(yard, honey, 2.64, 0.13, 0.98, 0, 0.845, 0.18);
-        for (let i = -2; i <= 2; i++) B(yard, i % 2 ? chalk : mark.accent, 0.48, 0.51, 0.06, i * 0.49, 0.49, 0.63);
-        if (id === 'ownthread') place(yard, 'LinenForm', 0, 0.91, 0.18).scale.setScalar(0.7);
-        else if (id === 'beanmap') {
-          for (let i = -1; i <= 1; i++) {
-            const h = 0.36 + 0.08 * (i + 1);
-            C(yard, i === 0 ? honey : '#6b4530', 0.2, 0.22, h, i * 0.72, 0.91 + h / 2, 0.18, 12);
-            C(yard, chalk, 0.21, 0.21, 0.05, i * 0.72, 0.94 + h, 0.18, 12);
-          }
-        } else {
-          for (let i = -1; i <= 1; i++) {
-            const h = 0.34 + 0.1 * (i + 1);
-            if (id === 'blog') B(yard, chalk, 0.61, h, 0.45, i * 0.76, 0.91 + h / 2, 0.18, i * 0.11);
-            else C(yard, mark.accent, 0.12, 0.23, h, i * 0.68, 0.91 + h / 2, 0.18, 6);
-          }
-        }
-        for (const dx of [-1.32, 0, 1.32]) block(x + dx, z, 0.85, true);
-        break;
-      }
-      case 'orchard': {
-        // Espalier orchard trained on horizontal wires above a stone trough.
-        B(yard, chalk, 2.98, 0.44, 0.92, 0, 0.22, 0);
-        B(yard, wood, 2.73, 0.07, 0.72, 0, 0.47, 0);
-        for (const dx of [-1.28, 1.28]) {
-          C(yard, wood, 0.075, 0.11, 2.82, dx, 1.88, 0);
-          S(yard, honey, 0.14, dx, 3.32, 0);
-        }
-        C(yard, wood, 0.08, 0.16, 2.15, 0, 1.54, 0.04);
-        for (let tier = 0; tier < 3; tier++) {
-          const y = 1.14 + tier * 0.69;
-          B(yard, honey, 2.55, 0.05, 0.06, 0, y, 0);
-          for (const hand of [-1, 1]) {
-            S(yard, green, 0.48, hand * 0.61, y + 0.16, 0.035, 1.44, 0.54, 0.57).rotation.z = hand * 0.19;
-            for (let j = 0; j < 3; j++)
-              S(
-                yard,
-                id === 'lanternos' ? '#d5ae72' : '#c07a60',
-                0.116,
-                hand * (0.28 + j * 0.31),
-                y + 0.08 + j * 0.04,
-                0.24
-              );
-          }
-        }
-        for (const dx of [-0.94, 0.94]) block(x + dx, z, 0.75, true);
-        break;
-      }
-      case 'sound': {
-        // Graduated bell pipes on a freestanding timber soundboard.
-        for (const dx of [-1.25, 1.25]) {
-          B(yard, chalk, 0.46, 0.29, 0.82, dx, 0.145, 0);
-          B(yard, wood, 0.17, 2.77, 0.2, dx, 1.67, 0);
-        }
-        B(yard, mark.accent, 2.96, 0.28, 0.4, 0, 3.06, 0);
-        for (let i = 0; i < 7; i++) {
-          const dx = (i - 3) * 0.33,
-            h = 0.76 + i * 0.22;
-          C(yard, wood, 0.023, 0.023, 0.28, dx, 2.78, 0);
-          C(yard, i % 2 ? honey : chalk, 0.09, 0.12, h, dx, 2.64 - h / 2, 0, 10);
-          C(yard, honey, 0.12, 0.16, 0.16, dx, 2.56 - h, 0, 10);
-        }
-        for (const dx of [-1, 0, 1]) block(x + dx, z, 0.48, true);
-        break;
-      }
-      case 'harbor': {
-        // A capstan, rope coils and winding bars on a small caisson.
-        C(yard, chalk, 1.19, 1.36, 0.35, 0, 0.175, 0, 8);
-        C(yard, wood, 0.48, 0.76, 0.7, 0, 0.7, 0, 12);
-        for (let i = 0; i < 5; i++) R(yard, honey, 0.53 - i * 0.026, 0.057, 0, 0.63 + i * 0.092, 0).rotation.x = Math.PI / 2;
-        C(yard, mark.accent, 0.62, 0.45, 0.37, 0, 1.225, 0, 12);
-        for (let i = 0; i < 3; i++) B(yard, wood, 2.32, 0.105, 0.115, 0, 1.24, 0, (i * Math.PI) / 3);
-        C(yard, honey, 0.28, 0.41, 0.18, 0, 1.5, 0, 8);
-        block(x, z, 1.36, true);
-        break;
-      }
-      case 'board': {
-        const piece = { crossboard: 'CarvedKnight', commander: 'BuglersHorn', bench: 'JudgesScales' }[id];
-        B(yard, wood, 2.68, 0.4, 1.82, 0, 0.2, 0);
-        for (let i = 0; i < 6; i++)
-          for (let j = 0; j < 4; j++) {
-            B(yard, (i + j) % 2 ? mark.accent : chalk, 0.43, 0.075, 0.43, (i - 2.5) * 0.434, 0.4375, (j - 1.5) * 0.434);
-          }
-        place(yard, piece, 0, 0.475, 0, x < 0 ? 0.39 : -0.39);
-        for (const dx of [-0.75, 0.75]) block(x + dx, z, 0.99, true);
-        break;
-      }
+    const side = ['ownthread', 'tsukiland', 'github', 'crossboard', 'crash'].includes(id) ? -1 : 1;
+    const x = side * 4.35, z = 1.35;
+    const yard = G(group, x, .05, z, -side * .45);
+    function table() {
+      for (const dx of [-.83, .83]) B(yard, wood, .16, .72, .82, dx, .36, 0);
+      B(yard, brass, 2.16, .11, 1.18, 0, .74, 0);
     }
-    // Across the court, the supplies for the work stay on a low service pallet.
-    const supplies = G(group, -x, 0.05, z - 0.8);
-    const stock = style[id];
-    B(supplies, wood, 1.64, 0.17, 0.92, 0, 0.085, 0);
-    if (stock === 'harbor') {
-      place(supplies, 'CoopersBarrel', -0.31, 0.17, 0).scale.setScalar(0.7);
-      for (let i = 0; i < 3; i++) R(supplies, honey, 0.28, 0.053, 0.43, 0.22 + i * 0.088, 0).rotation.x = Math.PI / 2;
-    } else if (stock === 'market' || stock === 'sound') {
-      for (let i = -1; i <= 1; i++) {
-        const dx = i * 0.49,
-          h = 0.46 + 0.12 * (i + 1);
-        C(supplies, wood, 0.21, 0.21, h, dx, 0.17 + h / 2, 0, 12);
-        C(supplies, i % 2 ? honey : mark.accent, 0.24, 0.24, h * 0.72, dx, 0.17 + h / 2, 0, 12);
-        C(supplies, chalk, 0.27, 0.27, 0.06, dx, 0.2 + h, 0, 12);
-      }
-    } else if (stock === 'orchard') {
-      B(supplies, wood, 1.48, 0.27, 0.75, 0, 0.305, 0);
-      for (let row = 0; row < 2; row++)
-        for (let i = -2; i <= 2; i++) {
-          S(supplies, i % 2 ? honey : '#b2785b', 0.142, i * 0.27, 0.48, row * 0.29 - 0.145);
+    // A tech pack sketch travels from the tailor to Mark’s homework.
+    function pattern() {
+      const pad = G(yard, -.27, 1.57, 0);
+      pad.rotation.x = -.22;
+      B(pad, wood, 1.24, 1.63, .09, 0, 0, 0);
+      PL(pad, art(84, 112, c => {
+        rect(c, paper, 0, 0, 84, 112);
+        for (const s of [-1, 1]) {
+          const shoulder = 42 + s * 17;
+          line(c, ink, 42 + s * 5, 16, shoulder, 21, 2);
+          line(c, ink, shoulder, 21, 42 + s * 31, 54, 2);
+          line(c, ink, shoulder, 30, shoulder, 72, 2);
+          line(c, ink, shoulder, 40, 42 + s * 23, 58, 2);
+          line(c, ink, 42 + s * 23, 58, 42 + s * 31, 54, 2);
         }
-    } else {
-      for (let i = -1; i <= 1; i++) {
-        const layers = 2 + i;
-        for (let j = 0; j < layers; j++)
-          C(
-            supplies,
-            j % 2 ? mark.accent : chalk,
-            0.21,
-            0.23,
-            0.15,
-            i * 0.49,
-            0.245 + j * 0.15,
-            0,
-            stock === 'board' ? 16 : 6
-          );
-      }
+        line(c, ink, 25, 72, 59, 72, 2);
+        line(c, ink, 42, 20, 42, 72);
+        rect(c, jade, 46, 49, 11, 13);
+        for (let i = 0; i < 4; i++) rect(c, [jade, rust, blue, brass][i], 10 + i * 17, 87, 14, 14);
+      }), 1.16, 1.53, 0, 0, .055);
+      B(pad, brass, .47, .14, .08, 0, .76, .08);
+      table();
     }
-    block(-x, z - 0.8, 0.92);
-    batchScenery(supplies);
+    switch (id) {
+      case 'ownthread':
+        pattern();
+        for (let i = 0; i < 3; i++) {
+          const h = 1.26 - i * .24;
+          C(yard, [jade, rust, blue][i], .16, .16, h, .63, .8 + h/2, -.36 + i * .36, 12);
+          C(yard, paper, .09, .09, .07, .63, .8 + h, -.36 + i * .36);
+        }
+        break;
+      case 'crash': {
+        pattern();
+        const pencil = G(yard, .65, 1.65, 0);
+        pencil.rotation.z = -.19;
+        C(pencil, '#efb432', .14, .14, 1.32, 0, -.19, 0, 6);
+        C(pencil, rust, .15, .15, .18, 0, -.73, 0);
+        N(pencil, paper, .14, .39, 0, .66, 0, 6);
+        N(pencil, ink, .05, .15, 0, .8, 0, 6);
+        B(yard, rust, .2, .065, .04, -.69, 1.99, .34).rotation.z = -.74;
+        B(yard, rust, .39, .065, .04, -.49, 2.06, .34).rotation.z = .91;
+        break;
+      }
+      case 'beanmap': {
+        // Espresso field notes. The pins are coffee beans, down to the split.
+        for (const dx of [-.76, .76]) B(yard, wood, .14, 2.68, .16, dx, 1.34, 0);
+        B(yard, wood, 2.17, 1.89, .14, 0, 1.61, 0);
+        PL(yard, art(128, 112, c => {
+          rect(c, '#6aa4ab', 0, 0, 128, 112);
+          c.translate(64, 56);
+          c.rotate(.46);
+          rect(c, '#e3c28c', -39, -110, 78, 220);
+          for (let i = -3; i <= 3; i++) rect(c, paper, i * 11, -110, 2, 220);
+          for (let i = -8; i <= 8; i++) rect(c, paper, -39, i * 11, 78, 2);
+          rect(c, '#66965b', 3, -47, 18, 37);
+        }), 2, 1.72, 0, 1.61, .082);
+        for (const [dx, dy] of [[-.41, 1.31], [.28, 2.1], [.13, 1.56]]) {
+          S(yard, rust, .2, dx, dy, .1, 1, 1, .36);
+          S(yard, '#583328', .135, dx, dy, .16, .76, 1, .42).rotation.z = .43;
+          B(yard, brass, .021, .21, .015, dx, dy, .214).rotation.z = .43;
+        }
+        break;
+      }
+      case 'blog':
+        // Wet proofs are pegged up to dry after the interview.
+        for (const dx of [-1, 1]) C(yard, wood, .055, .08, 2.42, dx, 1.21, 0);
+        B(yard, wood, 2.1, .052, .05, 0, 2.19, 0);
+        for (const s of [-1, 1]) {
+          const proof = G(yard, s * .47, 2.18, .035);
+          PL(proof, art(60, 80, c => {
+            rect(c, paper, 0, 0, 60, 80);
+            rect(c, ink, 5, 8, 50, 8);
+            for (let i = 0; i < 8; i++) rect(c, blue, 6, 23 + i * 7, i % 3 ? 47 : 38, 2);
+            disc(c, ink, 33, 54, 11, .78);
+            for (const [dx, dy] of [[19, 45], [27, 36], [38, 36], [47, 44]]) disc(c, ink, dx, dy, 4);
+          }), .84, 1.12, 0, -.55, 0);
+          for (const dx of [-.26, .26]) B(proof, rust, .066, .17, .07, dx, 0, .035);
+          anim(t => { proof.rotation.x = -.15 + Math.sin(t*1.9 + s) * .13; });
+        }
+        break;
+      case 'tsukiland': {
+        // An architect’s working scale model of Lantern Mill.
+        table();
+        C(yard, paper, .36, .6, 1.4, 0, 1.5, 0, 12);
+        N(yard, jade, .58, .64, 0, 2.49, 0, 12);
+        B(yard, wood, .32, .59, .13, 0, 1.09, .53);
+        const sails = G(yard, 0, 2.14, .67);
+        S(sails, brass, .15, 0, 0, .05);
+        for (let i = 0; i < 4; i++) {
+          const arm = G(sails);
+          arm.rotation.z = i * Math.PI/2;
+          B(arm, wood, .065, 1.06, .06, 0, .52, 0);
+          B(arm, rust, .24, .68, .045, .11, .69, 0);
+          B(arm, paper, .24, .16, .05, .11, .9, 0);
+        }
+        anim(t => { sails.rotation.z = .53 + t*.46; });
+        break;
+      }
+      case 'hq':
+        // Three products from the same workbench.
+        table();
+        ['lantern-reader', 'lanternos', 'lens'].forEach((project, i) => {
+          const device = G(yard, (i - 1) * .7, .8, 0, (1 - i)*.2);
+          B(device, ink, .64, .71, .22, 0, .5, 0);
+          B(device, wood, .16, .26, .18, 0, .13, 0);
+          window.Kit.plaque(device, {id:project}, .53, 0, .55, .13);
+          S(device, brass, .04, .19, .22, .12);
+        });
+        break;
+      case 'github':
+        // The public repository unwinds into the town itself.
+        table();
+        B(yard, ink, 1.92, 1.33, .15, 0, 1.47, 0);
+        PL(yard, art(128, 84, c => {
+          rect(c, '#193740', 0, 0, 128, 84);
+          c.drawImage(window.Paintings.painting({id:'tsukiland'}), 66, 18, 57, 43);
+          for (let i = 0; i < 7; i++) rect(c, ['#ffe59b','#a8dead','#edaa95'][i%3], 6+i%3*6, 12+i*9, 34+i%2*10, 4);
+        }, false), 1.8, 1.2, 0, 1.47, .09);
+        for (let i = 0; i < 3; i++) B(yard, paper, 1.18, .07, .095, 0, .85, .21+i*.13);
+        break;
+      case 'crossboard':
+        // A chess knight, a pointed shogi tile and a red xiangqi disc.
+        table();
+        place(yard, 'CarvedKnight', -.35, .8, -.09, .78).scale.setScalar(.65);
+        B(yard, brass, .61, .82, .18, .56, 1.21, -.16);
+        B(yard, brass, .43, .43, .18, .56, 1.63, -.16).rotation.z = Math.PI/4;
+        PL(yard, art(64, 64, c => window.Kit.text(c, '歩', 32, 33, ink, 54)), .56, .56, .56, 1.46, -.05);
+        C(yard, rust, .34, .34, .12, .55, 1.13, .33, 24).rotation.x = Math.PI/2;
+        R(yard, brass, .27, .025, .55, 1.13, .4);
+        PL(yard, art(64, 64, c => window.Kit.text(c, '車', 32, 33, paper, 54)), .4, .4, .55, 1.13, .41);
+        break;
+      case 'commander':
+        // Salvage for the squad to collect when the bugler calls.
+        B(yard, wood, 2, .52, 1.15, 0, .26, 0);
+        place(yard, 'BuglersHorn', -.44, .52, 0, .35).scale.setScalar(.78);
+        for (let i = 0; i < 4; i++) {
+          const dy = .63 + i*.17;
+          C(yard, i%2 ? blue : brass, .34, .34, .17, .56, dy, 0, 8);
+          for (let j = 0; j < 4; j++) B(yard, i%2 ? blue : brass, .86, .135, .1, .56, dy, 0, j*Math.PI/4);
+        }
+        break;
+      default:
+        group.remove(yard);
+        return;
+    }
+    block(x, z, 1.18, true);
     batchScenery(yard);
   }
 
@@ -191,7 +200,6 @@ window.TsukiPlots = (() => {
     const {canvasOf, mulberry} = window.Play.kit;
     const [canvas, ctx] = canvasOf(512, 512);
     const roll = mulberry(mark.id.split('').reduce((v, c) => v * 31 + c.charCodeAt(0), 17));
-    const kind = style[mark.id];
     const palette = {
       lawn: ['#94a581', '#a7b18c', '#c6ab86', '#e2cdac'],
       work: ['#959d74', '#abb080', '#b99d7c', '#d2baa0'],
@@ -226,7 +234,7 @@ window.TsukiPlots = (() => {
     const [mask, maskInk] = canvasOf(512, 512);
     maskInk.fillStyle = 'black'; maskInk.fillRect(0, 0, 512, 512);
     maskInk.fillStyle = 'white'; maskInk.fill(paving);
-    if (kind === 'harbor') {
+    if (['github', 'hq', 'tsukiland'].includes(mark.id)) {
       maskInk.fillStyle = 'black'; maskInk.fillRect(42, 214, 106, 134);
       ctx.fillStyle = '#947e63';
       for (let i = 0; i < 19; i++) ctx.fillRect(43, 215 + i * 7, 99 + roll() * 4, 6.1);
