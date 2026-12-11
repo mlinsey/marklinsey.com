@@ -42,7 +42,10 @@
       #guide-open svg { display: none; }
       .hud .hud-where { font-size: 16px; }
     }
-    @media (max-width: 370px) { .hud .hud-where { max-width: 66px; } }
+    @media (max-width: 410px) {
+      .hud .hud-where { white-space: normal; font-size: 15px; padding-bottom: 2px; }
+      .hud-found, .hud-btn { flex-shrink: 0; }
+    }
     .controls { width: max-content; max-width: calc(100% - 24px); text-align: center; white-space: normal; }
     .touch-controls { display: none; }
     .marker-cue {
@@ -169,6 +172,14 @@
       .speech-copy .talk-text { grid-column: 1 / -1; grid-row: 3; }
       .speech-copy .talk-body { grid-column: 2; grid-row: 1 / span 2; }
 
+    }
+    @media (orientation: landscape) and (max-height: 320px) {
+      .welcome .speech { padding: 8px 12px; gap: 10px; }
+      .welcome .speech h2 { font-size: 19px; }
+      .welcome .talk-text { font-size: 16px; line-height: 1.16; }
+      .hud { padding: 5px; gap: 3px; }
+      .hud-btn, .hud-found { padding: 6px; font-size: 13px; min-height: 34px; }
+      .hud-btn svg { display: none; }
     }
     /* Keep Bark in the playable part of the viewport when a long project card opens. */
     .stage:has(.talk:not([hidden])) .bark-fab { top: max(54px, calc(44% - 76px)); }

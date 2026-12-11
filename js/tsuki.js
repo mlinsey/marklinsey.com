@@ -840,8 +840,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   // ---------- state ----------
 
-  let greeting = !marks.some(mark => '#' + mark.id === location.hash);
-  const player = { x: entrance.x - 6.6*Math.sin(entrance.heading), z: entrance.z + 6.6*Math.cos(entrance.heading), y: 0, vx: 0, vz: 0, vy: 0, grounded: true, heading: entrance.heading + Math.PI - .31, step: 0, land: 0, speed: 0, idle: 0, sit: 0, stay: false };
+  let greeting = false;
+  const startPose = { x: entrance.x - 6.6*Math.sin(entrance.heading), z: entrance.z + 6.6*Math.cos(entrance.heading), y: 0, vx: 0, vz: 0, vy: 0, grounded: true, heading: entrance.heading + Math.PI - .31, step: 0, land: 0, speed: 0, idle: 0, sit: 0, stay: false };
+  const player = {...startPose};
   const cam = { yaw: entrance.heading, hold: 0, face: null, lift: 0, dist: 9, look: 1.5 };
   const keys = new Set();
   const state = { player, cam, camera, actor, marks, facts: FACTS, found, active: null, target: null, toy: null, solids, height };
@@ -935,6 +936,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     guide.scrollTop = 0;
   });
 
+  // Speech follows the game clock so browsing the guide costs no reading time.
+  const speechTime = () => clock * 1000;
   const dialogueHoldMs = 2200;
   let typing = null, holdUntil = Infinity;
   const find = $('#find');
@@ -981,7 +984,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       line.textContent = text;
       typing = null;
       // Instant text still gets a reading interval before the overlay departs.
-      holdUntil = performance.now() + text.split(/\s+/).length * 320 + dialogueHoldMs;
+      holdUntil = speechTime() + text.split(/\s+/).length * 320 + dialogueHoldMs;
     } else {
       holdUntil = Infinity;
       typing = {line, mouth, cues, live: el('span', {class: 'speech-current'}), cueIndex: 0, start: 0, next: 0};
@@ -995,7 +998,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
   function updateSpeech() {
     if (talk.hidden) return;
-    const now = performance.now();
+    const now = speechTime();
     if (!typing) {
       // The project links stay available on their own doorstep. Out in town
       // let the last line linger, and keep framing steady through a held tap.
@@ -1095,7 +1098,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (requested || !welcoming) showTalk(mark);
     } else {
       actor?.notice('', player.x, player.z);
-      if (!welcoming) holdUntil = Math.max(holdUntil, performance.now() + dialogueHoldMs);
+      if (!welcoming) holdUntil = Math.max(holdUntil, speechTime() + dialogueHoldMs);
     }
   }
   const updateHud = () => { $('#hud-found').textContent = found.size + '/' + FACTS.length; };
@@ -1726,7 +1729,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const portrait = cssW / cssH < 1;
     const fx = Math.sin(cam.yaw);
     const fz = -Math.cos(cam.yaw);
-    const ease = reducedMotion || dt === 0 ? 1 : 1 - Math.exp(-6 * dt);
+    const ease = reducedMotion || dt === 0 ? 1 : 1 - Math.exp(-8 * dt);
     cam.portrait = T.MathUtils.lerp(cam.portrait ?? 0, greeting ? 1 : 0, ease);
     const portraitMix = cam.portrait;
     let dist = T.MathUtils.lerp(portrait ? 6.8 : 5.4, portrait ? 3.9 : 3.38, portraitMix);
@@ -1751,7 +1754,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       cx = EDGE.x + ((cx - EDGE.x) * 1.25) / e;
       cz = EDGE.z + ((cz - EDGE.z) * 1.25) / e;
     }
-    const cy = Math.max(ty + dist * Math.sin(pitch) * (1 - portraitMix) - .18 * portraitMix, height(cx, cz) + 1);
+    const cy = Math.max(ty + dist * Math.sin(pitch) * (1 - portraitMix) - .18 * portraitMix, height(cx, cz) + 1.2 - .2 * portraitMix);
     camera.position.set(cx, cy, cz);
     // Give the action a little room beside Tsuki; a manual camera orbit takes precedence.
     const side = focus && attention
@@ -1767,7 +1770,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const extraRoom = talk.classList.contains('welcome') ? .04 : .25;
     const room = dialogOpen ? clamp(panelTop / cssH + extraRoom, portrait ? .72 : .58, 1) : 1;
     const walkingField = 2 * Math.atan(Math.tan(baseField * Math.PI / 360) / room) * 180 / Math.PI;
-    const greetingField = 2 * Math.atan(Math.max(.548 / room, .313 / camera.aspect)) * 180 / Math.PI;
+    // Fit the gate above her ears even when a short landscape viewport
+    // gives the dialogue half the stage. Width constrains the sign on phones.
+    const greetingRoom = dialogOpen ? Math.min(1, panelTop / cssH + .04) : 1;
+    const greetingField = 2 * Math.atan(Math.max(.548 / greetingRoom, .313 / camera.aspect)) * 180 / Math.PI;
     const field = T.MathUtils.lerp(walkingField, greetingField, portraitMix);
     if (Math.abs(field - camera.fov) > .01) {
       camera.fov += (field - camera.fov) * ease;
@@ -1776,7 +1782,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     camera.updateMatrixWorld();
     v.set(player.x, player.y, player.z).project(camera);
     const footY = (.5 - v.y*.5)*cssH + (camera.view?.enabled ? camera.view.offsetY : 0);
-    const want = dialogOpen ? Math.max(0, footY - panelTop + 28 + portraitMix * cssH * .042) : 0;
+    const pawRoom = T.MathUtils.lerp(28, Math.min(28, cssH * .034) + cssH * .042, portraitMix);
+    const want = dialogOpen ? Math.max(0, footY - panelTop + pawRoom) : 0;
     cam.lift += (want - cam.lift) * ease;
     camera.setViewOffset(cssW, cssH, 0, cam.lift, cssW, cssH);
     camera.updateMatrixWorld();
@@ -2011,23 +2018,26 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // #<project id> starts in front of that building.
   function route() {
     const from = marks.find((mark) => '#' + mark.id === location.hash);
-    if (from) {
-      if (guide.open) guide.close();
-      greeting = false;
-      glance = null;
-      Object.assign(player, { x: from.sx, z: from.sz, y: height(from.sx, from.sz), vx: 0, vz: 0, vy: 0,
-        grounded: true, speed: 0, idle: 0, sit: 0, land: 0, heading: from.yaw });
-      actor?.reset();
-      cam.hold = 0;
-      cam.offset = 0;
-      toast = null;
-      find.hidden = true;
-      setActive(from, true);
-      cam.yaw = from.yaw;
-      cam.face = null;
-      focusOnArrive = null;
-      target = null;
+    if (guide.open) guide.close();
+    greeting = !from;
+    glance = null;
+    Object.assign(player, startPose);
+    if (from) Object.assign(player, {x: from.sx, z: from.sz, y: height(from.sx, from.sz), heading: from.yaw});
+    else {
+      moved = false;
+      stage.classList.remove('has-moved');
     }
+    actor?.reset();
+    cam.hold = 0;
+    cam.offset = 0;
+    toast = null;
+    find.hidden = true;
+    setActive(from || null, true);
+    if (greeting) showTalk(null);
+    cam.yaw = from?.yaw ?? entrance.heading;
+    cam.face = null;
+    focusOnArrive = null;
+    target = null;
     resize();
   }
   updateHud();
@@ -2047,7 +2057,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       frameId = null;
     } else begin();
   });
-  if (greeting) showTalk(null);
   route(); // resize() draws the first frame.
   $('#loading').hidden = true;
   $('#guide-open').hidden = $('.controls').hidden = $('.hud-found').hidden = $('.bark-fab').hidden = false;

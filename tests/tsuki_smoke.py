@@ -189,7 +189,8 @@ def check_welcome(browser, motion):
 
 
 def check_guide(browser):
-    page = browser.new_page(viewport={"width": 360, "height": 780}, has_touch=True, is_mobile=True)
+    page = browser.new_page(viewport={"width": 360, "height": 780}, has_touch=True, is_mobile=True,
+                            reduced_motion="reduce")
     page.goto((ROOT / "index.html").as_uri())
     guide = page.locator("#guide")
     book = page.get_by_role("button", name="Projects", exact=True)
@@ -197,8 +198,14 @@ def check_guide(browser):
     assert guide.is_visible()
     assert guide.locator("a canvas").count() == page.locator(".mark").count()
     assert guide.evaluate("d => d.scrollWidth === d.clientWidth")
+    # Simulate a long read in the guide. The welcome should retain its reading time.
+    page.evaluate("""() => {
+        const now = performance.now.bind(performance);
+        performance.now = () => now() + 20000;
+    }""")
     page.keyboard.press("Escape")
     assert not guide.is_visible()
+    page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
     assert page.locator("#talk.welcome").is_visible()
     for project in ("lens", "lens", "ownthread"):
         book.tap()
@@ -207,7 +214,21 @@ def check_guide(browser):
         assert page.evaluate("Math.hypot(__play.player.x - __play.active.sx, __play.player.z - __play.active.sz) < .1")
         assert not guide.is_visible()
         assert page.locator("#talk h2").inner_text() == page.evaluate("__play.active.name")
+        assert page.locator("#hud-where").evaluate("n => n.scrollWidth <= n.clientWidth")
         page.evaluate("__play.player.z += .5")
+    page.go_back()
+    page.wait_for_function("__play.active?.id === 'lens'")
+    page.go_back()
+    page.wait_for_function("!__play.active && __play.cam.portrait === 1")
+    assert page.locator("#talk.welcome").is_visible()
+    page.set_viewport_size({"width": 568, "height": 240})
+    page.wait_for_function("__play.camera.aspect > 2")
+    assert page.evaluate("""() => {
+        const {player, camera} = __play;
+        const crescent = new THREE.Vector3(0, 5.7, 21).project(camera);
+        const paws = new THREE.Vector3(player.x, 0, player.z).project(camera);
+        return crescent.y < 1 && (.5 - paws.y*.5)*innerHeight < document.querySelector('#talk').offsetTop;
+    }""")
 
 
 def check_landscape_cards(browser):

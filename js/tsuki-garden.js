@@ -118,8 +118,8 @@ window.TsukiGarden = (() => {
     } else if (!leaves) {
       const poppy = kind === 'poppy';
       const count = poppy ? 6 : 11;
-      const rim = poppy ? '#f23925' : '#efe8d9';
-      const lip = poppy ? '#ff6d4e' : '#fff9ec';
+      const rim = poppy ? '#f23925' : kind === 'gold' ? '#f4b334' : '#efe8d9';
+      const lip = poppy ? '#ff6d4e' : kind === 'gold' ? '#ffd740' : '#fff9ec';
       // Tilt the whole corolla towards the lane, including the dome of pollen.
       const petal = (a, length, side, depth, tint) => {
         const x = length * Math.cos(a) - side * Math.sin(a);
@@ -154,7 +154,7 @@ window.TsukiGarden = (() => {
 
   function borders(scene, height, entrance, paths, meadow) {
     const random = window.Play.kit.mulberry(751);
-    const beds = {leaves: [], daisy: [], spire: [], poppy: []};
+    const beds = {leaves: [], daisy: [], gold: [], spire: [], poppy: []};
     const flowers = ['daisy', 'spire', 'poppy', 'daisy'];
     const species = () => flowers[Math.floor(random() * flowers.length)];
     const transform = new T.Object3D();
@@ -163,6 +163,7 @@ window.TsukiGarden = (() => {
       transform.rotation.y = yaw;
       transform.scale.set(scale, scale * (.8 + random() * .4), scale);
       transform.updateMatrix();
+      if (kind === 'daisy' && transform.scale.y < .92 && random() < .63) kind = 'gold';
       beds[kind].push(transform.matrix.clone());
     }
     // A pair of curved beds frames the first view. Leave a clear walk to the
@@ -207,14 +208,7 @@ window.TsukiGarden = (() => {
     for (const [kind, matrices] of Object.entries(beds)) {
       const plants = new T.InstancedMesh(borderPlant(kind), material, matrices.length);
       plants.name = 'Roadside ' + kind;
-      matrices.forEach((matrix, i) => {
-        plants.setMatrixAt(i, matrix);
-        if (kind === 'daisy') {
-          // Only yaw varies, so the Y diagonal gives the height of each daisy.
-          const gold = matrix.elements[5] < .92 && random() < .63;
-          plants.setColorAt(i, new T.Color(gold ? '#ffcd40' : '#ffffff'));
-        }
-      });
+      matrices.forEach((matrix, i) => plants.setMatrixAt(i, matrix));
       plants.receiveShadow = true;
       scene.add(plants);
     }
