@@ -1,0 +1,204 @@
+// The distant skyline, ledges and evergreens are three continuous layers.
+// The skyline dips between peaks so the painted valley shows through the passes.
+window.buildHighlands = function (scene, height, edge, bounds) {
+  'use strict';
+  const { T, G, add, solids, toon } = window.Kit;
+  const { mulberry, clamp } = window.Play.kit;
+  const rand = mulberry(8028);
+  const group = G(scene);
+  group.name = 'Highlands';
+  const tau = 2 * Math.PI;
+  const point = (a, r) => [bounds.x + bounds.rx * r * Math.cos(a), bounds.z + bounds.rz * r * Math.sin(a)];
+  const positions = [], colors = [];
+  const triangle = (a, b, c, tint) => {
+    positions.push(...a, ...b, ...c);
+    for (let i = 0; i < 3; i++) colors.push(tint.r, tint.g, tint.b);
+  };
+  function geometry() {
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    positions.length = colors.length = 0;
+    return geo;
+  }
+
+  // Glaciers sit in the folds between sunlit ridges. Bake the colours here to
+  // keep the snow and cool blue faces legible beyond the town's fog distance.
+  const summits = [ // longitude (degrees), height, half-width
+    [-169, 42, 17], [-162, 37, 13], [-149, 23, 16], [-122, 32, 12],
+    [-112, 48, 17], [-106, 45, 14], [-87, 21, 7], [-66, 36, 14],
+    [-59, 49, 19], [-50, 32, 11], [-11, 26, 11], [1, 46, 14],
+    [8, 41, 12], [31, 26, 10], [39, 35, 15], [70, 22, 10],
+    [82, 40, 15], [87, 34, 12], [128, 32, 10], [137, 53, 16], [141, 48, 14],
+  ];
+  const faces = new T.Color('#4079ad'), ridges = new T.Color('#a0cdf0');
+  const shade = new T.Color('#90bdea'), ice = new T.Color('#fff8e4');
+  const haze = new T.Color('#8fccdc');
+  const light = new T.Vector3(-.9, .6, -.25).normalize();
+  const normal = new T.Vector3(), side = new T.Vector3();
+  const tint = new T.Color();
+  function facet(a, b, c) {
+    normal.fromArray(b).sub(side.fromArray(a));
+    normal.cross(side.set(c[0] - a[0], c[1] - a[1], c[2] - a[2])).normalize();
+    const exposure = clamp(normal.dot(light) * .58 + .42, 0, 1);
+    const y = (a[1] + b[1] + c[1]) / 3;
+    const snowy = y + normal.y * 8 + Math.sin(a[0] * .3) * 2.8 + rand() * 7 > 36;
+    tint.copy(snowy ? shade : faces).lerp(snowy ? ice : ridges, exposure);
+    tint.lerp(haze, clamp((25 - y) / 25, .06, .9));
+    triangle(a, b, c, tint);
+  }
+  const range = [];
+  for (let i = 0; i < 540; i++) {
+    const degrees = i * 2 / 3 - 180, a = degrees * Math.PI / 180;
+    let summit = 9 + Math.cos(a * 12) * 2;
+    for (const [center, elevation, span] of summits) {
+      const d = Math.abs(degrees - center);
+      summit = Math.max(summit, elevation - Math.min(d, 360 - d) / span * (elevation - 7));
+    }
+    summit += Math.sin(55 * a) * 1.6 + Math.cos(103 * a) + rand() * 2.5;
+    const spur = Math.sin(35 * a) * .05 + Math.sin(77 * a) * .028 + rand() * .027;
+    const column = [];
+    for (let j = 0; j <= 8; j++) {
+      const v = j / 8;
+      const radius = 1.035 + v * (.54 + Math.sin(6 * a) * .07) + spur * Math.sin(v * Math.PI) + rand() * .021;
+      const [x, z] = point(a + (1 - v) * .061 * Math.cos(13 * a), radius);
+      column.push([x, j ? (summit * .85 + 3) * v - 3 + rand() * 3.4 : -25, z]);
+    }
+    range.push(column);
+  }
+  range.forEach((row, i) => {
+    const next = range[(i + 1) % range.length];
+    for (let j = 1; j < row.length; j++) {
+      facet(row[j - 1], next[j - 1], row[j]);
+      facet(row[j], next[j - 1], next[j]);
+    }
+  });
+  const mountains = add(group, geometry(), new T.MeshBasicMaterial({ vertexColors: true, fog: false }));
+  mountains.name = 'Snowline';
+  mountains.castShadow = mountains.receiveShadow = false;
+
+  // Broad, fractured stone faces capped by an overhang of mossy turf. Put
+  // these beyond the camera's reach even at the limit of the walkable map.
+  const pines = [], moss = mulberry(718);
+  function bluff(x, z, h, r) {
+    const top = height(x, z) + h + 3;
+    const ring = Array.from({length: 9}, (_, i) => {
+      const a = i * tau / 9, w = r * (.8 + rand() * .2);
+      return [Math.cos(a) * w, Math.sin(a) * w, rand() * .75];
+    });
+    const lean = (rand() - .5) * r * .55;
+    const joint = top - 3.5 - moss() * 3;
+    let previous;
+    for (const [scale, y, color] of [
+      [1.35, -18, null], [1.08, joint - .5, '#8a827e'], [.95, joint, '#b7a995'],
+      [.98, joint + .26, '#716966'], [1, top - 2, '#9c9186'], [.91, top - .6, '#c2b293'],
+      [.96, top - .38, '#60843f'], [.79, top, '#94b548'],
+    ]) {
+      const row = ring.map(([dx, dz, dy]) => [x + scale * dx + lean * (scale - 1), y - dy, z + scale * dz]);
+      if (previous) row.forEach((p, i) => {
+        const n = (i + 1) % row.length;
+        tint.set(color).multiplyScalar(.83 + moss() * .28);
+        triangle(previous[i], p, previous[n], tint);
+        triangle(p, row[n], previous[n], tint.multiplyScalar(.91 + moss() * .17));
+      });
+      previous = row;
+    }
+    previous.forEach((p, i) => {
+      const q = previous[(i + 1) % previous.length];
+      triangle(p, [x, top, z], q, tint.set('#afc652').multiplyScalar(.8 + .22 * moss()));
+      // Smaller patches of hanging turf break up the rock strata.
+      if (moss() < .36) return;
+      for (let j = 0; j < 3; j++) {
+        const u = .14 + j * .23;
+        const dx = p[0] + (q[0] - p[0]) * u - x, dz = p[2] + (q[2] - p[2]) * u - z;
+        const y = p[1] + (q[1] - p[1]) * u;
+        const shoulder = [x + 1.28 * dx, y - .44, z + 1.28 * dz];
+        const left = [shoulder[0] + .14 * dz, y - .4, shoulder[2] - .14 * dx];
+        const right = [shoulder[0] - .14 * dz, y - .4, shoulder[2] + .14 * dx];
+        tint.set('#98b331').multiplyScalar(.74 + .3 * moss());
+        triangle(left, [x + dx, y + .08, z + dz], right, tint);
+        triangle(left, right, [x + dx * 1.35, y - .6 - moss() * 2, z + dz * 1.35], tint.multiplyScalar(.79));
+      }
+    });
+    if (h > 6) pines.push([x, top, z, h * .4 + rand() * 3]);
+  }
+  const river = (x, z) => Math.abs(x + 38) < 12 && z > 18 && z < 85;
+  for (let i = 0; i < 20; i++) {
+    const a = (i + rand() * .65) * tau / 20;
+    const h = 4 + rand() * 9;
+    for (let j = -2; j <= 2; j++) {
+      const [x, z] = point(a + j * .035, 1.078 + rand() * .027);
+      if (!river(x, z)) bluff(x, z, h * (1 + .4 * rand() - Math.abs(j) * .28), 3 + rand() * 2);
+    }
+  }
+  const mat = toon({ vertexColors: true });
+  // Keep the tree line just visible in the haze from across the valley.
+  mat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>',
+      `vec3 clearColor = gl_FragColor.rgb;
+       #include <fog_fragment>
+       gl_FragColor.rgb = mix(clearColor, gl_FragColor.rgb, .77);`);
+  };
+  const bluffs = add(group, geometry(), mat);
+  bluffs.name = 'Ledges';
+
+  // A spruce has several staggered whorls, each made of bowed branches
+  // tapering to a point. Reuse the same mesh throughout the woods.
+  const polar = (a, r, y) => [r * Math.cos(a), y, r * Math.sin(a)];
+  const trunk = new T.Color('#785335'), needles = new T.Color('#92b446');
+  for (let i = 0; i < 7; i++) {
+    const a = i * tau / 7, b = (i + 1) * tau / 7;
+    const foot = polar(a, .031, -.09), next = polar(b, .031, -.09);
+    const knot = polar(a, .024, .063), end = polar(b, .024, .063);
+    triangle(knot, [0, .84, 0], end, tint.copy(trunk).multiplyScalar(i % 2 ? .93 : 1.12));
+    const root = polar((a + b) / 2, i % 2 ? .052 : .068, -.051);
+    triangle(foot, knot, root, tint);
+    triangle(root, knot, end, tint.multiplyScalar(.85));
+    triangle(root, end, next, tint);
+    triangle(root, next, foot, tint);
+  }
+  for (let j = 0; j < 5; j++) {
+    const w = .223 - j * .037, y = .339 + j * .119;
+    const start = j * 1.55, peak = [0, j === 4 ? 1 : y + .264, 0];
+    for (let i = 0; i < 8; i++) {
+      const a = start + i * tau / 8, b = start + (i + 1) * tau / 8;
+      const left = polar(a, w * .61, y + .038);
+      const right = polar(b, w * .61, y + .038);
+      const tip = polar((a + b) / 2, w * (.84 + rand() * .28), y - rand() * .054);
+      tint.set('#245953').lerp(needles, j / 5).multiplyScalar(.79 + rand() * .36);
+      triangle(left, peak, tip, tint);
+      triangle(tip, peak, right, tint);
+      tint.multiplyScalar(.59);
+      triangle(left, tip, right, tint);
+      triangle(left, right, [0, y + .02, 0], tint);
+    }
+  }
+  for (let i = 0; i < 57; i++) {
+    const [cx, cz] = point(rand() * tau, .79 + rand() * .23);
+    for (let j = 0; j < 11; j++) {
+      const a = rand() * tau, d = rand() * 12;
+      const x = cx + d * Math.cos(a), z = cz + d * Math.sin(a);
+      const e = edge(x, z);
+      if (e < .74 || e > 1.012 || river(x, z) || (Math.abs(x) > 83 && Math.abs(x) < 111 && Math.abs(z) < 31)) continue;
+      if (solids.some(s => Math.hypot(s.x - x, s.z - z) < 2.9 + s.r)) continue;
+      const h = e < .976 ? 10 + rand() * 5 : 5 + rand() * 7;
+      pines.push([x, height(x, z), z, h]);
+      solids.push({x, z, r: .32, tall: true});
+    }
+  }
+  const trees = new T.InstancedMesh(geometry(), mat, pines.length);
+  trees.name = 'Spruce groves';
+  const tree = new T.Object3D();
+  pines.forEach(([x, y, z, h], i) => {
+    tree.position.set(x, y, z);
+    tree.rotation.y = rand() * tau;
+    const w = h * (.64 + rand() * .36);
+    tree.scale.set(w, h, w);
+    tree.updateMatrix();
+    trees.setMatrixAt(i, tree.matrix);
+    trees.setColorAt(i, tint.set(['#fffde6', '#cfffff', '#ffecaf', '#b7edff'][i % 4]).multiplyScalar(.83 + rand() * .52));
+  });
+  trees.receiveShadow = trees.castShadow = true;
+  group.add(trees);
+};

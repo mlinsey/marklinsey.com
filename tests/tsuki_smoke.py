@@ -188,6 +188,85 @@ def check_welcome(browser, motion):
     assert page.locator("#talk h2").inner_text() == "BeanMap"
 
 
+def check_post(browser, motion):
+    mobile = motion == "reduce"
+    viewport = {"width": 360, "height": 780} if mobile else {"width": 1280, "height": 800}
+    page = browser.new_page(viewport=viewport, has_touch=mobile, is_mobile=mobile, reduced_motion=motion)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto((ROOT / "index.html").as_uri())
+    launch = page.locator("#mail-open")
+    flight = page.locator("#flight")
+    launch.wait_for()
+    before = page.evaluate("[__play.player.x,__play.player.z]")
+    launch.click()
+    flight.wait_for()
+    page.wait_for_function("""() => {
+        const {actor} = __play, balloon = actor.hero.parent.getObjectByName('Moon balloon');
+        return balloon.getObjectByName('Fox pilot') && actor.hero.position.distanceTo(balloon.position) < .01;
+    }""")
+    page.keyboard.press("ArrowUp")
+    flight.get_by_text("The Gazette", exact=True).click()
+    assert flight.locator("#delivery").inner_text() == "Return to sender"
+    page.keyboard.press("Enter")
+    assert flight.locator("#delivery").inner_text() == "Delivered to Ownthread"
+    assert page.evaluate("[__play.player.x,__play.player.z]") == before
+    if not mobile:
+        page.wait_for_function("__play.actor.hero.parent.getObjectByName('Air mail').visible")
+        page.keyboard.press("Escape")
+        assert not flight.is_visible()
+        page.wait_for_function("__play.camera.position.y < 4")
+        launch.click()
+        flight.get_by_text("Land at Ownthread").click()
+        page.wait_for_function("__play.active?.id === 'ownthread'")
+        page.locator(".visit").click()
+        page.wait_for_function("__play.toy?.id === 'ownthread'")
+        assert not launch.is_visible()
+    else:
+        assert page.evaluate("!__play.actor.hero.parent.getObjectByName('Air mail').visible")
+        for circuit, names in enumerate((
+            ["BeanMap", "The Source Well", "Lens", "Lantern Reader", "Commander", "Crash School"],
+            ["The Gazette", "TsukiLand", "Superfast Jellyfish", "LanternOS", "Lantern Podcasts", "Crossboard", "MyBench"],
+        )):
+            for i, name in enumerate(names):
+                flight.get_by_text("Fly the return route" if circuit and not i else "Next letter").tap()
+                assert flight.evaluate("d => d.scrollWidth === d.clientWidth && d.scrollHeight === d.clientHeight")
+                flight.get_by_text(name, exact=True).tap()
+                assert flight.get_by_text("Land at " + name).is_visible()
+            assert flight.locator("#delivery").inner_text() == "All letters delivered!"
+        flight.get_by_text("Land at MyBench").tap()
+        page.wait_for_function("__play.active?.id === 'bench'")
+        page.locator("#guide-open").tap()
+        assert page.locator(".postmark").count() == 14
+        # The southeast courtyard on Main Street is Ownthread.
+        rect = page.locator("#atlas").bounding_box()
+        page.touchscreen.tap(rect["x"] + rect["width"] * .606, rect["y"] + rect["height"] * .614)
+        page.wait_for_function("__play.active?.id === 'ownthread'")
+        page.locator("#guide-open").tap()
+        page.locator("#mill").tap()
+        page.wait_for_function("document.querySelector('#hud-where').textContent === 'Mill Bridge'")
+        page.evaluate("""() => {
+            const {player, height, solids, actor} = __play;
+            const scene = actor.hero.parent;
+            for (const name of ['Lantern Mill', 'Mill Brook', 'Mill Bridge', 'Snowline', 'Spruce groves'])
+                if (!scene.getObjectByName(name)) throw Error(name);
+            if (height(-38,25.5) <= 0 || height(-38,32) > -1.65) throw Error('Bridge or bed');
+            const route = TsukiPaths({x:4,z:-13,rx:145,rz:104},(x,z)=>Math.hypot((x-4)/145,(z+13)/104),solids);
+            const steps = route(player, {x:-52,z:25.5});
+            if (steps.length !== 1 || steps[0].x !== -52) throw Error('Blocked span');
+            if (route.hasSightline({x:-32,z:31},{x:-44,z:31})) throw Error('Unprotected river');
+            Object.assign(__play.cam, {yaw:-Math.PI/2,hold:20});
+        }""")
+        page.keyboard.down("Shift")
+        page.keyboard.down("ArrowUp")
+        page.wait_for_function("__play.player.x < -46")
+        page.keyboard.up("ArrowUp")
+        page.keyboard.up("Shift")
+        assert abs(page.evaluate("__play.player.y") + 1.3) < .01
+    assert not errors, errors
+    page.close()
+
+
 def check_guide(browser):
     page = browser.new_page(viewport={"width": 360, "height": 780}, has_touch=True, is_mobile=True,
                             reduced_motion="reduce")
@@ -1673,6 +1752,8 @@ if __name__ == "__main__":
         for motion in ("no-preference", "reduce"):
             with launch() as browser:
                 check_welcome(browser, motion)
+            with launch() as browser:
+                check_post(browser, motion)
         with launch() as browser:
             check_guide(browser)
         with launch() as browser:

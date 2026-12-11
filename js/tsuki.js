@@ -54,22 +54,32 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     return t * t * (3 - 2 * t);
   };
   const edge = (x, z) => Math.hypot((x - EDGE.x) / EDGE.rx, (z - EDGE.z) / EDGE.rz);
-  function height(x, z) {
+  const brook = window.MillBrook;
+  function terrain(x, z) {
     // The broad terraces are level under every plot. The slopes lie along
     // the connecting road, so buildings, paving and Tsuki share the same floor.
     let y = 2.2 * smooth(32, 42, x) - 1.3 * (1 - smooth(-43, -33, x));
     y += 3.4 * (1 - smooth(1.5, 8, Math.hypot(x + 2, z + 61)));
     const e = edge(x, z);
+    // Surround the level town with folded hills. Keep the windmill,
+    // project terraces and the mill pond on their surveyed foundations.
+    const shore = brook.shore(x, z);
+    const hills = smooth(.72, .94, e) * Math.max(smooth(29, 48, Math.abs(z)), smooth(108, 126, Math.abs(x)));
+    y += smooth(0, 15, shore) * (
+      hills * (6 + 3.4 * Math.cos(x * .115 + z * .08) + 2.2 * Math.sin(z * .21))
+      + smooth(43, 65, z) * (3 + Math.sin(x * .15) * 2) * (1 - smooth(.74, .86, e)));
+    y -= (y + 2.6) * (1 - smooth(-1, .3, shore));
     if (e > 1) y -= Math.min(16, (e - 1) * 70);
     return y;
   }
+  const height = (x, z) => brook.onBridge(x, z) ? brook.deck(x) : terrain(x, z);
   const zoneOf = (p) => p.x > 37 ? 'work' : p.x < -38 ? 'old' : 'lawn';
   const ZONE_NAMES = { lawn: 'Main Street', work: 'Workshop Row', old: 'Lantern Quarter' };
 
   // ---------- scene ----------
 
   const scene = new T.Scene();
-  scene.fog = new T.Fog('#afdaff', 21, 123);
+  scene.fog = new T.Fog('#afdaff', 26, 157);
   const camera = new T.PerspectiveCamera(50, 1, 0.3, 500);
   scene.add(new T.HemisphereLight('#cadfff', '#d8ad9f', 0.67));
   const sun = new T.DirectionalLight('#fff1d0', 0.72);
@@ -94,7 +104,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const pos = dome.attributes.position;
     for (let i = 0; i < uv.count; i++) {
       const elevation = Math.asin(clamp(pos.getY(i) / 380, -1, 1));
-      uv.setXY(i, uv.getX(i) * 3 + 0.57, clamp(0.065 + elevation * 1.35, 0.002, 0.998));
+      uv.setXY(i, uv.getX(i) * 4 + 0.57, clamp(0.065 + elevation * 1.35, 0.002, 0.998));
     }
     const sky = new T.Mesh(dome, new T.MeshBasicMaterial({
       map: K.paintedTexture('valley'), side: T.BackSide, fog: false, depthWrite: false,
@@ -102,15 +112,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     sky.renderOrder = -1;
     scene.add(sky);
   }
-  {
-    const balloon = G(scene, 30, 26, -46);
-    S(balloon, '#e2433f', 3, 0, 0, 0, 1, 1.15, 1);
-    S(balloon, '#ffd15c', 3.02, 0, 0, 0, 0.5, 1.15, 1.01);
-    B(balloon, '#a57a4a', 1.1, 0.9, 1.1, 0, -4.6, 0);
-    for (const [x, z] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) B(balloon, '#5a3a2a', 0.04, 1.6, 0.04, x, -3.5, z);
-    anim((t) => { balloon.position.set(30 + Math.sin(t * 0.05) * 40, 26 + Math.sin(t * 0.4) * 1.5, -46 + Math.cos(t * 0.05) * 14); });
-  }
-
   // Terrain colors blend the meadow, clay paths, plaza and cliff strata.
   const PATHS = [[OLD.x, 25.5, WORK.x, 25.5]];
   for (const d of districts) {
@@ -133,6 +134,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       PATHS.push([district.x, z, x + nx * plots.front, z]);
     });
   }
+  // A northern loop joins the three formerly dead-end streets.
+  for (const d of districts.filter(d => d.zone !== 'lawn' && d.rows.length)) {
+    const bend = Math.min(-34, d.rows.at(-1) - 16);
+    PATHS.push([d.x, d.rows.at(-1) - 3, d.x, bend],
+      [d.x, bend, d.x * .52, bend - 2], [d.x * .52, bend - 2, d.x * .41, -29],
+      [d.x * .41, -29, 0, -29]);
+  }
   const toPath = (x, z) => {
     let best = Infinity;
     for (const [ax, az, bx, bz] of PATHS) {
@@ -142,8 +150,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     return best;
   };
   let pickTerrain;
+  const bridge = brook.build(scene);
   {
-    const geo = new T.PlaneGeometry(350, EDGE.rz * 2.42, 234, Math.ceil(EDGE.rz * 1.62));
+    const geo = new T.PlaneGeometry(350, EDGE.rz * 2.42, 280, Math.ceil(EDGE.rz * 1.94));
     geo.rotateX(-Math.PI / 2);
     geo.translate(EDGE.x, 0, EDGE.z);
     const pos = geo.attributes.position;
@@ -151,11 +160,20 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const c = new T.Color();
     const tint = (hex, t) => c.lerp(new T.Color(hex), t);
     for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
+      // Spend extra columns on the banks and the narrow bridge abutments.
+      let x = pos.getX(i);
+      if (x < -67) x = -171 + (x + 171) * 124 / 104;
+      else if (x < -7) x = -47 + (x + 67) / 3;
+      else x = -27 + (x + 7) * 206 / 186;
+      pos.setX(i, x);
       const z = pos.getZ(i);
-      pos.setY(i, height(x, z));
+      pos.setY(i, terrain(x, z));
       const n = 0.5 + 0.5 * Math.sin(x * 0.9 + Math.sin(z * 0.7) * 2) * Math.cos(z * 0.8);
       c.set('#559559').lerp(new T.Color('#aabf54'), n);
+      tint('#b6ca67', .36 + .22 * Math.sin(.23 * z + x * .11));
+      tint('#62894f', .54 * smooth(.64, .82, edge(x,z)));
+      tint('#599971', .47 * (1 - smooth(-55, -30, x)));
+      tint('#e7b35d', .46 * smooth(40, 68, x));
       tint('#4f9a60', 1 - smooth(5, 12, Math.hypot(x - OLD.x, z - OLD.z)));
       tint('#dbc398', (1 - smooth(1.65, 2.8, toPath(x, z) + 0.3 * Math.sin(x * 1.7 + z))) * 0.95);
       tint('#c8bb99', (1 - smooth(13.2, 14.4, Math.hypot(x, z))) * 0.85);
@@ -224,6 +242,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
             }
           }
         }
+      }
+      const deck = raycaster.intersectObject(bridge.span, true)[0];
+      if (deck && deck.distance < best) {
+        const {x,z} = deck.point;
+        return new T.Vector3(x, height(x,z), z);
       }
       return best === Infinity ? null : nearest.clone();
     };
@@ -326,6 +349,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     paving.receiveShadow = true;
     scene.add(paving);
   }
+
+  const balloon = window.buildBalloon(scene, reducedMotion);
 
   // Load both libraries together before building the walkable scene.
   const [actor] = await Promise.all([window.loadTsukiActor(K, reducedMotion), props.load()]);
@@ -511,8 +536,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     solids.push({ x: -2, z: -61, r: 2.1, tall: true });
   }
 
+  window.buildMill(scene, reducedMotion);
+  window.TsukiGarden.festival(scene, height);
   const clear = (x, z, pad = 0) =>
-    edge(x, z) < 0.93 &&
+    edge(x, z) < 0.93 && brook.shore(x,z) > 2 && !(x > -33 && x < -18 && z > 25 && z < 37) &&
     Math.hypot(x, z) > 24.5 + pad && Math.hypot(x - WORK.x, z - WORK.z) > 22.5 + pad && Math.hypot(x - OLD.x, z - OLD.z) > 12.5 + pad &&
     !marks.some(m => plots.contains(m, x, z, pad + 2.5)) && toPath(x, z) > 3 + pad && !(z > 13 && Math.abs(x) < 9);
   const crowns = [];
@@ -533,7 +560,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     for (const z of district.rows) {
       for (const side of [-1, 1]) {
         const x = district.x + side * 34.5;
-        tree(x, z + side * 6, 1.12 + rand() * 0.28, district.zone === 'old' || rand() < 0.21);
+        if (brook.shore(x, z + side * 6) > 2) tree(x, z + side * 6, 1.12 + rand() * 0.28, district.zone === 'old' || rand() < 0.21);
       }
       if (z > 24 || Math.abs(z + 13 - 25.5) < 3.6) continue;
       const green = site(district.x + 14, z + 13.3);
@@ -553,7 +580,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   tree(-2.3, 30.7, 1.35, false);
   anim((t) => crowns.forEach(({node: c}, i) => { c.rotation.z = Math.sin(t * 0.9 + i) * 0.03; c.rotation.x = Math.cos(t * 0.7 + i * 2) * 0.03; }));
 
-  const meadow = (x, z) => Math.abs((x - entrance.x) * Math.cos(entrance.heading)
+  const meadow = (x, z) => brook.shore(x, z) > .5 && Math.abs((x - entrance.x) * Math.cos(entrance.heading)
     + (z - entrance.z) * Math.sin(entrance.heading)) + Math.max(0, Math.hypot(x, z - 21) - 9) > 2 &&
     toPath(x, z) > 2 && Math.hypot(x, z) > 9.8 && Math.hypot(x - WORK.x, z - WORK.z) > 11.5 &&
     !solids.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + 0.5) && !marks.some((m) => Math.hypot(m.sx - x, m.sz - z) < 3.4) && !marks.some(m => plots.contains(m, x, z));
@@ -595,7 +622,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const side = Math.round(d / 6.5) % 2 ? 1 : -1;
       const x = ax + ((bx - ax) * d) / length - ((bz - az) / length) * 2.5 * side;
       const z = az + ((bz - az) * d) / length + ((bx - ax) / length) * 2.5 * side;
-      if (Math.hypot(x, z) < 15 || Math.hypot(x - WORK.x, z - WORK.z) < 19 || Math.hypot(x - OLD.x, z - OLD.z) < 11 || solids.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + 1)) continue;
+      if (brook.shore(x, z) < 3 || Math.hypot(x, z) < 15 || Math.hypot(x - WORK.x, z - WORK.z) < 19 || Math.hypot(x - OLD.x, z - OLD.z) < 11 || solids.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + 1)) continue;
       // Keep posts out of the crossroads and the arrival camera's view through the gate.
       if (Math.hypot(x, z - 25.5) < 8) continue;
       if (Math.hypot(x - (entrance.x - 11 * Math.sin(entrance.heading)),
@@ -904,21 +931,124 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
   // The illustrated guide shares the deep-link arrival with the plain list.
   // Generate it when opened, so the stamps reflect this walk's discoveries.
+  const mail = window.airMail({scene, camera, balloon, hero, actor, marks, stage, reducedMotion, el, smooth,
+    depart() {
+      keys.clear();
+      mouse = null;
+      endPress();
+      walkFeedback.hover(null);
+      for (const {node} of crowns) node.visible = true;
+      bridge.reveal(player, player);
+    },
+    land(mark) {
+      if (location.hash === '#' + mark.id) route();
+      else location.hash = mark.id;
+    },
+  });
   const guide = $('#guide');
+  const activities = {
+    ownthread: 'Design clothes in words', blog: 'Stories from the workshop',
+    beanmap: 'Look up espresso beans', tsukiland: 'Explore the miniature town',
+    hq: 'Meet the company', github: 'Browse public code',
+    'lantern-reader': 'Set your own news rules', 'lantern-podcasts': 'Listen to a daily briefing',
+    lanternos: 'A quieter Android home', lens: 'Filter YouTube suggestions',
+    crossboard: 'Play chess against shogi', commander: 'Lead a squad by voice',
+    crash: 'Take a crash course', bench: 'Test AI on real work',
+  };
+  const atlas = $('#atlas');
+  const atlasCamera = new T.OrthographicCamera(-113, 113, 30, -30, 1, 350);
+  atlasCamera.position.set(0, 119, 165);
+  atlasCamera.lookAt(0, 0, -5);
+  function pin(x,z,y) {
+    const point = new T.Vector3(x,y,z).project(atlasCamera);
+    const dot = $('#pin');
+    dot.hidden = Math.abs(point.x) > 1 || Math.abs(point.y) > 1;
+    dot.style.left = (1 + point.x) * 50 + '%';
+    dot.style.top = (1 - point.y) * 50 + '%';
+  }
+  function locate() { pin(player.x, player.z, player.y); }
+  // Print a single bird’s-eye view from the real town. Reuse it as a map
+  // in the guide, projecting each doorstep with that same camera.
+  function drawAtlas() {
+    if (!atlas.width) {
+      atlas.width = 1808;
+      atlas.height = 480;
+      const target = new T.WebGLRenderTarget(atlas.width, atlas.height);
+      const pixels = new Uint8Array(atlas.width * atlas.height * 4);
+      const far = scene.fog.far;
+      bridge.reveal(player, player);
+      for (const {node} of crowns) node.visible = true;
+      scene.fog.far = 850;
+      balloon.visible = hero.visible = false;
+      for (const mark of marks) mark.group.visible = true;
+      renderer.setRenderTarget(target);
+      renderer.render(scene, atlasCamera);
+      renderer.readRenderTargetPixels(target, 0, 0, atlas.width, atlas.height, pixels);
+      renderer.setRenderTarget(null);
+      target.dispose();
+      scene.fog.far = far;
+      balloon.visible = hero.visible = true;
+      const ink = atlas.getContext('2d');
+      ink.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), atlas.width, atlas.height), 0, 0);
+    }
+    locate();
+  }
+  // The diagram is a pointer shortcut to the same destinations as the
+  // keyboard links. Project actual footprints, including the front yards.
+  const map = guide.querySelector('.map');
+  function mapLink(event) {
+    const bounds = map.getBoundingClientRect();
+    const u = (event.clientX - bounds.left) / bounds.width;
+    const v = (event.clientY - bounds.top) / bounds.height;
+    const point = new T.Vector3();
+    let best = 1, choice = null;
+    for (const link of guide.querySelectorAll('[data-stop]')) {
+      const m = marks.find(item => item.id === link.dataset.stop);
+      if (m) point.set(m.x + 3 * m.nx, m.group.position.y + 2, m.z);
+      else point.set(-41, 0, 31);
+      point.project(atlasCamera);
+      const distance = Math.hypot((u - (point.x + 1) / 2) * 18, (v - (1 - point.y) / 2) * 7.2);
+      if (distance < best) { best = distance; choice = link; }
+    }
+    return choice;
+  }
+  map.addEventListener('pointermove', event => {
+    const link = mapLink(event);
+    map.style.cursor = link ? 'pointer' : '';
+    map.title = link?.querySelector('strong')?.textContent || link?.textContent || '';
+  });
+  map.addEventListener('click', event => mapLink(event)?.click());
+  const showMill = () => pin(-38,25.5,1);
+  $('#mill').addEventListener('mouseenter', showMill);
+  $('#mill').addEventListener('focus', showMill);
+  $('#mill').addEventListener('mouseleave', locate);
+  $('#mill').addEventListener('blur', locate);
+  $('#mill').addEventListener('click', event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    guide.close();
+    if (location.hash === '#mill-bridge') route();
+  });
   $('#guide-open').addEventListener('click', () => {
     keys.clear();
     endPress();
     const pages = $('#districts');
     pages.replaceChildren();
-    for (const {zone} of districts) {
+    drawAtlas();
+    for (const {zone} of [...districts].sort((a,b) => a.x - b.x)) {
       const page = el('section', {}, [el('h3', {text: ZONE_NAMES[zone]})]);
       for (const mark of marks.filter(item => item.zone === zone)) {
         const stamp = window.Paintings.painting(mark);
         stamp.setAttribute('aria-hidden', 'true');
         const found = mark.exhibit.egg?.found;
         const caption = el('span', {}, [el('strong', {text: mark.name}),
-          el('small', {text: found ? mark.exhibit.egg.title : mark.area})]);
-        const link = el('a', {href: '#' + mark.id}, [stamp, caption]);
+          el('small', {text: found ? mark.exhibit.egg.title : activities[mark.id] || mark.area})]);
+        const link = el('a', {href: '#' + mark.id, 'data-stop':mark.id}, [stamp, caption]);
+        if (mark.postmarked) link.append(el('span', {class:'postmark', text:'Sent'}));
+        const pinpoint = () => pin(mark.x, mark.z, mark.group.position.y + mark.tall);
+        link.addEventListener('mouseenter', pinpoint);
+        link.addEventListener('focus', pinpoint);
+        link.addEventListener('mouseleave', locate);
+        link.addEventListener('blur', locate);
         link.addEventListener('click', event => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           guide.close();
@@ -1071,6 +1201,21 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (mark.id === 'blog') links.unshift(...SITE.posts.slice(0, 3).map((post) => ({ label: post.title, url: post.url })));
     if (links.length) bodyEl.append(el('p', { class: 'talk-links' }, links.map((l) => linkTo(l.label, l.url, 'btn'))));
     else if (!mark.items) bodyEl.append(el('p', { class: 'talk-note', text: 'No public link yet.' }));
+    const {toy, egg} = mark.exhibit;
+    if (egg && !egg.found) {
+      const visit = el('button', { class: 'btn visit', type: 'button',
+        text: toy ? 'Play here' : 'Find the secret' });
+      visit.addEventListener('click', () => {
+        const spot = local(mark, egg);
+        cam.hold = 0;
+        focusOnArrive = null;
+        setTarget(spot.x, spot.z);
+        visit.blur();
+      });
+      const row = bodyEl.querySelector('.talk-links');
+      if (row) row.prepend(visit);
+      else bodyEl.prepend(el('p', {class: 'talk-links'}, [visit]));
+    }
     return bodyEl;
   }
   function focusProjectLink() {
@@ -1119,6 +1264,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   // ---------- getting about ----------
 
+  window.buildHighlands(scene, height, edge, EDGE);
   const walkingPath = window.TsukiPaths(EDGE, edge, solids);
   function setTarget(x, z, face) {
     wantsToNoseBall = false;
@@ -1168,6 +1314,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const egg = mark.exhibit.egg;
     const spot = local(mark, egg);
     egg.found = true;
+    talk.querySelector('.visit')?.remove();
     egg.reveal();
     if (!sharedDiscovery && active === mark) {
       glance = { mark, started: null };
@@ -1644,7 +1791,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const diff = angle(player.heading - cam.yaw);
       if (Math.abs(diff) < 2.4) cam.yaw += diff * (byHand ? 0.5 : 1.6) * dt;
     }
-    $('#hud-where').textContent = ZONE_NAMES[zoneOf(player)];
+    $('#hud-where').textContent = Math.hypot(player.x + 38, player.z - 25.5) < 11 ? 'Mill Bridge' : ZONE_NAMES[zoneOf(player)];
   }
 
   // ---------- drawing ----------
@@ -1743,9 +1890,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     dist = cam.dist;
     const focus = active?.exhibit.focus;
     const attention = active && !cam.hold && player.speed < .65 && Math.abs(angle(cam.yaw - active.yaw)) < .85;
-    const lookHeight = attention ? Math.min(2.0, focus?.y ?? 1.6) : 1.04;
+    const lookHeight = attention ? Math.min(2.0, focus?.y ?? 1.6) : 1.04 - .34 * (1 - smooth(3.2, 5.4, dist)) * (1 - portraitMix);
     cam.look += (lookHeight - cam.look) * ease;
-    const pitch = (active ? .23 : .19) + (5.4 - Math.min(5.4, dist)) * .045;
+    const bridgeLift = .19 * (1 - smooth(5, 11, Math.hypot(player.x + 38, player.z - 25.5)));
+    const pitch = bridgeLift + (active ? .23 : .19) + (5.4 - Math.min(5.4, dist)) * .045;
     const ty = player.y + 1.2;
     let cx = player.x - fx * dist * Math.cos(pitch);
     let cz = player.z - fz * dist * Math.cos(pitch);
@@ -1788,6 +1936,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     camera.setViewOffset(cssW, cssH, 0, cam.lift, cssW, cssH);
     camera.updateMatrixWorld();
     revealPlayer();
+    bridge.reveal(camera.position, player);
   }
   function placeButtons() {
     for (const mark of marks) {
@@ -1823,19 +1972,32 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
   }
   let frames = 0;
+  let airTime = 0;
+  function lightAt(x, z) {
+    const texel = 54 / shadowPixels;
+    const shadowX = Math.round(x / texel) * texel, shadowZ = Math.round(z / texel) * texel;
+    const groundY = height(shadowX, shadowZ);
+    sun.position.set(shadowX - 40, groundY + 43, shadowZ - 10);
+    sun.target.position.set(shadowX, groundY, shadowZ);
+  }
   function draw(dt) {
+    if (mail.open) {
+      mail.fly(dt, cssW, cssH);
+      lightAt(balloon.position.x, balloon.position.z);
+      airTime += dt;
+      if (!reducedMotion) for (const tick of ticks) tick(clock + airTime, dt);
+      renderer.render(scene, camera);
+      return;
+    }
+    mail.drift(clock);
     walkFeedback.update(dt);
     for (const mark of marks) {
       const distance = Math.hypot(mark.x - player.x, mark.z - player.z);
       mark.group.visible = distance < scene.fog.far + 17;
       if (!reducedMotion && distance < 72) mark.exhibit.tick(clock, dt);
     }
-    const texel = 54 / shadowPixels;
-    const shadowX = Math.round(player.x / texel) * texel, shadowZ = Math.round(player.z / texel) * texel;
-    const groundY = height(shadowX, shadowZ);
-    sun.position.set(shadowX - 40, groundY + 43, shadowZ - 10);
-    sun.target.position.set(shadowX, groundY, shadowZ);
-    if (!reducedMotion || !frames) for (const tick of ticks) tick(clock, dt);
+    lightAt(player.x, player.z);
+    if (!reducedMotion || !frames) for (const tick of ticks) tick(clock + airTime, dt);
     if (run?.state === 'playing') run.toy.pose?.(dt);
     swimDucks(dt);
     pose(dt);
@@ -1867,8 +2029,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       frameId = requestAnimationFrame(frame);
       return;
     }
-    clock += dt;
-    update(dt);
+    if (!mail.open) {
+      clock += dt;
+      update(dt);
+    }
     // Chrome can update the device scale without delivering a media query event.
     if (displayDensity !== window.devicePixelRatio) resize();
     else draw(dt);
@@ -1885,7 +2049,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   const MOVE_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'a', 'd', 'w', 's', 'Shift', 'c'];
   window.addEventListener('keydown', (event) => {
-    if (guide.open || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (guide.open || mail.open || event.metaKey || event.ctrlKey || event.altKey) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     const onControl = event.target.closest && event.target.closest('a, button, summary');
     if (MOVE_KEYS.includes(key)) {
@@ -2018,11 +2182,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // #<project id> starts in front of that building.
   function route() {
     const from = marks.find((mark) => '#' + mark.id === location.hash);
+    const mill = location.hash === '#mill-bridge';
     if (guide.open) guide.close();
-    greeting = !from;
+    mail.close();
+    greeting = !from && !mill;
     glance = null;
     Object.assign(player, startPose);
-    if (from) Object.assign(player, {x: from.sx, z: from.sz, y: height(from.sx, from.sz), heading: from.yaw});
+    if (mill) Object.assign(player, {x:-29, z:25.5, heading:-2.07});
+    else if (from) Object.assign(player, {x: from.sx, z: from.sz, y: height(from.sx, from.sz), heading: from.yaw});
     else {
       moved = false;
       stage.classList.remove('has-moved');
@@ -2034,7 +2201,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     find.hidden = true;
     setActive(from || null, true);
     if (greeting) showTalk(null);
-    cam.yaw = from?.yaw ?? entrance.heading;
+    if (mill) {
+      hideTalk();
+      stage.classList.add('has-moved');
+    }
+    cam.yaw = mill ? player.heading : from?.yaw ?? entrance.heading;
     cam.face = null;
     focusOnArrive = null;
     target = null;
@@ -2059,7 +2230,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   });
   route(); // resize() draws the first frame.
   $('#loading').hidden = true;
-  $('#guide-open').hidden = $('.controls').hidden = $('.hud-found').hidden = $('.bark-fab').hidden = false;
+  $('#guide-open').hidden = $('#mail-open').hidden = $('.controls').hidden = $('.hud-found').hidden = $('.bark-fab').hidden = false;
   begin();
   window.__play = state; // for driving the page from tests
 }).catch(error => {

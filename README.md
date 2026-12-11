@@ -8,7 +8,11 @@ Mark Linsey’s homepage. You are Tsuki the French bulldog, exploring a hilltop 
 - **Lantern Quarter:** Lantern Reader, Lantern Podcasts, LanternOS, and Lens
 - **Workshop Row:** Crossboard, Commander, Crash School, and MyBench
 
-Choose **Projects** for Tsuki’s illustrated town guide. It pauses the walk and lets you jump to any courtyard. Each discovery changes that project’s caption for the rest of the visit.
+Choose **Projects** for a map of the town. Click a courtyard on the map or choose its name below. **Play here** takes Tsuki to the game marker, and **Find the secret** leads to the two exhibits without a game. Each discovery changes the project’s caption for the rest of the visit.
+
+Choose **Air mail** to ride with the fox pilot. Match a letter to one of two projects, then land in its courtyard or fly to the next address. A return route visits the other seven projects. The guide shows a postmark for each delivery until you reload. **Back to town** or Escape resumes the paused walk.
+
+Take the bridge west to Lantern Quarter, passing the mill and waterfall. The northern road loops back through Main Street and Workshop Row. Open `index.html#mill-bridge` to start by the brook.
 
 Every project and post in town is also in a plain, zero-JavaScript directory at `list.html`.
 
@@ -25,6 +29,8 @@ Static HTML, CSS, and JavaScript. Open `index.html` in a browser; there is no se
 | Greeting camera, lighting and guide | `js/tsuki.js` | nothing |
 | Coat, gaze and harness fittings | `js/tsuki-actor.js` | nothing |
 | Gate and roadside flowers | `js/tsuki-gate.js`, `js/tsuki-garden.js` | nothing |
+| Air mail and pilot | `js/tsuki-mail.js`, `js/tsuki-balloon.js` | nothing |
+| Mill, brook, bridge and mountains | `js/tsuki-mill.js`, `js/tsuki-river.js`, `js/tsuki-highlands.js` | nothing |
 | Town buildings | `js/tsuki-town.js` | nothing |
 | Courtyard exhibits and toys | `js/tsuki-studio-*.js` | nothing |
 | Directory and blog styling | `css/site.css` | nothing |

@@ -192,16 +192,30 @@ window.TsukiGarden = (() => {
       const length = Math.hypot(bx - ax, bz - az);
       const ux = (bx - ax) / length, uz = (bz - az) / length;
       for (const side of [-1, 1]) {
-        for (let d = 1; d < length; d += 2.5 + random() * 4) {
+        for (let d = 1; d < length; d += 1.4 + random() * 2.6) {
           const kind = species();
-          for (let i = 0; i < 4; i++) {
-            const offset = side * (2.1 + random() * .7), along = d + random() * 1.45;
+          for (let i = 0; i < 11; i++) {
+            const offset = side * (2.05 + random() * 1.42), along = d + random() * 2.4;
             const x = ax + ux * along - uz * offset, z = az + uz * along + ux * offset;
             if (!meadow(x, z)) continue;
             plant('leaves', x, z, random() * 6.28, .65 + random() * .45);
-            if (i % 2) plant(kind, x, z, random() * 6.28, .60 + random() * .55);
+            if (i % 2) {
+              const local = x < -36 ? 'spire' : x > 36 ? 'gold' : 'poppy';
+              plant(i === 1 || i === 3 ? local : kind, x, z, random() * 6.28, .60 + random() * .55);
+            }
           }
         }
+      }
+    }
+    // Banks of lower flowers between the sporadic tall clumps.
+    for (const side of [-1,1]) {
+      for (let i = 0; i < 120; i++) {
+        const z = 19 + random() * 31;
+        if (Math.abs(z - 25.5) < 2.3 || (side < 0 && z > 30 && z < 42)) continue;
+        const x = -38 + side * (5.35 + random() * 1.59);
+        if (!meadow(x,z)) continue;
+        plant('leaves', x,z, random() * 6, .68);
+        if (i % 2) plant(i % 3 ? 'daisy' : 'poppy', x,z, random() * 6, .76);
       }
     }
     const material = plantMaterial();
@@ -267,5 +281,58 @@ window.TsukiGarden = (() => {
     crownTemplates.set(amber, template);
     parent.add(template.clone());
   }
-  return { plantGeometry, plantMaterial, crown, borders };
+  // Festival walks. Amber lanterns identify the quiet reading quarter,
+  // painted pinwheels spin along Workshop Row and the square flies bunting.
+  function festival(scene, height) {
+    const {G, C, S, B, solids, add, mat, batchScenery, anim, pennants} = Kit;
+    const wood = '#764631', gold = '#e6ad4e', green = '#255545';
+    const garlands = G(scene);
+    const spinners = [];
+    for (const [x,rows] of [[-74, [17, 1, -11, -26]], [74, [19, 4, -8, -24]], [0, [-11, -21, -36]]]) {
+      for (const [i,z] of rows.entries()) {
+        const y = height(x,z);
+        const points = [];
+        for (const s of [-1,1]) {
+          const px = x + s * 4.45, pz = z + s * .94, top = y + 5.1;
+          points.push(new T.Vector3(px, top, pz));
+          C(garlands, wood, .065,.12,5.22,px,y + 2.61,pz);
+          C(garlands, green, .18,.27,.72,px,y + .36,pz);
+          for (const h of [.72,4.93,5.16]) C(garlands, gold, .15,.15,.09,px,y + h,pz);
+          S(garlands, gold, .155,px,top + .2,pz);
+          solids.push({x:px,z:pz,r:.22});
+          if (x !== 74) continue;
+          const wheel = G(scene,px,top - .4,pz + .19);
+          spinners.push(wheel);
+          for (let j = 0; j < 6; j++) {
+            const angle = j * Math.PI / 3;
+            const vane = new T.Shape();
+            vane.moveTo(0,0); vane.lineTo(.18,.56); vane.lineTo(-.32,.89);
+            vane.quadraticCurveTo(-.34,.25,0,0);
+            add(wheel, new T.ShapeGeometry(vane), mat(j % 2 ? '#db5534' : '#ffc442')).rotation.z = angle;
+          }
+          S(wheel, green,.13,0,0,.04);
+          batchScenery(wheel);
+          wheel.children.forEach(part => {part.material = part.material.clone(); part.material.side = T.DoubleSide;});
+        }
+        const [a,b] = points;
+        if (x === 74) continue;
+        if (!x) {
+          pennants(garlands,a.x,a.y,a.z,b.x,b.y,b.z,14,.84,.66);
+          continue;
+        }
+        const c = new T.QuadraticBezierCurve3(a, new T.Vector3(x,y + 3,z), b);
+        add(garlands, new T.TubeGeometry(c,26,.027,5),mat(wood));
+        for (let j = 1; j < 10; j++) {
+          const p = c.getPoint(j / 10);
+          const tint = (i+j) % 2 ? '#f2954a' : '#ffcf62';
+          S(garlands,tint,.275,p.x,p.y - .35,p.z,1,1.22,1);
+          for (const dy of [.05,.66]) C(garlands,green,.17,.17,.09,p.x,p.y - dy,p.z);
+          B(garlands,'#c55932',.068,.21,.07,p.x,p.y - .79,p.z);
+        }
+      }
+    }
+    batchScenery(garlands);
+    anim(t => spinners.forEach((wheel,i) => { wheel.rotation.z = t * (1.4 + i * .12) + Math.sin(t * 2.2 + i) * .26; }));
+  }
+  return { plantGeometry, plantMaterial, crown, borders, festival };
 })();
