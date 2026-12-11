@@ -6,7 +6,7 @@
   const { B, C, G, R, S } = K;
   const discoveries = {
     lens: {
-      x: -2.35,
+      x: -2.77,
       z: 7.4,
       title: 'Just What You Came For',
       line: 'On a sewing day, the dog video is a distraction. On the day you teach Tsuki to sit, it’s the only one you need. You get to decide.'
@@ -80,7 +80,7 @@
   }
 
   function lens(g, block) {
-    const rig = G(g, -2.95, 0.05, 3.85, 0.31);
+    const rig = G(g, -3.37, 0.05, 3.85, 0.31);
     const velvet = '#ab3540', navy = '#1b3443', brass = '#edb456';
     // A miniature picture palace. The three films borrow their posters from
     // elsewhere in town so even a silent screening tells you what each is about.
@@ -105,8 +105,7 @@
     }
     B(rig, pine, 4.15, .28, 1.15, 0, 3, 0);
     B(rig, brass, 4.24, .075, 1.22, 0, 3.17, 0);
-    const bulb = K.glow('#fff3b0');
-    for (let i = -8; i <= 8; i++) S(rig, bulb, .062, .23 * i, 3, .58);
+    K.bulbs(rig, '#fff3b0', 17, .23, 3, .58);
     // Perforated film winds across the footlights.
     for (let i = -7; i <= 7; i++)
       for (const y of [.39, .67]) B(rig, linen, .13, .075, .03, i * .24, y, .625);

@@ -930,7 +930,8 @@
       receipt.visible=pulled || stamp>.5;
       receipt.position.y=1.50+.12*(pulled ? 1 : stamp);
       for(let i=0;i<pins.length;i++) {
-        const on=i===chosen;
+        // On Skip the machine demonstrates a pour without picking a café.
+        const on=i===chosen || (!pulled && s>1.8);
         pins[i].material=on ? litPin : dimPin;
         pins[i].scale.setScalar(on ? 1.3 : 1);
       }

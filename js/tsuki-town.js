@@ -170,7 +170,7 @@ window.Town = (() => {
         rect(c, INK, 0, 0, 120, 45);
         text(c, '10:00', 60, 23, '#ffcf72', 36);
       }, false), 1.53, .57, 0, .65, .45);
-      for (let i = -2; i <= 2; i++) S(studio, glow('#ffc060'), .067, i*.29, .21, .46);
+      K.bulbs(studio, '#ffc060', 5, .29, .21, .46);
       C(studio, INK, .24, .38, .16, 0, 1.2, 0);
       C(studio, GOLD, .055, .06, .74, 0, 1.58, 0);
       S(studio, '#ecddc6', .4, 0, 2.17, 0, 1, 1.5, 1);
@@ -700,6 +700,13 @@ window.Town = (() => {
           for (const a of [-.78, .78]) B(review, RED, .66, .11, .05, 0, -.48, .08).rotation.z = a;
         }
       }
+      // A low filing counter closes the front of the judges’ booth.
+      B(court, WOOD, 4.32, .62, .52, 0, .34, -.44);
+      B(court, DWOOD, 4.54, .12, .71, 0, .7, -.44);
+      for (const x of [-1.53, -.51, .51, 1.53]) {
+        B(court, '#ac7650', .92, .46, .08, x, .35, -.17);
+        B(court, GOLD, .29, .085, .11, x, .36, -.1);
+      }
       plaque(court, mark, 1.2, 0, 3.2, .1).rotation.x = .2;
       window.TownModels.place(court, 'JudgesScales', 2.48, .04, 1.68, -.48).scale.setScalar(.94);
       K.batchScenery(court);
@@ -726,10 +733,9 @@ window.Town = (() => {
         }), .88, 1.17, side * 1.41, 1.18, .21);
       }
       B(house, ruby, 4.6, .52, 1.2, 0, 2.41, .52);
-      const lamp = glow('#ffed9a');
       for (const y of [2.12, 2.7]) {
         B(house, brass, 4.74, .12, 1.26, 0, y, .52);
-        for (let i = -8; i <= 8; i++) S(house, lamp, .062, i * .27, y, 1.16);
+        K.bulbs(house, '#ffed9a', 17, .27, y, 1.16);
       }
       PL(house, art(192, 32, c => text(c, 'L E N S', 96, 17, '#fff3c7', 29), false), 2.64, .44, 0, 2.41, 1.135);
       B(house, teal, 2.05, 1.28, .42, 0, 3.38, 0);

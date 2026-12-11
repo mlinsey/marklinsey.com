@@ -20,7 +20,7 @@ window.SITE = {
       "name": "BeanMap",
       "district": "main",
       "status": "live",
-      "summary": "Find out which beans and machines a café uses for espresso.",
+      "summary": "Look up a café’s beans and machine on Espresso Map.",
       "blurb": "When I find an espresso I love, I want to know who else serves those beans. I started Espresso Map in Manhattan. Now you can check the beans, machine and sources for cafés across the US and Canada. BeanMap is its café in TsukiLand.",
       "links": [
         {
@@ -48,7 +48,7 @@ window.SITE = {
       "name": "The Gazette",
       "district": "main",
       "status": "log",
-      "blurb": "My place for stories about building these projects. The first issue is a hello from TsukiLand.",
+      "blurb": "A place for notes on how I build these projects, what breaks along the way and what I learn from it.",
       "links": [
         {
           "label": "All entries",
@@ -199,7 +199,7 @@ window.SITE = {
       "name": "MyBench",
       "district": "workshop",
       "status": "live",
-      "summary": "Test coding agents on real pull requests and deliberately bad advice.",
+      "summary": "Now Ownbench. Test coding agents with real pull requests and bad advice.",
       "blurb": "MyBench grew into Ownbench. I wanted to know which coding agents would challenge a bad review. Replay a task from your own pull requests, slip in a misleading comment and see who pushes back. Two judges score the work without seeing the model names.",
       "links": [
         {

@@ -556,6 +556,13 @@ def check_town(browser, width, height, density, motion):
             if (!scene.getObjectByName(name)?.geometry?.attributes.color) throw Error('Missing ' + name);
         }
         if (!__play.marks.every(m => m.group.getObjectByName('YardPennon'))) throw Error('Yard standards');
+        // Tsuki can cross the empty paving where the old left-hand props stood.
+        for (const id of ['lens', 'lanternos', 'bench']) {
+            const {group} = __play.marks.find(m => m.id === id);
+            const p = group.localToWorld(new THREE.Vector3(-2.5, 0, 1.1));
+            if (__play.solids.some(s => Math.hypot(s.x-p.x, s.z-p.z) < s.r + .4))
+                throw Error(id + ' left an invisible obstacle beside the door');
+        }
     }""")
     assert set(page.evaluate("[...__play.actor.actions.keys()]")) >= {
         "idle", "walk", "trot", "run", "sit", "rise", "jump", "land", "brake", "turn", "sniff", "discover"
@@ -1381,6 +1388,19 @@ def check_lens_swap(browser):
     page.close()
 
 
+def check_lens_keyboard(browser):
+    page, errors = open_toy_page(browser, "lens")
+    walk_to_marker(page)
+    page.get_by_role("button", name="Sew a pocket", exact=True).focus()
+    page.keyboard.press("Enter")
+    page.wait_for_function(LENS_FILTERED, arg="ownthread")
+    page.keyboard.press("b")
+    page.wait_for_function("__play.active.exhibit.egg.found")
+    assert page.evaluate(LENS_FILTERED, "ownthread")
+    assert not errors, errors
+    page.close()
+
+
 def check_lens_skip(browser):
     page, errors = open_toy_page(browser, "lens")
     stand_at_marker(page)
@@ -1930,6 +1950,8 @@ if __name__ == "__main__":
             check_tsukiland_diorama(browser)
         with launch() as browser:
             check_lens_swap(browser)
+        with launch() as browser:
+            check_lens_keyboard(browser)
         with launch() as browser:
             check_lens_skip(browser)
         with launch() as browser:

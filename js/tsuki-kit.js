@@ -139,6 +139,15 @@ window.Kit = (() => {
     m.scale.set(sx, sy, sz);
     return m;
   };
+  // A strip of unlit bulbs in a single draw call, centered on the marquee.
+  function bulbs(g, color, count, spacing, y, z) {
+    const bulb = geo('bulb', () => new T.SphereGeometry(.062, 10, 6));
+    const strip = new T.InstancedMesh(bulb, glow(color), count);
+    const transform = new T.Matrix4();
+    for (let i = 0; i < count; i++)
+      strip.setMatrixAt(i, transform.makeTranslation((i - (count - 1)/2) * spacing, y, z));
+    g.add(strip);
+  }
   const N = (g, c, r, h, x, y, z, sides = 4) => {
     const m = add(g, geo(['n', r, h, sides].join(), () => new T.ConeGeometry(r, h, sides)), asMat(c), x, y, z);
     if (sides === 4) m.rotation.y = Math.PI / 4;
@@ -533,5 +542,5 @@ window.Kit = (() => {
     };
     return sprite;
   }
-  return { T, batchScenery, bubble, rand, ticks, anim, solids, mat, toon, artReady, paintedTexture, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
+  return { T, bulbs, batchScenery, bubble, rand, ticks, anim, solids, mat, toon, artReady, paintedTexture, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
 })();

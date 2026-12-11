@@ -378,7 +378,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     block(-1.35, -2.3, 2, true);
     block(1.35, -2.3, 2, true);
-    block(-2.5, 1.7, 0.9);
+    // These three builders leave the paving to the left of the door open.
+    // Their playable exhibits register their own footprints farther forward.
+    if (!['lens', 'lanternos', 'bench'].includes(mark.id)) block(-2.5, 1.7, 0.9);
     block(2.5, 1.7, 0.9);
     mark.exhibit = Object.hasOwn(window.TsukiExhibits, mark.id)
       ? window.TsukiExhibits[mark.id](g, block) : {tick() {}};
