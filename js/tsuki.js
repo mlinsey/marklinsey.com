@@ -1080,13 +1080,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const mouth = el('span', {class: 'mark-mouth'});
     const badge = el('div', {class: 'speaker mark-portrait', 'aria-hidden': 'true'}, [mouth]);
     const line = el('span', {class: 'spoken'});
-    const select = touchControls.matches ? 'Tap' : 'Click';
     const cues = mark ? [mark.blurb] : [
-      'Welcome to TsukiLand! I’m Mark.',
-      'This is Tsuki, my French bulldog.',
-      select + ' the path to walk with her.',
-      select + ' a building to explore my projects.',
-      'We hid games in the courtyards!',
+      'Hi, I’m Mark!',
+      'I built this little town to show you what I’ve been working on.',
+      'Tsuki’s in charge of the tour.',
     ];
     const text = cues.join(' ');
     const copy = el('div', {class: 'speech-copy'});

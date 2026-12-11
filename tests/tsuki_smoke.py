@@ -144,10 +144,11 @@ def check_welcome(browser, motion):
     speaker = card.locator(".speaker")
     mouth = speaker.locator(".mark-mouth")
     full_text = card.locator(".speech-copy > .visually-hidden").text_content()
-    assert "project" in full_text.lower()
-    assert ("Tap" if portrait else "Click") + " a building to explore my projects." in full_text
-    assert ("Tap" if portrait else "Click") + " the path to walk with her." in full_text
-    assert "tsukiland" in card.inner_text().lower() or "tsukiland" in full_text.lower()
+    assert page.title() == "Mark Linsey · TsukiLand"
+    intro = "Hi, I’m Mark!"
+    town = "I built this little town to show you what I’ve been working on."
+    tour = "Tsuki’s in charge of the tour."
+    assert full_text == f"{intro} {town} {tour}"
     assert card.bounding_box()["width"] >= (viewport["width"] * .9 if portrait else 850)
     assert line.evaluate("node => parseFloat(getComputedStyle(node).fontSize)") >= (20 if portrait else 24)
     assert speaker.get_attribute("aria-hidden") == "true"
@@ -225,7 +226,7 @@ def check_welcome(browser, motion):
         assert card.is_visible() and card.locator(".speech-current").count() == 1
         page.wait_for_function("""() => /[.!?]$/.test(document.querySelector('.speech-word')?.textContent ?? '')
             && getComputedStyle(document.querySelector('.mark-mouth')).opacity === '0'""")
-        page.wait_for_function("document.querySelector('.speech-previous')?.textContent.startsWith('Welcome')")
+        page.wait_for_function("text => document.querySelector('.speech-previous')?.textContent === text", arg=intro)
         # Compare what the visitor actually sees at rest and at peak articulation.
         rest_style = ".mark-mouth {opacity: 0 !important;} .welcome .speech {background: #172b24;}"
         resting = Image.open(BytesIO(speaker.screenshot(style=rest_style))).convert("RGB")
@@ -234,9 +235,9 @@ def check_welcome(browser, motion):
         changed = change.getbbox()
         assert changed and changed[1] > resting.height * .48 and changed[3] < resting.height * .9, changed
         assert change.histogram()[255] > resting.width * resting.height * .003
-        page.wait_for_function("""() => document.querySelector('.speech-current')?.textContent === 'We hid games in the courtyards!'
-            && !document.querySelector('.glyph-pop')""")
-        assert card.locator(".speech-previous").inner_text() == "Click a building to explore my projects."
+        page.wait_for_function("""text => document.querySelector('.speech-current')?.textContent === text
+            && !document.querySelector('.glyph-pop')""", arg=tour)
+        assert card.locator(".speech-previous").inner_text() == town
         assert mouth.evaluate("node => !node.getAnimations().length && getComputedStyle(node).opacity === '0'")
         finished = page.evaluate("performance.now()")
         page.locator("#talk").wait_for(state="hidden")
