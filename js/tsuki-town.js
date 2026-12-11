@@ -743,7 +743,7 @@ window.Town = (() => {
       return 4.2;
     },
 
-    // Lens: a layer of your own on top of any app.
+    // Lens filters video suggestions to match a viewing goal.
     lens(g, mark) {
       add(g, new T.CylinderGeometry(1.8, 1.8, 2.6, 6), skin('plank', '#35b0a8', '#1d7f80', 6, 2), 0, 1.3, -2.0);
       const cap = N(g, GOLD, 2.3, 1.4, 0, 3.3, -2.0, 6);
@@ -766,7 +766,7 @@ window.Town = (() => {
       C(g, '#4fa84a', 0.07, 0.07, 1.3, 2.4, 0.65, 0.7, 5);
       S(g, '#ff9bce', 0.3, 2.4, 1.5, 0.7, 1, 0.5, 1);
       S(g, GOLD, 0.14, 2.4, 1.56, 0.7);
-      // Layers sliding over a phone: yours on top.
+      // Three colored filters slide over a phone.
       const rig = G(g, -2.4, 0, 1.6, 0.5);
       B(rig, '#cfc8b8', 0.7, 0.7, 0.6, 0, 0.35, 0);
       B(rig, INK, 0.6, 1.1, 0.07, 0, 1.3, 0);

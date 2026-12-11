@@ -2,20 +2,20 @@
 // each building's doorstep. Positive local z points out towards the promenade.
 window.TsukiPlots = (() => {
   const entries = {
-    ownthread: ['Ownthread', 'Buttonwood Yard', '#bf7c87', 'What would you make? My tool turns your clothing idea into a tech pack a factory can sew. Tsuki, we heard your suggestion. Yes, it can have a biscuit pocket.'],
-    beanmap: ['BeanMap', 'Roaster’s Row', '#a66242', 'Pull up a stool, you two. I’m mapping the house espresso and espresso machine at every coffee shop, starting with Manhattan — complete with public evidence logs. Tsuki, decaf foam only.'],
-    tsukiland: ['TsukiLand', 'Overlook Square', '#4e8f84', 'Welcome home, you two. This whole hilltop town is my personal homepage — built as static files with a little toy in every yard. Tsuki, try not to step on the tiny windmill.'],
-    blog: ['The Gazette', 'Press Garden', '#bb604f', 'Welcome, you two. This is where I write up what I’m building, including the bits that go sideways. Pick a story. Tsuki, you can have the morning edition once the ink dries.'],
-    hq: ['Superfast Jellyfish', 'Jellyfish Commons', '#549c92', 'You’ve met my whole human team. It’s me. My AI crew helps me build tools that let you choose what shows up online. Tsuki, come meet the jellyfish.'],
-    github: ['The Source Well', 'Octopus Spring', '#79819f', 'Most of my code lives in private repos, but you can browse the public ones on GitHub. Tsuki, lean back a little. I’d rather send down the bucket.'],
-    'lantern-reader': ['Lantern Reader', 'Lamplighter’s Walk', '#d09446', 'Tsuki, hold the lantern up for our guest. See those sliders? I built this reader so you can decide which news makes it into your feed.'],
-    'lantern-podcasts': ['Lantern Podcasts', 'Listening Grove', '#6b91ab', 'You’ve got ten minutes before walkies? Perfect. My daily shows cover five stories and the reactions in one niche. Come listen with us, Tsuki.'],
-    lanternos: ['LanternOS', 'Quiet Garden', '#93a376', 'Sit with me a minute, you two. LanternOS is my brilliant dumbphone — an intentional, agent-first Android launcher with focus modes and calm digests. Just getting started. What do you hear, Tsuki?'],
-    lens: ['Lens', 'Prism Court', '#7b9c9f', 'Tsuki, bring our guest the lens. I’m trying out a layer that lets you change how an Android app looks while you’re using it.'],
-    crossboard: ['Crossboard', 'Dropstone Court', '#aa785b', 'Fancy a match? I pair chess, shogi, and xiangqi on one site. Shogi drops its captures back into play; chess and xiangqi captures stay gone. Your move, Tsuki.'],
-    commander: ['Commander', 'Bugler’s Green', '#a76150', 'Try giving my army an order. I’m building a 3D browser strategy game you command by voice. Tsuki, one bark is plenty. They’re standing right here.'],
-    crash: ['Crash School', 'Tinker Quad', '#ce925e', 'Come see what I set myself for homework. I built crash courses in AI, robotics and fashion, with an LLM to grade them. Tsuki, that sleeve is for the fashion course.'],
-    bench: ['MyBench', 'Judges’ Yard', '#8b9aa3', 'MyBench grew into Ownbench. You give coding models real work, then slip bad advice into the review. Two blind judges score the results. Can you two sniff out the trap?'],
+    ownthread: ['Ownthread', 'Buttonwood Yard', '#bf7c87', 'I built a clothing studio where you describe what to make. Tsuki ordered a coat with one pocket for biscuits and a second for emergencies. Also biscuits.'],
+    beanmap: ['BeanMap', 'Roaster’s Row', '#a66242', 'I started Espresso Map in Manhattan. Now you can look up beans and machines all the way to Vancouver. Tsuki, your water bowl is on the house.'],
+    tsukiland: ['TsukiLand', 'Overlook Square', '#4e8f84', 'This is my homepage. I put a tiny model of the town inside the town. Tsuki, mind the windmill. That one’s smaller than your nose.'],
+    blog: ['The Gazette', 'Press Garden', '#bb604f', 'I write about what I’m building, including the bits that go sideways. We’re still waiting on a quote from our local expert on squirrels.'],
+    hq: ['Superfast Jellyfish', 'Jellyfish Commons', '#549c92', 'I run Superfast Jellyfish to give people more say over what shows up on their screens. There’s one human on staff. Tsuki takes the lunch shift.'],
+    github: ['The Source Well', 'Octopus Spring', '#79819f', 'Most of my code is private, but you can browse the public projects on GitHub. Tsuki, the bucket comes back up if you let go of the rope.'],
+    'lantern-reader': ['Lantern Reader', 'Lamplighter’s Walk', '#d09446', 'I wanted a news reader that follows my rules in plain English. Tsuki’s first rule was “More local news.” Her second was “By local I mean this tree.”'],
+    'lantern-podcasts': ['Lantern Podcasts', 'Listening Grove', '#6b91ab', 'I make short daily shows about one subject at a time. Five stories and five reactions in about ten minutes. The wren is having trouble with the last note.'],
+    lanternos: ['LanternOS', 'Quiet Garden', '#93a376', 'My Android launcher asks what you came to do before it opens a distracting app. Tsuki has requested five minutes to check on a squirrel.'],
+    lens: ['Lens', 'Prism Court', '#7b9c9f', 'Tell Lens why you opened YouTube. My browser extension hides unrelated suggestions. Yes, Tsuki, “watch dog videos” counts as a reason.'],
+    crossboard: ['Crossboard', 'Dropstone Court', '#aa785b', 'I put chess, shogi and xiangqi on speaking terms. Pick any two. Tsuki, a knight captured by the shogi side can come back wearing a different uniform.'],
+    commander: ['Commander', 'Bugler’s Green', '#a76150', 'I made a browser strategy game you can command by voice. Brightside’s toy robots have a Team Lead. These eight have a French bulldog.'],
+    crash: ['Crash School', 'Tinker Quad', '#ce925e', 'I built myself crash courses in AI, robotics and fashion. An AI grades my work. Tsuki is appealing a decision about a sleeve.'],
+    bench: ['MyBench', 'Judges’ Yard', '#8b9aa3', 'MyBench grew into Ownbench. Models redo work you’ve shipped, then get a code review with bad advice hidden in it. Can you spot the rotten tip before the owls do?'],
   };
   const halfWidth = 10;
   const back = -7;

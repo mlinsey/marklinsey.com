@@ -69,10 +69,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // ---------- scene ----------
 
   const scene = new T.Scene();
-  scene.fog = new T.Fog('#bfd4c9', 31, 123);
+  scene.fog = new T.Fog('#afdaff', 21, 123);
   const camera = new T.PerspectiveCamera(50, 1, 0.3, 500);
-  scene.add(new T.HemisphereLight('#dceaf0', '#b9a6a2', 0.72));
-  const sun = new T.DirectionalLight('#ffeac1', 0.69);
+  scene.add(new T.HemisphereLight('#cadfff', '#d8ad9f', 0.67));
+  const sun = new T.DirectionalLight('#fff1d0', 0.72);
   sun.position.set(-38 + EDGE.x, 42, 18);
   sun.target.position.set(EDGE.x, 0, 0);
   scene.add(sun.target);
@@ -94,7 +94,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const pos = dome.attributes.position;
     for (let i = 0; i < uv.count; i++) {
       const elevation = Math.asin(clamp(pos.getY(i) / 380, -1, 1));
-      uv.setXY(i, uv.getX(i) * 3 + 0.35, clamp(0.19 + elevation * 1.2, 0.002, 0.998));
+      uv.setXY(i, uv.getX(i) * 3 + 0.57, clamp(0.065 + elevation * 1.35, 0.002, 0.998));
     }
     const sky = new T.Mesh(dome, new T.MeshBasicMaterial({
       map: K.paintedTexture('valley'), side: T.BackSide, fog: false, depthWrite: false,
@@ -155,7 +155,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const z = pos.getZ(i);
       pos.setY(i, height(x, z));
       const n = 0.5 + 0.5 * Math.sin(x * 0.9 + Math.sin(z * 0.7) * 2) * Math.cos(z * 0.8);
-      c.set('#78965b').lerp(new T.Color('#adba70'), n);
+      c.set('#559559').lerp(new T.Color('#aabf54'), n);
       tint('#4f9a60', 1 - smooth(5, 12, Math.hypot(x - OLD.x, z - OLD.z)));
       tint('#dbc398', (1 - smooth(1.65, 2.8, toPath(x, z) + 0.3 * Math.sin(x * 1.7 + z))) * 0.95);
       tint('#c8bb99', (1 - smooth(13.2, 14.4, Math.hypot(x, z))) * 0.85);
@@ -550,10 +550,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     tree(x, z, 0.8 + rand() * 0.6, made % 6 === 3);
     made++;
   }
+  tree(-2.3, 30.7, 1.35, false);
   anim((t) => crowns.forEach(({node: c}, i) => { c.rotation.z = Math.sin(t * 0.9 + i) * 0.03; c.rotation.x = Math.cos(t * 0.7 + i * 2) * 0.03; }));
 
-  const meadow = (x, z) => toPath(x, z) > 2 && Math.hypot(x, z) > 9.8 && Math.hypot(x - WORK.x, z - WORK.z) > 11.5 &&
+  const meadow = (x, z) => Math.abs((x - entrance.x) * Math.cos(entrance.heading)
+    + (z - entrance.z) * Math.sin(entrance.heading)) + Math.max(0, Math.hypot(x, z - 21) - 9) > 2 &&
+    toPath(x, z) > 2 && Math.hypot(x, z) > 9.8 && Math.hypot(x - WORK.x, z - WORK.z) > 11.5 &&
     !solids.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + 0.5) && !marks.some((m) => Math.hypot(m.sx - x, m.sz - z) < 3.4) && !marks.some(m => plots.contains(m, x, z));
+  window.TsukiGarden.borders(scene, height, entrance, PATHS, meadow);
   const flowerSpots = [];
   {
     const scatter = (geo, material, count, test, lift, tall = 1, keep, cast = true) => {
@@ -626,43 +630,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   signboard('Workshop Row', 7, 23.7, -.24);
   signboard('Lantern Quarter', -12.2, 28.4, Math.PI + .18);
   {
-    // The arch over the road in: the name of the place.
-    const [c, g] = canvasOf(1024, 240);
-    const draw = () => {
-      g.fillStyle = '#244e4e';
-      g.fillRect(0, 0, 1024, 240);
-      g.strokeStyle = '#bfa777';
-      g.lineWidth = 3;
-      g.strokeRect(13, 12, 998, 216);
-      // Engraved brass sprigs frame the town sign.
-      for (const side of [-1, 1]) {
-        g.save();
-        g.translate(512 + 400 * side, 143);
-        g.scale(-side, 1);
-        g.beginPath();
-        g.moveTo(-36, -52);
-        g.quadraticCurveTo(-26, -12, 60, 29);
-        g.stroke();
-        g.fillStyle = '#d2b781';
-        for (let i = 0; i < 7; i++) {
-          const x = -32 + i * 12, y = -40 + i * 10;
-          g.beginPath();
-          g.ellipse(x + 1, y - 7, 4, 13, -0.2, 0, 2 * Math.PI);
-          g.ellipse(x - 9, y + 3, 12, 3.5, 0.16, 0, 2 * Math.PI);
-          g.fill();
-        }
-        g.restore();
-      }
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillStyle = '#fff5d7';
-      g.font = 'bold 78px Georgia, serif';
-      g.fillText('TsukiLand', 512, 120);
-    };
-    draw();
-    const tex = K.pixelTexture(c);
     const arch = site(entrance.x, entrance.z, -entrance.heading);
-    props.place(arch, 'TownGateway');
+    window.buildGate(arch);
     for (const side of [-1, 1]) {
       solids.push({x: entrance.x + side * 3.7 * Math.cos(entrance.heading),
         z: entrance.z + side * 3.7 * Math.sin(entrance.heading), r: .65, tall: true});
@@ -670,20 +639,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         planter(arch, side * 5.0, 0, 1.4);
         bush(arch, side * 6.3, 0.2, 0.7);
       }
-    }
-    const face = new T.MeshLambertMaterial({ map: tex });
-    add(arch, new T.BoxGeometry(6.1, 1.43, 0.24), [mat('#75583b'), mat('#75583b'), mat('#b39a68'), mat('#75583b'), face, face], 0, 4.31, 0.22);
-    const cord = new T.CatmullRomCurve3([
-      new T.Vector3(-3.66, 3.91, .22), new T.Vector3(-.6, 3.60, .22), new T.Vector3(3.66, 3.91, .22)]);
-    add(arch, new T.TubeGeometry(cord, 24, .019, 5, false), mat('#886f4f'));
-    for (let i = 0; i < 7; i++) {
-      const pos = cord.getPoint((i + 1) / 8);
-      const cloth = new T.Shape();
-      cloth.moveTo(-.17, 0); cloth.lineTo(.17, 0); cloth.lineTo(.15, -.30);
-      cloth.quadraticCurveTo(.08, -.35, -.04, -.42); cloth.lineTo(-.15, -.34); cloth.closePath();
-      const flag = add(arch, new T.ShapeGeometry(cloth),
-        K.toon({color: ['#ad594b', '#c4a57c', '#818b70'][i % 3], side: T.DoubleSide}), pos.x, pos.y, pos.z);
-      anim(t => { flag.rotation.x = .09 + Math.sin(t * 1.7 + i * .63) * .17; });
     }
   }
   // Butterflies over the flowers, and birds overhead.
@@ -855,9 +810,38 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     return shadow;
   })();
 
+  // Soft shade directly under the trees, shop walls and stalls. These never
+  // move, so the entire town uses a single extra draw and the paw-shadow map.
+  {
+    const bases = solids.filter(s => s.r >= .5 && s.r < 3);
+    const shade = new T.InstancedMesh(contactShadow.geometry, contactShadow.material.clone(), bases.length);
+    const pad = new T.Object3D();
+    pad.rotation.x = -Math.PI / 2;
+    bases.forEach(({x, z, r}, i) => {
+      pad.position.set(x, height(x, z) + .049, z);
+      pad.scale.set(3.4 * r, 2.6 * r, 1);
+      pad.updateMatrix();
+      shade.setMatrixAt(i, pad.matrix);
+    });
+    scene.add(shade);
+  }
+  const paws = [];
+  if (actor) {
+    for (const name of ['foretoesL', 'foretoesR', 'hindtoesL', 'hindtoesR']) {
+      const joint = hero.getObjectByName(name);
+      if (!joint) continue;
+      const pad = contactShadow.clone();
+      pad.material = pad.material.clone();
+      pad.scale.set(.29, .24, 1);
+      scene.add(pad);
+      paws.push({pad, joint});
+    }
+  }
+
   // ---------- state ----------
 
-  const player = { x: entrance.x - 6.6*Math.sin(entrance.heading), z: entrance.z + 6.6*Math.cos(entrance.heading), y: 0, vx: 0, vz: 0, vy: 0, grounded: true, heading: entrance.heading, step: 0, land: 0, speed: 0, idle: 0, sit: 0, stay: false };
+  let greeting = !marks.some(mark => '#' + mark.id === location.hash);
+  const player = { x: entrance.x - 6.6*Math.sin(entrance.heading), z: entrance.z + 6.6*Math.cos(entrance.heading), y: 0, vx: 0, vz: 0, vy: 0, grounded: true, heading: entrance.heading + Math.PI - .31, step: 0, land: 0, speed: 0, idle: 0, sit: 0, stay: false };
   const cam = { yaw: entrance.heading, hold: 0, face: null, lift: 0, dist: 9, look: 1.5 };
   const keys = new Set();
   const state = { player, cam, camera, actor, marks, facts: FACTS, found, active: null, target: null, toy: null, solids, height };
@@ -917,6 +901,40 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     overlay.append(button);
     mark.button = button;
   }
+  // The illustrated guide shares the deep-link arrival with the plain list.
+  // Generate it when opened, so the stamps reflect this walk's discoveries.
+  const guide = $('#guide');
+  $('#guide-open').addEventListener('click', () => {
+    keys.clear();
+    endPress();
+    const pages = $('#districts');
+    pages.replaceChildren();
+    for (const {zone} of districts) {
+      const page = el('section', {}, [el('h3', {text: ZONE_NAMES[zone]})]);
+      for (const mark of marks.filter(item => item.zone === zone)) {
+        const stamp = window.Paintings.painting(mark);
+        stamp.setAttribute('aria-hidden', 'true');
+        const found = mark.exhibit.egg?.found;
+        const caption = el('span', {}, [el('strong', {text: mark.name}),
+          el('small', {text: found ? mark.exhibit.egg.title : mark.area})]);
+        const link = el('a', {href: '#' + mark.id}, [stamp, caption]);
+        link.addEventListener('click', event => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          guide.close();
+          // Picking the same hash a second time doesn't fire hashchange.
+          if (location.hash === link.hash) {
+            event.preventDefault();
+            route();
+          }
+        });
+        page.append(link);
+      }
+      pages.append(page);
+    }
+    guide.showModal();
+    guide.scrollTop = 0;
+  });
+
   const dialogueHoldMs = 2200;
   let typing = null, holdUntil = Infinity;
   const find = $('#find');
@@ -1066,7 +1084,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (mark && requested && talk.classList.contains('welcome')) showTalk(mark);
       return;
     }
-    const greeting = talk.classList.contains('welcome');
+    const welcoming = talk.classList.contains('welcome');
     if (run) endToy();
     if (active) active.button.classList.remove('is-near');
     active = mark;
@@ -1074,10 +1092,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (mark) {
       mark.button.classList.add('is-near');
       // Walking through a courtyard doesn't cut off Mark's introduction.
-      if (requested || !greeting) showTalk(mark);
+      if (requested || !welcoming) showTalk(mark);
     } else {
       actor?.notice('', player.x, player.z);
-      if (!greeting) holdUntil = Math.max(holdUntil, performance.now() + dialogueHoldMs);
+      if (!welcoming) holdUntil = Math.max(holdUntil, performance.now() + dialogueHoldMs);
     }
   }
   const updateHud = () => { $('#hud-found').textContent = found.size + '/' + FACTS.length; };
@@ -1645,7 +1663,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (player.idle < 1.6) player.heading += angle(bearing - player.heading) * (reducedMotion ? 1 : 1 - Math.exp(-5 * dt));
       gazeYaw = clamp(angle(player.heading - bearing), -.95, .95);
     }
-    if (actor) actor.pose(player, dt, gazeYaw);
+    if (moved || !player.grounded || active || !talk.classList.contains('welcome')) greeting = false;
+    if (actor) actor.pose(player, dt, greeting ? -.31 : gazeYaw, greeting);
     if (glance && glance.started !== null) {
       const t = clock - glance.started;
       const turn = angle(glance.toward - glance.from);
@@ -1655,7 +1674,15 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (t >= 1.6) glance = null;
     }
     hero.rotation.y = Math.PI - player.heading;
-    if (actor) return;
+    if (actor) {
+      for (const {joint, pad} of paws) {
+        joint.getWorldPosition(pad.position);
+        pad.material.opacity = 1 - smooth(.06, .22, pad.position.y - floor);
+        pad.position.y = floor + .056;
+        pad.rotation.z = player.heading;
+      }
+      return;
+    }
     const t = reducedMotion ? 0 : clock;
     const stride = reducedMotion ? 0 : player.step * 4.4;
     const pace = clamp(player.speed / SPEED, 0, 1);
@@ -1699,14 +1726,16 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const portrait = cssW / cssH < 1;
     const fx = Math.sin(cam.yaw);
     const fz = -Math.cos(cam.yaw);
-    let dist = portrait ? 6.8 : 5.4;
+    const ease = reducedMotion || dt === 0 ? 1 : 1 - Math.exp(-6 * dt);
+    cam.portrait = T.MathUtils.lerp(cam.portrait ?? 0, greeting ? 1 : 0, ease);
+    const portraitMix = cam.portrait;
+    let dist = T.MathUtils.lerp(portrait ? 6.8 : 5.4, portrait ? 3.9 : 3.38, portraitMix);
     for (const s of solids) {
       if (!s.tall) continue;
       const along = -((s.x - player.x) * fx + (s.z - player.z) * fz);
       const across = Math.abs((s.x - player.x) * fz - (s.z - player.z) * fx);
       if (along > 0 && across < s.r + 0.8) dist = Math.min(dist, Math.max(3.2, along - s.r - 0.6));
     }
-    const ease = reducedMotion || dt === 0 ? 1 : 1 - Math.exp(-8 * dt);
     cam.dist += (dist - cam.dist) * ease;
     dist = cam.dist;
     const focus = active?.exhibit.focus;
@@ -1722,14 +1751,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       cx = EDGE.x + ((cx - EDGE.x) * 1.25) / e;
       cz = EDGE.z + ((cz - EDGE.z) * 1.25) / e;
     }
-    const cy = Math.max(ty + dist * Math.sin(pitch), height(cx, cz) + 1.2);
+    const cy = Math.max(ty + dist * Math.sin(pitch) * (1 - portraitMix) - .18 * portraitMix, height(cx, cz) + 1);
     camera.position.set(cx, cy, cz);
     // Give the action a little room beside Tsuki; a manual camera orbit takes precedence.
     const side = focus && attention
       ? clamp((active.x + active.nz * focus.x + active.nx * focus.z - player.x) * -fz
         + (active.z - active.nx * focus.x + active.nz * focus.z - player.z) * fx, -3, 3) * .32 : 0;
     cam.offset = (cam.offset || 0) + (side - (cam.offset || 0)) * ease;
-    camera.lookAt(player.x + fx * 2 - fz * cam.offset, player.y + cam.look, player.z + fz * 2 + fx * cam.offset);
+    camera.lookAt(player.x + fx * 2 - fz * cam.offset, player.y + cam.look + .92 * portraitMix, player.z + fz * 2 + fx * cam.offset);
     // Widen the lens as a dialogue fills the screen. Leave more space around the
     // entrance gate than a courtyard exhibit, and keep Tsuki's paws above the text.
     const panelTop = talk.offsetTop;
@@ -1737,7 +1766,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const baseField = portrait ? 62 : 50;
     const extraRoom = talk.classList.contains('welcome') ? .04 : .25;
     const room = dialogOpen ? clamp(panelTop / cssH + extraRoom, portrait ? .72 : .58, 1) : 1;
-    const field = room === 1 ? baseField : 2 * Math.atan(Math.tan(baseField * Math.PI / 360) / room) * 180 / Math.PI;
+    const walkingField = 2 * Math.atan(Math.tan(baseField * Math.PI / 360) / room) * 180 / Math.PI;
+    const greetingField = 2 * Math.atan(Math.max(.548 / room, .313 / camera.aspect)) * 180 / Math.PI;
+    const field = T.MathUtils.lerp(walkingField, greetingField, portraitMix);
     if (Math.abs(field - camera.fov) > .01) {
       camera.fov += (field - camera.fov) * ease;
       camera.updateProjectionMatrix();
@@ -1745,7 +1776,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     camera.updateMatrixWorld();
     v.set(player.x, player.y, player.z).project(camera);
     const footY = (.5 - v.y*.5)*cssH + (camera.view?.enabled ? camera.view.offsetY : 0);
-    const want = dialogOpen ? Math.max(0, footY - panelTop + 28) : 0;
+    const want = dialogOpen ? Math.max(0, footY - panelTop + 28 + portraitMix * cssH * .042) : 0;
     cam.lift += (want - cam.lift) * ease;
     camera.setViewOffset(cssW, cssH, 0, cam.lift, cssW, cssH);
     camera.updateMatrixWorld();
@@ -1795,7 +1826,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const texel = 54 / shadowPixels;
     const shadowX = Math.round(player.x / texel) * texel, shadowZ = Math.round(player.z / texel) * texel;
     const groundY = height(shadowX, shadowZ);
-    sun.position.set(shadowX - 38, groundY + 42, shadowZ + 18);
+    sun.position.set(shadowX - 40, groundY + 43, shadowZ - 10);
     sun.target.position.set(shadowX, groundY, shadowZ);
     if (!reducedMotion || !frames) for (const tick of ticks) tick(clock, dt);
     if (run?.state === 'playing') run.toy.pose?.(dt);
@@ -1814,7 +1845,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     cssH = size.height;
     // Cap the drawing buffer on dense/large displays; all input stays in CSS pixels.
     displayDensity = window.devicePixelRatio;
-    const density = Math.min(displayDensity || 1, 1.75, Math.sqrt(2600000 / (cssW * cssH)));
+    const density = Math.min(displayDensity || 1, 2, Math.sqrt(4200000 / (cssW * cssH)));
     renderer.setDrawingBufferSize(cssW, cssH, density);
     camera.aspect = cssW / cssH;
     camera.fov = camera.aspect < 1 ? 62 : 50;
@@ -1825,6 +1856,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     // The first frame's timestamp can precede the performance.now() taken in begin().
     const dt = clamp((now - last) / 1000 || 0, 0, 0.05);
     last = now;
+    if (guide.open) {
+      frameId = requestAnimationFrame(frame);
+      return;
+    }
     clock += dt;
     update(dt);
     // Chrome can update the device scale without delivering a media query event.
@@ -1843,7 +1878,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   const MOVE_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'a', 'd', 'w', 's', 'Shift', 'c'];
   window.addEventListener('keydown', (event) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (guide.open || event.metaKey || event.ctrlKey || event.altKey) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     const onControl = event.target.closest && event.target.closest('a, button, summary');
     if (MOVE_KEYS.includes(key)) {
@@ -1977,6 +2012,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   function route() {
     const from = marks.find((mark) => '#' + mark.id === location.hash);
     if (from) {
+      if (guide.open) guide.close();
+      greeting = false;
       glance = null;
       Object.assign(player, { x: from.sx, z: from.sz, y: height(from.sx, from.sz), vx: 0, vz: 0, vy: 0,
         grounded: true, speed: 0, idle: 0, sit: 0, land: 0, heading: from.yaw });
@@ -2010,10 +2047,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       frameId = null;
     } else begin();
   });
-  if (!marks.some(mark => '#' + mark.id === location.hash)) showTalk(null);
+  if (greeting) showTalk(null);
   route(); // resize() draws the first frame.
   $('#loading').hidden = true;
-  $('.controls').hidden = $('.hud-found').hidden = $('.bark-fab').hidden = false;
+  $('#guide-open').hidden = $('.controls').hidden = $('.hud-found').hidden = $('.bark-fab').hidden = false;
   begin();
   window.__play = state; // for driving the page from tests
 }).catch(error => {

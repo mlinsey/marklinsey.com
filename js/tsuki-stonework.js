@@ -46,17 +46,17 @@ window.TsukiStonework = (() => {
     // actual location so moving a landmark between districts cannot leave a road behind.
     if (!yard || yard.zone !== 'lawn' || Math.abs(yard.z - 10) > .01) return;
     const side = Math.sign(yard.x);
-    const curve = new T.CubicBezierCurve3(new T.Vector3(-3.9, 0, 22.60), new T.Vector3(2.7, 0, 19.7),
+    const curve = new T.CubicBezierCurve3(new T.Vector3(-10.2, 0, 25.2), new T.Vector3(-.2, 0, 21.1),
       new T.Vector3(5 * side, 0, yard.z), new T.Vector3(yard.x + yard.nx * 13, 0, yard.z));
     const positions = [], uvs = [], faces = [], cap = [], flowers = [];
     const roll = Play.kit.mulberry(903);
-    const length = curve.getLength(), segments = 46;
+    const length = curve.getLength(), segments = 64;
     for (let i = 0; i <= segments; i++) {
       const t = i / segments, point = curve.getPointAt(t), tangent = curve.getTangentAt(t);
-      const half = 1.95 + .30 * Math.sin(t * Math.PI);
+      const half = 1.52 + .65 * Math.sin(t * Math.PI) + roll() * .09;
       for (const edge of [-1, 1]) {
         const x = point.x - tangent.z * half * edge, z = point.z + tangent.x * half * edge;
-        positions.push(x, .041, z);
+        positions.push(x, .012 + .029 * Math.min(1, t * 3), z);
         uvs.push(edge < 0 ? 0 : 1, t * length / 3.9);
         if (i % 2 === 0) cap.push([x, .045, z, .21, .09, .30, Math.atan2(tangent.x, tangent.z), '#c7b79d']);
         if (edge === side && i % 7 === 0 && t > .35 && t < .86) {

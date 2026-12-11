@@ -6,10 +6,10 @@
   const ink = '#334344', wood = '#84523b', gold = '#d6a35d', ivory = '#fff0cf';
   const teal = '#36837d', red = '#b84d3a', stone = '#c4ae8e', blue = '#4c6984';
   const copy = {
-    crossboard: [1.55, 5.7, 'Capture, Hand, Drop', 'Watch my shogi pawn, you two. See the piece it took waiting in hand? Now I can drop it back onto the board. Your move, Tsuki.'],
-    commander: [-1.5, 5.8, 'Wheel Into Formation', 'One short order is all they need — I command this little army by voice in the browser. Listen: the pulse leaves the horn, and there they go, wheeling into formation. One bark from you is plenty, Tsuki.'],
-    crash: [1.6, 5.7, 'Stamp, Then Mortarboards', 'Homework’s in, you two — my crash courses cover AI, robotics and fashion, and an LLM does the grading. Watch the arm: papers up, stamp down… and there go the mortarboards. No eating the tassels, Tsuki.'],
-    bench: [-1.55, 5.7, 'The Slip Gets Caught', 'Sniff carefully, you two. In MyBench I give coding models real work, then plant bad advice in the review — two blind judges score it, sight unseen. There: that suspect slip just got caught and filed as evidence.'],
+    crossboard: [1.55, 5.7, 'Capture, Hand, Drop', 'A shogi pawn captures a chess knight. The knight waits in hand until you drop it back on the board. Tsuki, that’s the one time “drop it” starts a game.'],
+    commander: [-1.5, 5.8, 'Wheel Into Formation', 'In Commander you can give orders by voice or text. On the Saltworks map you can even send a squad round the back. Don’t say “back door” too loudly around Tsuki.'],
+    crash: [1.6, 5.7, 'Stamp, Then Mortarboards', 'For Crash Atelier I build a tech pack for one garment, a page a week. Then I compare it with Ownthread’s version. Neither pattern calls for tooth marks.'],
+    bench: [-1.55, 5.7, 'The Slip Gets Caught', 'Two judges grade the work without seeing which model did it. Sometimes the right answer to a code review is “No, and here’s why.” Or one very firm bark.'],
   };
   const paint = K.toon({vertexColors: true});
   const labels = new Map();
@@ -326,7 +326,7 @@
     }
     const pulse=pivot(bell,0,.98,0);
     R(pulse,ivory,.62,.032,0,0,0).rotation.x=Math.PI/2;
-    // Each soldier has a head that can look up and a right arm that can salute.
+    // The rear rank are wind-up visitors from Brightside, with enamel visors.
     const units=[], heads=[], arms=[];
     for(let i=0;i<8;i++) {
       const u=pivot(g,0,.984,0);
@@ -334,9 +334,18 @@
       C(u,i<4?teal:red,.13,.16,.29,0,.265,0);
       B(u,ivory,.037,.28,.024,0,.27,.137).rotation.z=.32;
       const head=pivot(u,0,.4,0);
-      S(head,'#dbac79',.113,0,.09,0);
-      C(head,ink,.13,.113,.19,0,.245,0,10);
-      S(head,gold,.057,.068,.372,0,1,1.7,1);
+      if (i < 4) {
+        S(head,'#dbac79',.113,0,.09,0);
+        C(head,ink,.13,.113,.19,0,.245,0,10);
+        S(head,gold,.057,.068,.372,0,1,1.7,1);
+        for (const x of [-.044,.044]) S(head,ink,.017,x,.09,.105);
+      } else {
+        B(head,red,.26,.22,.2,0,.11,0);
+        B(head,ink,.23,.12,.025,0,.12,.1);
+        for (const x of [-.06,.06]) S(head,'#a2ffe3',.026,x,.12,.117);
+        C(head,gold,.017,.024,.09,0,.26,0);
+        for (const x of [-.043,.043]) R(head,gold,.044,.015,x,.33,0);
+      }
       const arm=pivot(u,-.16,.38,0);
       B(arm,i<4?teal:red,.06,.2,.06,0,-.09,0);
       S(arm,'#dbac79',.035,0,-.2,0);

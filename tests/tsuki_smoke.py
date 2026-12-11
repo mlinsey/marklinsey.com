@@ -87,6 +87,21 @@ def check_welcome(browser, motion):
     assert line.evaluate("node => parseFloat(getComputedStyle(node).fontSize)") >= (20 if portrait else 24)
     assert speaker.get_attribute("aria-hidden") == "true"
     assert card.get_by_role("button").count() == 0
+    page.evaluate("""() => {
+        const {actor, player, cam, camera} = __play;
+        if (Math.cos(player.heading - cam.yaw) > -.8) throw Error('Tsuki should greet the visitor');
+        for (const name of ['Tsuki', 'Cranium,_stop_and_cheek_folds', 'Pinna_L_1', 'Pinna_R_1']) {
+            const skin = actor.hero.getObjectByName(name), fur = skin.getObjectByName(name + ' fur');
+            if (!fur.isSkinnedMesh || fur.skeleton !== skin.skeleton ||
+                fur.geometry.instanceCount !== skin.geometry.attributes.position.count ||
+                fur.geometry.attributes.skinWeight.array !== skin.geometry.attributes.skinWeight.array)
+                throw Error('Detached coat at ' + name);
+        }
+        const gate = new THREE.Vector3(0, 5.42, 21).project(camera);
+        const paw = new THREE.Vector3(player.x, 0, player.z).project(camera);
+        if (gate.y > 1 || (.5 - paw.y * .5) * innerHeight >= document.querySelector('#talk').offsetTop)
+            throw Error('Greeting out of frame');
+    }""")
     if portrait:
         assert line.text_content() == full_text
         assert card.locator(".glyph-pop").count() == 0
@@ -171,6 +186,28 @@ def check_welcome(browser, motion):
     page.evaluate("location.hash = 'beanmap'")
     page.wait_for_function("__play.active?.id === 'beanmap'")
     assert page.locator("#talk h2").inner_text() == "BeanMap"
+
+
+def check_guide(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 780}, has_touch=True, is_mobile=True)
+    page.goto((ROOT / "index.html").as_uri())
+    guide = page.locator("#guide")
+    book = page.get_by_role("button", name="Projects", exact=True)
+    book.tap()
+    assert guide.is_visible()
+    assert guide.locator("a canvas").count() == page.locator(".mark").count()
+    assert guide.evaluate("d => d.scrollWidth === d.clientWidth")
+    page.keyboard.press("Escape")
+    assert not guide.is_visible()
+    assert page.locator("#talk.welcome").is_visible()
+    for project in ("lens", "lens", "ownthread"):
+        book.tap()
+        guide.locator(f'a[href="#{project}"]').tap()
+        page.wait_for_function("id => __play.active?.id === id && !__play.target", arg=project)
+        assert page.evaluate("Math.hypot(__play.player.x - __play.active.sx, __play.player.z - __play.active.sz) < .1")
+        assert not guide.is_visible()
+        assert page.locator("#talk h2").inner_text() == page.evaluate("__play.active.name")
+        page.evaluate("__play.player.z += .5")
 
 
 def check_landscape_cards(browser):
@@ -352,7 +389,8 @@ def check_town(browser, width, height, density, motion):
                 brindled = darkest < .70 && lightest - darkest > .10;
             }
             for (const attr of [position, normal, color].filter(Boolean)) {
-                if (attr.count !== position.count || !attr.array.every(Number.isFinite)) {
+                const count = attr.isInstancedBufferAttribute ? geometry.instanceCount : position.count;
+                if (attr.count !== count || !attr.array.every(Number.isFinite)) {
                     throw Error("Invalid Tsuki mesh attributes");
                 }
             }
@@ -407,7 +445,9 @@ def check_town(browser, width, height, density, motion):
         }""")
     pixels = page.locator("#scene").evaluate("c => [c.width, c.height]")
     assert pixels[0] >= width and pixels[1] >= height
-    assert pixels[0] * pixels[1] <= 2_600_000
+    assert pixels[0] * pixels[1] <= 4_200_000
+    if density >= 2 and width * height <= 1_050_000:
+        assert pixels == [2 * width, 2 * height]
     center = page.screenshot(clip={"x": width // 4, "y": height // 4,
                                    "width": width // 2, "height": height // 2})
     with Image.open(BytesIO(center)) as image:
@@ -1092,8 +1132,12 @@ def check_beanmap_shot(browser):
     page, errors = open_toy_page(browser, "beanmap", 390, 844, motion="reduce", touch=True)
     stand_at_marker(page)
     assert page.evaluate("__bubble()") == "CHELSEA"
+    assert "Terremoto" in line(page) and "Strada X (2024)" in line(page)
+    page.get_by_role("button", name="Inspect West Village").tap()
+    assert "Joe Coffee" in line(page) and "The Waverly" in line(page)
     page.get_by_role("button", name="Inspect SoHo").tap()
     page.wait_for_function("__bubble() === 'SOHO'")
+    assert "La Cabra" in line(page) and "Mavam undercounter (2023)" in line(page)
     page.locator(".toy-bark").tap()
     page.wait_for_function("__bubble() === 'VERIFIED!'")
     page.wait_for_function("__play.active.exhibit.egg.found")
@@ -1119,13 +1163,22 @@ def check_lens_swap(browser):
     page, errors = open_toy_page(browser, "lens", motion="reduce")
     stand_at_marker(page)
     assert page.evaluate("__bubble()") == "ROSE LENS"
+    filtered = """chosen => ['Focus', 'Calm', 'Warm'].every(name =>
+        __play.active.group.getObjectByName('LensVideo' + name).visible === (name === chosen))"""
+    page.wait_for_function(filtered, arg="Focus")
+    page.get_by_role("button", name="Try the Warm lens").click()
+    page.wait_for_function(filtered, arg="Warm")
+    assert "BeanMap" in line(page)
     before = page.evaluate("__snapshot()")
     page.get_by_role("button", name="Try the Calm lens").click()
     page.wait_for_function("__bubble() === 'SEAFOAM LENS'")
+    page.wait_for_function(filtered, arg="Calm")
+    assert "Rain on the greenhouse roof" in line(page)
     page.wait_for_function("before => __snapshot() !== before", arg=before)
     page.keyboard.press("b")
     page.wait_for_function("__bubble() === 'LOCKED!'")
     page.wait_for_function("__play.active.exhibit.egg.found")
+    assert page.evaluate(filtered, "Calm"), "The saved lens should still hide unrelated videos"
     assert not errors, errors
     page.close()
 
@@ -1173,9 +1226,12 @@ def check_pocket_fitting(browser):
     stand_at_marker(page)
     page.get_by_role("button", name="Walk to the green button").tap()
     page.wait_for_function("__bubble() === 'PIN HERE'")
+    tape = "__play.active.group.getObjectByName('PocketMeasure')"
+    assert page.evaluate(f"{tape}.visible && {tape}.scale.x === 1")
     page.get_by_role("button", name="Walk to the red button").tap()
     page.wait_for_function("__bubble() === 'FAMILY SIZE'")
     page.wait_for_function("__play.active.exhibit.egg.found")
+    assert not page.evaluate(f"{tape}.visible")
     assert not errors, errors
     page.close()
 
@@ -1596,6 +1652,8 @@ if __name__ == "__main__":
         for motion in ("no-preference", "reduce"):
             with launch() as browser:
                 check_welcome(browser, motion)
+        with launch() as browser:
+            check_guide(browser)
         with launch() as browser:
             check_list(browser)
         with launch() as browser:

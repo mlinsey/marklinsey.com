@@ -42,12 +42,17 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     const material = polished ? new T.MeshPhongMaterial({...options, shininess: 64, specular: '#403c37'})
       : kit.toon(options);
     if (/short coat|portrait coat/i.test(source.name)) material.gradientMap = furRamp;
+    if (source.name === 'TsukiEye') {
+      material.color.setRGB(1.24, 1.08, .95);
+      material.shininess = 92;
+      material.specular.setHex(0x665945);
+    }
     if (/nose leather/i.test(source.name)) { material.shininess = 16; material.specular.setHex(0x211c1c); }
     material.name = source.name;
     materials.set(source, material);
     return material;
   }
-  const faces = [];
+  const faces = [], coat = [];
   const bone = name => hero.getObjectByName(name);
   const barkRig = {head: bone('head'), neck: bone('neck'), jaw: bone('jaw'), ears: [bone('earL'), bone('earR')]};
   const BARK = .34;
@@ -64,6 +69,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
       node.morphTargetInfluences.fill(0);
     }
     if (!node.isMesh) return;
+    if (node.isSkinnedMesh && /^(Tsuki$|Cranium|Pinna_[LR]_1)/.test(node.name)) coat.push(node);
     node.castShadow = node.receiveShadow = true;
     const attr = node.geometry.attributes.color;
     if (attr && !colors.has(attr)) {
@@ -77,6 +83,66 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     }
     node.material = Array.isArray(node.material) ? node.material.map(gameMaterial) : gameMaterial(node.material);
   });
+
+  // Grow one tapered lock at each coat vertex. Instance the existing UVs,
+  // pigment and joint weights so every root follows the same skin as the rig.
+  // Only the tips catch the warm rim light. No transparent layers or sorting.
+  function groom(skin) {
+    const geo = new T.InstancedBufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute([-1,0,0, 1,0,0, 0,1,0], 3));
+    for (const [key, attr] of Object.entries(skin.geometry.attributes)) {
+      geo.setAttribute(key === 'position' ? 'root' : key,
+        new T.InstancedBufferAttribute(attr.array, attr.itemSize, attr.normalized));
+    }
+    geo.instanceCount = geo.attributes.root.count;
+    const material = skin.material.clone();
+    material.name = 'Brindle guard hairs';
+    material.side = T.DoubleSide;
+    material.gradientMap = furRamp;
+    material.onBeforeCompile = shader => {
+      shader.vertexShader = 'attribute vec3 root; varying float tip;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+        vec2 noise = fract(sin(vec2(dot(root, vec3(13.4,73.9,19.1)),
+          dot(root, vec3(97.2,41.1,57.3)))) * 1954.3);
+        // Sweep from the crown down the back and fan away from the muzzle.
+        vec3 flow = vec3(root.x * 1.7, -.58, -.85);
+        if (root.y > .96) flow.y = .65;
+        flow.xy += (noise - .5) * .68;
+        vec3 side = normalize(cross(normal, flow) + vec3(.0001));
+        vec3 comb = cross(side, normal);
+        float len = (.009 + .009 * noise.x) * smoothstep(.025, .16, root.y);
+        if (root.y > .97 || root.z > .58) len *= .68;
+        vec3 transformed = root + len * (position.x * .15 * side +
+          position.y * (.72 * comb + .6 * normal)) - normal * .0005;
+        tip = position.y * (.7 + .6 * noise.y);
+      `);
+      shader.fragmentShader = 'varying float tip;\n' + shader.fragmentShader
+        .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);')
+        .replace('#include <output_fragment>', `
+          float rim = pow(1. - abs(dot(normal, normalize(vViewPosition))), 2.);
+          outgoingLight *= .83 + tip * .44;
+          outgoingLight += vec3(.25, .19, .13) * rim * tip;
+          #include <output_fragment>
+        `);
+    };
+    const fur = new T.SkinnedMesh(geo, material);
+    fur.name = skin.name + ' fur';
+    fur.bind(skin.skeleton, skin.bindMatrix);
+    fur.receiveShadow = true;
+    skin.add(fur);
+  }
+  for (const skin of coat) groom(skin);
+
+  // Brass leash ring sewn to the fork in the harness. Transform the socket
+  // from rest space into the chest bone's frame before the mixer takes over.
+  const chest = bone('chest');
+  if (chest) {
+    const ring = new T.Mesh(new T.TorusGeometry(.044, .009, 8, 32),
+      new T.MeshPhongMaterial({color: '#f8bd52', specular: '#ffe59e', shininess: 28}));
+    ring.position.set(0, .459, .545);
+    ring.rotation.x = .43;
+    hero.add(ring);
+    chest.attach(ring);
+  }
 
   let current = '';
   let wasGrounded = true;
@@ -119,7 +185,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     facing.x = x;
     facing.z = z;
   }
-  function pose(player, dt, gazeYaw = 0) {
+  function pose(player, dt, gazeYaw = 0, greeting = false) {
     if (dt <= 0) return;
     const speed = player.speed;
     remaining = Math.max(0, remaining - dt);
@@ -137,7 +203,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     } else if (current === 'sniff' && !busy) next = 'discover';
     else if (busy) next = current;
     else if (lastSpeed > .45) next = 'brake';
-    else if (player.idle > 3 || player.stay) next = 'sit';
+    else if (!greeting && (player.idle > 3 || player.stay)) next = 'sit';
     play(next, reducedMotion ? 0 : .12);
     const playing = actions.get(current);
     if (playing) {
@@ -173,6 +239,15 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
       turn(barkRig.head, -.2 * lift);
       turn(barkRig.jaw, .5 * woof);
       for (const ear of barkRig.ears) turn(ear, .25 * lift);
+    }
+    // Tilt about the long axis of the skull. Keep the jaw and the two ears
+    // together even when the visitor interrupts her greeting with a bark.
+    if (greeting && barkRig.head) {
+      const head = barkRig.head;
+      const before = popped.get(head)?.before || head.quaternion.clone();
+      const tilt = reducedMotion ? .21 : .14 + .13 * Math.cos(expressionTime * 1.8);
+      head.rotateY(tilt);
+      popped.set(head, {before, after: head.quaternion.clone()});
     }
     if (gazeYaw && barkRig.neck) {
       // Follow the ducks around the town's vertical axis with her neck, leaving

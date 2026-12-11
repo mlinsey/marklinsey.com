@@ -8,14 +8,14 @@
     lens: {
       x: -2.35,
       z: 7.4,
-      title: 'A Different Lens',
-      line: 'Look through with me: the same flower, redrawn by each pane. I’m exploring a layer that changes how an Android app looks while you use it. Tsuki, it’s still the same flower.'
+      title: 'Just What You Came For',
+      line: 'Each little screen is a suggested video. Lens reads what you want to watch and hides the ones that wander off topic. If only it worked on squirrels.'
     },
     lanternos: {
       x: -2.35,
       z: 6.7,
       title: 'A Little More Quiet',
-      line: 'LanternOS is my brilliant dumbphone: an intentional, agent-first Android launcher with focus modes and calm digests. Put it away and listen. Tsuki, what can you hear in the garden?'
+      line: 'I call LanternOS my brilliant dumbphone. In Wind Down mode it can hold the chatter for a morning digest. Even the message about the stick.'
     }
   };
   const pine = '#355a53',
@@ -138,13 +138,53 @@
       S(wheel, K.glass([rose, '#73c1bb', gold][i], 0.43), 0.38, x, y, 0.055, 1, 1, 0.13);
     }
     S(wheel, gold, 0.12, 0, 0, 0.06);
+    // Three miniature video suggestions on the eaves. Turning the wheel
+    // folds away both distractions and leaves the matching relief on show.
+    const filters = [
+      { label: 'Focus', tag: 'ROSE LENS', intent: 'Grow flowers', video: 'Daisies from seed' },
+      { label: 'Calm', tag: 'SEAFOAM LENS', intent: 'Fall asleep', video: 'Rain on the greenhouse roof' },
+      { label: 'Warm', tag: 'AMBER LENS', intent: 'Make coffee', video: 'Pull a shot with BeanMap' },
+    ];
+    const screens = filters.map(({label}, i) => {
+      const screen = G(rig, (i - 1) * 0.91, 3.13, 1.06);
+      screen.name = 'LensVideo' + label;
+      B(screen, gold, 0.86, 0.55, 0.08, 0, 0, 0);
+      B(screen, pine, 0.79, 0.48, 0.04, 0, 0, 0.05);
+      cut(screen, linen, [[-0.30, -0.07], [-0.19, 0], [-0.30, 0.07]], 0.035, 0, 0, 0.09);
+      if (i === 0) {
+        for (let j = 0; j < 6; j++) {
+          const a = j * pi / 3;
+          S(screen, '#ff978a', 0.08, 0.1 + 0.105 * Math.cos(a), 0.105 * Math.sin(a), 0.11, 1, 1, 0.6);
+        }
+        S(screen, gold, 0.086, 0.1, 0, 0.14);
+      } else if (i === 1) {
+        for (const dx of [-0.11, 0, 0.11]) {
+          S(screen, linen, 0.095, 0.1 + dx, dx === 0 ? 0.11 : 0.06, 0.11);
+          B(screen, '#73c1bb', 0.04, 0.105, 0.04, 0.08 + dx, -0.12, 0.1).rotation.z = -0.38;
+        }
+      } else {
+        R(screen, linen, 0.082, 0.025, 0.235, 0, 0.11);
+        C(screen, '#ffc966', 0.16, 0.11, 0.21, 0.065, -0.016, 0.13, 12);
+        C(screen, walnut, 0.14, 0.14, 0.017, 0.065, 0.092, 0.13, 12);
+        B(screen, linen, 0.41, 0.037, 0.14, 0.075, -0.14, 0.13);
+      }
+      return screen;
+    });
+    function filterVideos(selected, ease) {
+      screens.forEach((screen, i) => {
+        const keep = selected === null || i === selected;
+        const angle = keep ? 0 : pi / 2;
+        screen.rotation.x += (angle - screen.rotation.x) * ease;
+        screen.visible = keep || angle - screen.rotation.x > 0.02;
+      });
+    }
     block(rig.position.x, rig.position.z, 1.49, true);
-    let locked = null;
+    let locked = null, browsing = false;
     return stage(
       'lens',
       rig,
       2,
-      (t) => (wheel.rotation.z = 0.09 * Math.sin(t)),
+      (t) => { if (!browsing) wheel.rotation.z = 0.09 * Math.sin(t); },
       (e) => {
         if (locked !== null) {
           wheel.rotation.z = locked;
@@ -153,23 +193,19 @@
         wheel.rotation.z = -0.12 - 0.18 * phase(e, 0, 0.35) + 2.4 * phase(e, 0.35, 2.25) - 0.09 * phase(e, 2.6, 0.48);
       },
       () => {
-        const filters = [
-          { label: 'Focus', tag: 'ROSE LENS', angle: 0, note: 'Focus view: strips away the clutter.' },
-          { label: 'Calm', tag: 'SEAFOAM LENS', angle: (2 * pi) / 3, note: 'Calm view: softens every loud card.' },
-          { label: 'Warm', tag: 'AMBER LENS', angle: (4 * pi) / 3, note: 'Warm view: easy on the eyes at night.' },
-        ];
         const bubble = K.bubble(rig, 0, 4.15, 0.2, 2.1);
         let api, current = 0, targetAngle = 0;
         function choose(i) {
           current = i;
-          targetAngle = filters[i].angle;
+          targetAngle = i * 2 * pi / 3;
           bubble.userData.say(filters[i].tag);
-          api.say(filters[i].note + ' Bark to lock this lens.');
+          api.say('“' + filters[i].intent + '” keeps “' + filters[i].video + '.” Bark to lock it in.');
         }
         return {
-          heading: 'Swap the rendering lens.',
+          heading: 'Filter Tsuki’s video suggestions.',
           start(controls) {
             api = controls;
+            browsing = true;
             locked = null;
             api.buttons(filters.map((f, i) => ({ label: f.label, name: 'Try the ' + f.label + ' lens', press: () => choose(i) })));
             choose(0);
@@ -179,16 +215,18 @@
             locked = targetAngle;
             bubble.userData.say('LOCKED!');
             api.sound('ding');
-            api.win(filters[current].label + ' lens locked. Same app underneath, your view on top.');
+            api.win('Now playing “' + filters[current].video + '.” Two distractions tucked away.');
           },
           pose(dt) {
-            if (api.reduced) wheel.rotation.z = targetAngle;
-            else wheel.rotation.z += (targetAngle - wheel.rotation.z) * Math.min(1, dt * 8);
+            const ease = api.reduced ? 1 : Math.min(1, dt * 10);
+            filterVideos(current, ease);
+            wheel.rotation.z += (targetAngle - wheel.rotation.z) * ease;
           },
           stop(reason) {
             bubble.userData.say('');
-            if (reason !== 'win') locked = null;
-            else wheel.rotation.z = targetAngle;
+            browsing = false;
+            filterVideos(reason === 'win' ? current : null, 1);
+            wheel.rotation.z = reason === 'win' ? targetAngle : 0;
           },
         };
       }

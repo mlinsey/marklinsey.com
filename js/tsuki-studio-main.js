@@ -13,21 +13,21 @@
   };
   const copy = {
     'blog': ["The Morning Edition",
-      "Good nose, Tsuki. You found the cork! I’ll catch the note while you two watch the next sheet come off my press. Even the false starts make it into the blog."],
+      "The ink is still wet. If you find a paw print halfway down a page, that’s how my editor says it’s ready to publish."],
     'lantern-reader': ["A Feed You Chose",
-      "That’s the trick, you two: I made the algorithm something you can edit yourself. Slide the filters and watch which stories reach us. Tsuki, your lamp is the warm one."],
+      "Lantern Reader rewrites clickbait, too. “You won’t BELIEVE what’s in this pocket!” becomes “One biscuit.” Still front-page news around here."],
     'lantern-podcasts': ["Five Stories, One Little Orchestra",
-      "Headphones on, Tsuki. Each of my daily shows is about ten minutes: five stories and the reactions in one niche. You two listen for the hand-off between the horns."],
+      "Five horns, one per story. The wren likes to conduct the reactions too, but Tsuki insists that listeners can do that part themselves."],
     'ownthread': ["The Biscuit Pocket",
-      "See that seam lift, you two? I sewed a biscuit pocket into the coat. Tsuki, who told you which one?"],
+      "There’s your biscuit pocket. For a real coat, Ownthread puts the measurements and sewing instructions into a tech pack for a designer to check."],
     'beanmap': ["Verified House Shot",
-      "That’s a clean pull, you two. Every BeanMap entry pairs the shop’s house espresso with the machine on the bar — and keeps the evidence log open. Decaf foam for Tsuki."],
+      "A café can swap its machine or change beans overnight. That’s why I keep the sources with the café on Espresso Map. Tsuki checks the water bowl daily."],
     'tsukiland': ["The Town Inside the Town",
-      "Look closely, you two: every lantern and roof in TsukiLand fits right on this table. Static files, zero server, and a courtyard toy around every corner. Easy on the tiny windmill, Tsuki."],
+      "All this fits in a folder of files you can open in a browser. The windmill still turns with the internet unplugged."],
     'hq': ["One Bell, Whole Crew",
-      "You rang once, Tsuki, and my AI crew came to the workbench. The human team is still just me. Our job is making tools that let you two choose what shows up online."],
+      "One ring brings my AI crew to the workbench. Two rings would be lunch, but Tsuki swears she heard three. Apparently that means second lunch."],
     'github': ["The Public Merge",
-      "Nice merge, you two. Most of my code lives in private repos, but this public bucket is yours to browse on GitHub. Tsuki, I’ll hold the rope while our octopus does the lifting."],
+      "Two branches, one merge. You can read the source for this whole town on GitHub. Our octopus has eight arms and still prefers to use a fork."],
   };
   function performance(id, x, z, animate) {
     let elapsed = -1;
@@ -232,6 +232,7 @@
     const lamps=[], sliders=[], leaves=[], pools=[], halos=[];
     const feeds = ['Field', 'Letters', 'Tides'];
     const headlines = ['Squirrel denies everything', 'Dear Dog, please return my stick', 'Puddle reaches record depth'];
+    const rules = ['Follow the squirrel investigation', 'Show me letters to the editor', 'Track the water level'];
     const lit=[glow('#ffcf81'),glow('#ffdc90'),glow('#9bf2d1')];
     const dim = mat('#68766e');
     let selected = null;
@@ -302,7 +303,7 @@
     function tune(index) {
       selected = index;
       headline.userData.say(headlines[index]);
-      api.say(feeds[index] + ' · “' + headlines[index] + '.” Bark to subscribe.');
+      api.say('“' + rules[index] + '” finds “' + headlines[index] + '.” Bark to save this rule.');
     }
     exhibit.toy = {
       heading: 'Edit Tsuki’s morning feed.',
@@ -312,7 +313,7 @@
         tune(0);
       },
       update(dt, io) {
-        if (io.barks) api.win('Subscribed to ' + feeds[selected] + '. Delivery by good nose.');
+        if (io.barks) api.win('Rule saved for ' + feeds[selected] + '. Delivery by good nose.');
       },
       pose() { pose(3, 0); },
       stop(reason) {
@@ -520,7 +521,7 @@
     cut(flap,'#507d70',[[-.21,0],[.21,0],[.205,-.095],[.03,-.17],[-.20,-.12]],.032,0,0,.055);
     block(x-.7*cos(.25)-.12*sin(.25),z-.7*sin(.25)+.12*cos(.25),.79,true);
     block(x+.84*cos(.25)-.4*sin(.25),z+.84*sin(.25)+.4*cos(.25),.69,true);
-    batch(p,[reed,shuttle,button,hanger,flap,treat]);
+    batch(p,[reed,shuttle,button,hanger,pocket,flap,treat]);
     function pose(s,t) {
       const roll=phase(s,0,1), beat=sin(phase(s,.65,2.19)*PI*6), swing=phase(s,1.38,2.69), open=phase(s,2.65,3.2);
       const buttonX=-.16*roll, buttonZ=2.22-2*roll;
@@ -535,6 +536,15 @@
     }
     const exhibit = performance('ownthread',x+.4,z,pose);
     const spots = [{x:1.6,z:6.65,lx:x,lz:z}, {x:5.15,z:6.65,lx:x,lz:z}];
+    // Unroll a tailor’s measure across the paving from whichever pin she finds first.
+    const tape = G(g);
+    tape.name = 'PocketMeasure';
+    tape.visible = false;
+    const length = spots[1].x - spots[0].x - .68;
+    B(tape, '#ffce61', length, .012, .18, length / 2, 0, 0);
+    for (let i = 0; i <= 30; i++)
+      B(tape, ink, .018, .008, i % 5 ? .065 : .13, i * length / 30, .01, .018);
+    Kit.batchScenery(tape);
     const buttons = spots.map((spot, i) => {
       const pin = G(g, spot.x, .055, spot.z);
       const enamel = C(pin,i ? jade : coral,.36,.36,.045,0,0,0,20);
@@ -543,13 +553,14 @@
       return enamel;
     });
     const fitting = Kit.bubble(p, .65, 3.55, .3, 2);
-    let api, first;
+    let api, first, unrolled;
     exhibit.toy = {
       heading: 'Pace out a biscuit pocket.',
       spots,
       start(controls) {
         api = controls;
         first = -1;
+        unrolled = 0;
         fitting.userData.say('HOW WIDE?');
         api.say('Walk between the two sewing buttons. The tailor measures in dog steps.');
         api.buttons(['Red button','Green button'].map((label,i) => ({label, name:'Walk to the ' + label.toLowerCase(), press:() => api.walkTo(i)})));
@@ -561,6 +572,8 @@
         }
         if (first < 0) {
           first = io.near;
+          tape.position.set(spots[first].x + (first ? -.34 : .34), .065, spots[first].z);
+          tape.rotation.y = first ? PI : 0;
           buttons[first].material = gold;
           fitting.userData.say('PIN HERE');
           api.say('First pin in. Walk to the other button to set the width.');
@@ -570,11 +583,17 @@
           api.win('One dog-length pocket. For a perfectly ordinary biscuit, obviously.');
         }
       },
-      pose() {
+      pose(dt) {
+        if (first >= 0) {
+          unrolled = api.reduced ? 1 : Math.min(1, unrolled + dt * 1.5);
+          tape.visible = unrolled > 0;
+          tape.scale.x = unrolled;
+        }
         hanger.rotation.y = first < 0 ? -.36 : first === 0 ? -.65 : .35;
       },
       stop(reason) {
         fitting.userData.say('');
+        tape.visible = false;
         buttons[0].material = mat(coral);
         buttons[1].material = mat(jade);
         pocket.scale.x = reason === 'win' ? 1.45 : 1;
@@ -871,10 +890,26 @@
     B(board,oak,.08,1.24,.08,.52,.62,0);
     print(board,'BEANMAP','MANHATTAN',1.02,.52,0,1.12,.04,true);
     B(board,'#284644',1.02,.58,.08,0,.52,0);
+    const streets = art(384, 208, c => {
+      c.fillStyle = '#527f79';
+      c.fillRect(0, 0, 384, 208);
+      c.translate(192,104);
+      c.rotate(-.41);
+      c.fillStyle = '#e2bf86';
+      c.fillRect(-139,-200,370,400);
+      c.fillStyle = '#fff3cb';
+      for (let i = -6; i <= 6; i++) {
+        c.fillRect(i * 50 + 20, -200, 6, 400);
+        c.fillRect(-139, i * 31, 370, 4);
+      }
+    });
+    PL(board, streets, .98, .54, 0, .52, .045);
+    // Espresso Map field notes (NYC records 50044781, 50170362, 40957726).
+    // The years date the machine reports. Today's bar may have changed.
     const shops=[
-      {label:'Chelsea', bean:'House Blend · La Marzocco Linea PB', x:-.30, y:.58},
-      {label:'SoHo', bean:'Ethiopia Washed · Slayer Steam', x:0, y:.46},
-      {label:'Village', bean:'Dark Roast · Faema E61 Lever', x:.30, y:.62},
+      {label:'Chelsea', bean:'Terremoto · rotating single origins · Strada X (2024)', x:-.30, y:.65},
+      {label:'SoHo', bean:'La Cabra · seasonal espresso · Mavam undercounter (2023)', x:.21, y:.37},
+      {label:'West Village', bean:'Joe Coffee · The Waverly · Linea (2025)', x:-.06, y:.51},
     ];
     const litPin=glow('#ffcd62'), dimPin=mat('#9c5c3e');
     const pins=shops.map(shop=>{
@@ -914,10 +949,10 @@
       chosen=i;
       const shop=shops[i];
       note.userData.say(shop.label.toUpperCase());
-      api.say(shop.label + ' · ' + shop.bean + '. Bark to pull & log the shot.');
+      api.say(shop.bean + '. Bark to pull a shot.');
     }
     exhibit.toy={
-      heading:'Log a neighborhood espresso.',
+      heading:'Taste the Manhattan field notes.',
       start(controls) {
         api=controls;
         pulled=false;
@@ -929,7 +964,7 @@
         pulled=true;
         note.userData.say('VERIFIED!');
         api.sound('ding');
-        api.win('Logged ' + shops[chosen].label + ' in BeanMap. Decaf foam for Tsuki.');
+        api.win('One shot from ' + shops[chosen].label + '. Fresh water for the tasting assistant.');
       },
       pose() {
         lever.rotation.x=pulled ? 1.05 : .15;

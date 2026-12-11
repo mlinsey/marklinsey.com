@@ -11,6 +11,29 @@ window.Paintings = (() => {
     for (let i = 0; i <= steps; i++) rect(g, color, x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps, w, w);
   };
   const ART = {
+    beanmap(g) {
+      bands(g, ['#7eb7a3', '#689e86', '#945938']);
+      disc(g, '#52382c', 46, 58, 31, .21);
+      disc(g, '#fff0cd', 67, 37, 11); disc(g, '#689e86', 67, 37, 6);
+      disc(g, '#ffe6b6', 44, 32, 22); rect(g, '#ffe6b6', 22, 26, 44, 10);
+      disc(g, '#fff7da', 44, 26, 22, .42); disc(g, '#794327', 44, 26, 18, .36);
+      for (const x of [34, 43, 52]) {
+        line(g, '#fff2cd', x, 15, x + 3, 10, 2); line(g, '#fff2cd', x + 3, 10, x, 5, 2);
+      }
+    },
+    tsukiland(g) {
+      bands(g, ['#377eaf', '#92cee4', '#7fa247']);
+      disc(g, '#ffde80', 74, 16, 10);
+      for (const x of [30, 66]) {
+        disc(g, '#514949', x, 24, 9, 1.7); disc(g, '#c68879', x, 24, 5, 1.8);
+      }
+      disc(g, '#756565', 48, 41, 26, .85);
+      for (const x of [35, 61]) {
+        disc(g, '#201c1c', x, 39, 5); disc(g, '#fff2cd', x - 1, 37, 2);
+        disc(g, '#443936', x < 48 ? 42 : 54, 50, 9);
+      }
+      disc(g, '#171821', 48, 46, 6, .6);
+    },
     blog(g) {
       bands(g, ['#f7dfae', '#f3d49a', '#eec98a']);
       rect(g, '#8fd0f5', 62, 6, 26, 22); rect(g, '#fff6dc', 62, 16, 26, 2); rect(g, '#fff6dc', 74, 6, 2, 22);
@@ -67,11 +90,14 @@ window.Paintings = (() => {
       for (const [x, y] of [[33, 9], [51, 9], [63, 15], [45, 21]]) { rect(g, '#e2433f', 22 + x - 21, y + 1, 4, 4); rect(g, '#fffaf0', 23 + x - 21, y + 2, 2, 2); }
     },
     commander(g) {
-      bands(g, ['#25304a', '#2d3a58']);
-      rect(g, '#0c1410', 10, 10, 76, 52); rect(g, '#3a465e', 10, 10, 76, 7);
-      rect(g, '#ff6b5e', 13, 12, 3, 3); rect(g, '#ffd15c', 18, 12, 3, 3); rect(g, '#7ee787', 23, 12, 3, 3);
-      line(g, '#7ee787', 16, 24, 21, 28, 2); line(g, '#7ee787', 21, 28, 16, 32, 2); rect(g, '#7ee787', 26, 31, 8, 2);
-      rows(g, '#3f9a55', 16, 40, 40, 5, 4); rect(g, '#e2433f', 66, 40, 4, 4); rect(g, '#e2433f', 72, 46, 4, 4); rect(g, '#79c0ff', 64, 50, 4, 4);
+      bands(g, ['#85c4e3', '#bae1e2', '#91ac66']);
+      rect(g, '#324351', 46, 10, 4, 12); disc(g, '#eb694c', 48, 10, 5);
+      rect(g, '#344c5a', 23, 29, 50, 13); rect(g, '#f1b848', 28, 18, 40, 30);
+      rect(g, '#253446', 32, 24, 32, 17);
+      for (const x of [40, 56]) {
+        disc(g, '#78ffe0', x, 32, 4); rect(g, '#334656', x - 6, 49, 12, 12);
+      }
+      rect(g, '#e18c3f', 33, 44, 30, 11); rect(g, '#fff1b1', 42, 46, 12, 4);
     },
     crash(g) {
       bands(g, ['#8fd0f5', '#aadcf6', '#c9e9f7', '#e8f4e0']);
@@ -116,7 +142,7 @@ window.Paintings = (() => {
       rect(g, '#fff6dc', 44, 32, 8, 8); line(g, '#1a1030', 0, 71, 42, 40); line(g, '#1a1030', 95, 71, 53, 40);
       rect(g, '#e2433f', 43, 30, 10, 2);
     },
-    dumbphone(g) {
+    lanternos(g) {
       bands(g, ['#c9eeda', '#b3e4cb', '#9fdabd']);
       rect(g, '#7fb89c', 30, 60, 40, 4); rect(g, '#2f3340', 55, 4, 4, 10); rect(g, '#2f3340', 34, 12, 28, 50); rect(g, '#454a5c', 36, 14, 24, 46);
       rect(g, '#a8dc8a', 39, 17, 18, 13); rect(g, '#2f3340', 42, 21, 6, 2); rect(g, '#2f3340', 42, 25, 10, 2);

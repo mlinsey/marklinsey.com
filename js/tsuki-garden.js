@@ -63,10 +63,161 @@ window.TsukiGarden = (() => {
         #include <begin_vertex>
         vec2 field = instanceMatrix[3].xz;
         float gust = sin(dot(field, vec2(.57, .28)) - breeze * 1.7);
-        transformed.x += (gust + .4) * position.y * position.y * .42;
+        // The taller flower stalks flex at the base, carrying their petals together.
+        float bend = min(position.y, .48);
+        transformed.x += (gust + .4) * bend * bend * .42;
       `);
     };
     return material;
+  }
+
+  // Build a rosette, a spire of blue flowers or a single cupped bloom. Local
+  // +Z is the sunward side, so we can turn the faces toward the path.
+  function borderPlant(kind) {
+    const positions = [], colors = [], faces = [];
+    function point(x, y, z, tint) {
+      const color = new T.Color(tint);
+      colors.push(color.r, color.g, color.b);
+      return positions.push(x, y, z) / 3 - 1;
+    }
+    const leaves = kind === 'leaves';
+    const root = point(0, 0, 0, '#254e32');
+    const stemHeight = kind === 'spire' ? .84 : .67;
+    if (!leaves) {
+      const up = point(0, stemHeight, .04, '#88a442');
+      const left = point(-.012, 0, -.008, '#365930');
+      const right = point(.012, 0, -.008, '#365930');
+      faces.push(left, right, up, right, root, up, root, left, up);
+    }
+    // Each leaf has a raised, pale rib. Tilt successive blades out from the stem.
+    for (let i = 0; i < (leaves ? 11 : 4); i++) {
+      const a = i * 2.4, dx = Math.cos(a), dz = Math.sin(a);
+      const h = leaves ? 0 : .08 * i;
+      const base = leaves ? root : point(0, h, h * .04 / stemHeight, '#487339');
+      const w = i % 2 ? .021 : .048;
+      const r = leaves ? .30 - .02 * i : .17;
+      const rise = leaves ? .21 + .03 * i : .14;
+      const middle = h + rise * .79;
+      const l = point(dx * r * .43 - dz * w, middle, dz * r * .43 + dx * w, '#557f32');
+      const m = point(dx * r * .38, middle + .032, dz * r * .38, '#a8c347');
+      const b = point(dx * r * .43 + dz * w, middle, dz * r * .43 - dx * w, '#719835');
+      const tip = point(dx * r, h + rise, dz * r, i % 2 ? '#bfd84e' : '#a5c340');
+      faces.push(base, l, m, base, m, b, m, l, tip, m, tip, b);
+    }
+    if (kind === 'spire') {
+      // Small bells climb the stem in a spiral, fading to lilac at the tip.
+      for (let i = 0; i < 15; i++) {
+        const dx = Math.sin(i * 2.4), dz = Math.cos(i * 2.4);
+        const y = .39 + .033 * i, r = .10 - .0044 * i;
+        const base = point(0, y - .05, (y - .05) * .04 / stemHeight, '#39308f');
+        const l = point(r * (dx - dz * .66), y, .04 + r * (dz + dx * .66), '#504cea');
+        const b = point(r * (dx + dz * .66), y, .04 + r * (dz - dx * .66), '#5869ff');
+        const tip = point(dx * r * .49, y + .064, .04 + dz * r * .49, '#bbbaff');
+        faces.push(base, l, b, base, b, tip, base, tip, l, l, tip, b);
+      }
+    } else if (!leaves) {
+      const poppy = kind === 'poppy';
+      const count = poppy ? 6 : 11;
+      const rim = poppy ? '#f23925' : '#efe8d9';
+      const lip = poppy ? '#ff6d4e' : '#fff9ec';
+      // Tilt the whole corolla towards the lane, including the dome of pollen.
+      const petal = (a, length, side, depth, tint) => {
+        const x = length * Math.cos(a) - side * Math.sin(a);
+        const y = length * Math.sin(a) + side * Math.cos(a);
+        return point(x, .67 + .8 * y + .6 * depth, .04 - .6 * y + .8 * depth, tint);
+      };
+      const pollen = petal(0, 0, 0, .046, poppy ? '#52333d' : '#ffdb40');
+      const edge = [];
+      for (let i = 0; i < count; i++) {
+        const a = i * Math.PI * 2 / count;
+        const w = poppy ? .078 : .023;
+        const length = .133 + .01 * Math.cos(i * 4);
+        const cup = poppy ? .061 : -.004;
+        const base = petal(a, .012, 0, 0, poppy ? '#8a2034' : '#e4bf7f');
+        const l = petal(a, .086, -w, .018, rim);
+        const b = petal(a, .086, w, .018, rim);
+        const outerL = petal(a, length, -w * .71, cup, lip);
+        const outerR = petal(a, length, w * .71, cup, lip);
+        const end = petal(a, length + .012, 0, cup - .007, lip);
+        faces.push(base, l, b, l, outerL, b, b, outerL, outerR, outerL, end, outerR);
+        edge.push(petal(a, .042, 0, .014, poppy ? '#33192b' : '#ef8b16'));
+      }
+      for (let i = 0; i < count; i++) faces.push(pollen, edge[i], edge[(i + 1) % count]);
+    }
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    geometry.setIndex(faces);
+    geometry.computeVertexNormals();
+    return geometry;
+  }
+
+  function borders(scene, height, entrance, paths, meadow) {
+    const random = window.Play.kit.mulberry(751);
+    const beds = {leaves: [], daisy: [], spire: [], poppy: []};
+    const flowers = ['daisy', 'spire', 'poppy', 'daisy'];
+    const species = () => flowers[Math.floor(random() * flowers.length)];
+    const transform = new T.Object3D();
+    function plant(kind, x, z, yaw, scale) {
+      transform.position.set(x, height(x, z) - .025, z);
+      transform.rotation.y = yaw;
+      transform.scale.set(scale, scale * (.8 + random() * .4), scale);
+      transform.updateMatrix();
+      beds[kind].push(transform.matrix.clone());
+    }
+    // A pair of curved beds frames the first view. Leave a clear walk to the
+    // gate, with the tall flowers behind the low, spilling edge of leaves.
+    const dx = Math.cos(entrance.heading), dz = Math.sin(entrance.heading);
+    for (const side of [-1, 1]) {
+      let kind = species();
+      for (let i = 0; i < 62; i++) {
+        const along = i * .15 - 8.7;
+        if (random() < .24) kind = species();
+        for (let row = 0; row < 4; row++) {
+          const depth = along + random() * .32;
+          const width = 1.37 + (along + 8.7) * .15 + Math.sin(along * 1.6) * .19 + row * .38 + random() * .5;
+          const x = entrance.x + dz * depth + dx * side * width;
+          const z = entrance.z - dx * depth + dz * side * width;
+          const size = .58 + row * .16 + random() * .5;
+          plant('leaves', x, z, random() * 6.28, size);
+          if (random() < .51) {
+            plant(random() < .8 ? kind : species(), x, z, -entrance.heading - side * .8 + random() * 1.8 - .9, size);
+          }
+        }
+      }
+    }
+    // Smaller drifts along all roads, skipping paths, buildings and junctions.
+    for (const [ax, az, bx, bz] of paths) {
+      const length = Math.hypot(bx - ax, bz - az);
+      const ux = (bx - ax) / length, uz = (bz - az) / length;
+      for (const side of [-1, 1]) {
+        for (let d = 1; d < length; d += 2.5 + random() * 4) {
+          const kind = species();
+          for (let i = 0; i < 4; i++) {
+            const offset = side * (2.1 + random() * .7), along = d + random() * 1.45;
+            const x = ax + ux * along - uz * offset, z = az + uz * along + ux * offset;
+            if (!meadow(x, z)) continue;
+            plant('leaves', x, z, random() * 6.28, .65 + random() * .45);
+            if (i % 2) plant(kind, x, z, random() * 6.28, .60 + random() * .55);
+          }
+        }
+      }
+    }
+    const material = plantMaterial();
+    for (const [kind, matrices] of Object.entries(beds)) {
+      const plants = new T.InstancedMesh(borderPlant(kind), material, matrices.length);
+      plants.name = 'Roadside ' + kind;
+      matrices.forEach((matrix, i) => {
+        plants.setMatrixAt(i, matrix);
+        if (kind === 'daisy') {
+          // Only yaw varies, so the Y diagonal gives the height of each daisy.
+          const gold = matrix.elements[5] < .92 && random() < .63;
+          plants.setColorAt(i, new T.Color(gold ? '#ffcd40' : '#ffffff'));
+        }
+      });
+      plants.receiveShadow = true;
+      scene.add(plants);
+    }
   }
 
   // Each spray has depth and a visible woody fork. Painted cutouts overlap
@@ -122,5 +273,5 @@ window.TsukiGarden = (() => {
     crownTemplates.set(amber, template);
     parent.add(template.clone());
   }
-  return { plantGeometry, plantMaterial, crown };
+  return { plantGeometry, plantMaterial, crown, borders };
 })();

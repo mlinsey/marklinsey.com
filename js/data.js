@@ -6,7 +6,7 @@ window.SITE = {
       "name": "Ownthread",
       "district": "main",
       "status": "live",
-      "blurb": "Design your own clothes online. Describe a garment and it becomes a tech pack a factory can sew.",
+      "blurb": "Describe a garment and see a preview. For supported designs, Ownthread drafts a tech pack with measurements and sewing instructions for a technical designer to check.",
       "links": [
         {
           "label": "ownthread.com",
@@ -19,7 +19,7 @@ window.SITE = {
       "name": "BeanMap",
       "district": "main",
       "status": "live",
-      "blurb": "A city-by-city directory of the house espresso and espresso machine at each coffee shop, starting in Manhattan — with public evidence logs.",
+      "blurb": "BeanMap is the town café for Espresso Map. Look up a café’s house espresso and machine, then check the sources behind the listing. It started in Manhattan and now spans cities across the US and Canada.",
       "links": [
         {
           "label": "Visit Espresso Map",
@@ -32,7 +32,7 @@ window.SITE = {
       "name": "TsukiLand",
       "district": "main",
       "status": "live",
-      "blurb": "This personal homepage: a hilltop town with a playable courtyard for each project, explored as Tsuki the French bulldog.",
+      "blurb": "My homepage is a hilltop town. Walk Tsuki the French bulldog from one project to the next, play the courtyard games and sniff out eight hidden biscuits.",
       "links": [
         {
           "label": "GitHub",
@@ -45,7 +45,7 @@ window.SITE = {
       "name": "The Gazette",
       "district": "main",
       "status": "log",
-      "blurb": "The blog. Notes on what I am building, including the bits that go sideways.",
+      "blurb": "Notes from my workbench, including the bits that go sideways.",
       "links": [
         {
           "label": "All entries",
@@ -58,7 +58,7 @@ window.SITE = {
       "name": "Superfast Jellyfish",
       "district": "main",
       "status": "live",
-      "blurb": "The one-person company behind most of this town. Mission: give people more control over what they see online.",
+      "blurb": "My one-person company. I build tools that give people more control over what they see online.",
       "links": [
         {
           "label": "superfastjellyfish.org",
@@ -79,7 +79,7 @@ window.SITE = {
       "name": "The Source Well",
       "district": "main",
       "status": "live",
-      "blurb": "Guards the source. Most projects live in private repos, but the public front door is here.",
+      "blurb": "The public side of my GitHub account. Most of my projects live in private repositories.",
       "links": [
         {
           "label": "github.com/mlinsey",
@@ -92,7 +92,7 @@ window.SITE = {
       "name": "Lantern Reader",
       "district": "lantern",
       "status": "live",
-      "blurb": "A news reader with an algorithm you can edit yourself.",
+      "blurb": "Write rules for your news feed in plain English. Lantern Reader ranks stories, rewrites clickbait headlines and flags weak claims.",
       "links": [
         {
           "label": "lanternreader.com",
@@ -105,7 +105,7 @@ window.SITE = {
       "name": "Lantern Podcasts",
       "district": "lantern",
       "status": "live",
-      "blurb": "Daily shows, about ten minutes each, every one on a single niche: the day's top five stories and the reactions to them.",
+      "blurb": "Each daily show covers one niche in about ten minutes. Five stories, five reactions and enough time to finish your coffee.",
       "links": [
         {
           "label": "lanternpodcasts.com",
@@ -118,21 +118,21 @@ window.SITE = {
       "name": "LanternOS",
       "district": "lantern",
       "status": "active",
-      "blurb": "The brilliant dumbphone: an intentional, agent-first Android launcher and personal app shell with focus modes, a voice agent bar, and calm notification digests."
+      "blurb": "An Android launcher with a voice assistant. Pick a focus mode, give yourself a timed pass to an app or save notifications for a quiet digest."
     },
     {
       "id": "lens",
       "name": "Lens",
       "district": "lantern",
       "status": "active",
-      "blurb": "An Android experiment: a rendering layer you control, sitting on top of any app."
+      "blurb": "Tell Lens what you came to YouTube for. This browser extension hides unrelated video suggestions in Chrome on desktop and Vivaldi on desktop and Android."
     },
     {
       "id": "crossboard",
       "name": "Crossboard",
       "district": "workshop",
       "status": "live",
-      "blurb": "Chess, shogi, and xiangqi paired on one board. Shogi drops captured pieces back in; chess and xiangqi captures stay gone.",
+      "blurb": "Pair two armies from chess, shogi and xiangqi on one board. Only the shogi player can bring captured pieces back into play. Play side by side or send a match link.",
       "links": [
         {
           "label": "Play Crossboard",
@@ -149,7 +149,7 @@ window.SITE = {
       "name": "Commander",
       "district": "workshop",
       "status": "live",
-      "blurb": "A 3D real-time strategy game in the browser that you command by voice and natural language. Shout at your army. It mostly listens.",
+      "blurb": "A 3D real-time strategy game you command by voice or text in the browser. Build a base, gather scrap and face off against a swarm of toy robots.",
       "links": [
         {
           "label": "Play Commander",
@@ -162,7 +162,7 @@ window.SITE = {
       "name": "Crash School",
       "district": "workshop",
       "status": "active",
-      "blurb": "Self-built crash courses, graded by an LLM.",
+      "blurb": "I build short courses for myself, do the homework and let an AI grader mark it up.",
       "items": [
         {
           "name": "Crash Research",
@@ -174,7 +174,7 @@ window.SITE = {
         },
         {
           "name": "Crash Atelier",
-          "blurb": "Fashion school compressed into twelve weeks."
+          "blurb": "Twelve weeks of fashion design in New York. I make a tech pack one page at a time, then compare it to Ownthread’s for the same garment."
         },
         {
           "name": "Crash iOS",
@@ -187,7 +187,7 @@ window.SITE = {
       "name": "MyBench",
       "district": "workshop",
       "status": "live",
-      "blurb": "My personal benchmark grew into Ownbench, where you compare coding models on your own work. Real tasks, a code review with a little bad advice planted in it, and two blind judges.",
+      "blurb": "MyBench grew into Ownbench. Replay a task from your own pull requests, slip bad advice into a code review and see which coding models push back. Two blind judges score the work.",
       "links": [
         {
           "label": "Open Ownbench",
