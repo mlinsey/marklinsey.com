@@ -700,12 +700,13 @@ window.Town = (() => {
           for (const a of [-.78, .78]) B(review, RED, .66, .11, .05, 0, -.48, .08).rotation.z = a;
         }
       }
-      // A low filing counter closes the front of the judges’ booth.
-      B(court, WOOD, 4.32, .62, .52, 0, .34, -.44);
-      B(court, DWOOD, 4.54, .12, .71, 0, .7, -.44);
+      // Recess the filing counter behind the gap between the two booth colliders.
+      const counter = G(court, 0, 0, -1.16);
+      B(counter, WOOD, 4.32, .62, .52, 0, .34, -.44);
+      B(counter, DWOOD, 4.54, .12, .71, 0, .7, -.44);
       for (const x of [-1.53, -.51, .51, 1.53]) {
-        B(court, '#ac7650', .92, .46, .08, x, .35, -.17);
-        B(court, GOLD, .29, .085, .11, x, .36, -.1);
+        B(counter, '#ac7650', .92, .46, .08, x, .35, -.17);
+        B(counter, GOLD, .29, .085, .11, x, .36, -.1);
       }
       plaque(court, mark, 1.2, 0, 3.2, .1).rotation.x = .2;
       window.TownModels.place(court, 'JudgesScales', 2.48, .04, 1.68, -.48).scale.setScalar(.94);
