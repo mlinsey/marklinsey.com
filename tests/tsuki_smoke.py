@@ -5,7 +5,7 @@
 """Render the standalone town in Chrome: uv run tests/tsuki_smoke.py."""
 from io import BytesIO
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from PIL import Image, ImageChops
 
@@ -65,6 +65,60 @@ def check_list(browser):
     # Legacy #list links redirect cleanly to list.html.
     page.goto((ROOT / "index.html").as_uri() + "#list")
     page.wait_for_url("**/list.html")
+    assert not errors, errors
+
+
+def check_profile(browser):
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto((ROOT / "index.html").as_uri() + "#lantern-reader")
+    page.locator("#guide-open").wait_for()
+    page.evaluate("document.fonts.ready")
+    assert page.locator("#blog-link").is_visible() == page.evaluate("SITE.showBlog")
+    for width in (320, 360, 390, 480, 611, 768, 1280):
+        page.set_viewport_size({"width": width, "height": 800})
+        assert page.evaluate("""() => {
+            const blog = document.querySelector('#blog-link');
+            const fits = [true, false].every(hidden => {
+                blog.hidden = hidden;
+                return [...document.querySelectorAll('.hud > :not([hidden])')].every(el => {
+                    const rect = el.getBoundingClientRect();
+                    return rect.left >= 0 && rect.right <= innerWidth && el.scrollWidth <= el.clientWidth;
+                });
+            });
+            blog.hidden = !SITE.showBlog;
+            return fits;
+        }"""), width
+    page.get_by_role("link", name="CV", exact=True).click()
+    page.get_by_role("heading", name="Mark Linsey").wait_for()
+    page.get_by_role("link", name="Projects", exact=True).click()
+    assert page.url.endswith("cv.html#projects")
+    assert page.locator(".cv-projects li").count() >= 13
+    page.get_by_role("navigation").get_by_text("Contact Mark").click()
+    page.set_viewport_size({"width": 320, "height": 680})
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    assert page.get_by_role("link", name="LinkedIn").get_attribute("href") == "https://www.linkedin.com/in/mark-linsey-a38b773/"
+    assert page.get_by_role("link", name="X", exact=True).get_attribute("href") == "https://x.com/mlinsey"
+    assert page.locator("#email").get_attribute("href") == "mailto:kurage@superfastjellyfish.org"
+    # Keep the draft in a local fragment so the test cannot invoke a real mail app.
+    page.locator("#email").evaluate("el => el.href = '#draft'")
+    page.get_by_label("Your name").fill("T & M")
+    page.get_by_label("Your email").fill("t+dog@example.org")
+    message = page.get_by_label("Message")
+    message.fill("   ")
+    submit = page.get_by_role("button", name="Open email app")
+    submit.click()
+    assert not message.evaluate("el => el.validity.valid")
+    message.fill("Hi! &bcc=example\nCafé #1?")
+    submit.click()
+    page.wait_for_url("**/contact.html#draft?*")
+    query = parse_qs(urlsplit(page.url).fragment.split("?", 1)[1])
+    assert query == {
+        "subject": ["Hello from T & M via TsukiLand"],
+        "body": ["Hi! &bcc=example\r\nCafé #1?\r\n\r\nT & M\r\nt+dog@example.org"],
+    }
+    assert page.locator("#draft-status").is_visible()
     assert not errors, errors
 
 
@@ -1698,7 +1752,7 @@ def check_pointer_focus(browser):
     page.mouse.move(ground["px"], ground["py"])
     page.wait_for_function("p => getComputedStyle(scene).cursor === 'pointer' && matchesGround(p, hover)", arg=ground)
     # A press on the scene clears focus, so Enter cannot follow a stale link.
-    page.get_by_role("link", name="Blog", exact=True).focus()
+    page.get_by_role("link", name="CV", exact=True).focus()
     x, y = page.evaluate("""() => {
         for (let y = 3; y < 80; y += 10)
             for (let x = 200; x < innerWidth - 200; x += 20)
@@ -1756,7 +1810,7 @@ def check_no_script(browser):
     page.route(lambda url: url.startswith(("http:", "https:")), lambda route: route.abort())
     page.goto((ROOT / "index.html").as_uri())
     assert page.locator("#loading").is_hidden()
-    for name in ["Blog", "List"]:
+    for name in ["CV", "Contact Mark"]:
         assert page.get_by_role("link", name=name, exact=True).is_visible()
     fallback = page.locator("p.nogl", has_text="takes JavaScript")
     assert fallback.is_visible()
@@ -1783,6 +1837,8 @@ if __name__ == "__main__":
             check_guide(browser)
         with launch() as browser:
             check_list(browser)
+        with launch() as browser:
+            check_profile(browser)
         with launch() as browser:
             check_landscape_cards(browser)
         with launch() as browser:
@@ -1877,6 +1933,6 @@ if __name__ == "__main__":
             assert "WebGL" in page.locator("#nogl").inner_text()
             for selector in [".controls", ".hud-found", "#loading"]:
                 assert page.locator(selector).is_hidden()
-            for name in ["Blog", "List"]:
+            for name in ["CV", "Contact Mark"]:
                 assert page.get_by_role("link", name=name, exact=True).is_visible()
     print("Directory, town, model loading, input, discoveries, toys and fallback scenarios passed.")

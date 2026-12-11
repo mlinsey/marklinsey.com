@@ -1,4 +1,4 @@
-/* Paper pages: the TsukiLand plain directory (list.html) and The Gazette blog. */
+/* Paper pages: CV, contact, the plain directory and The Gazette. */
 /* Self-hosted Google Fonts latin files, so a visit asks no third party for anything (licences in fonts/OFL.txt). */
 @font-face { font-family: 'Figtree'; src: url(fonts/Figtree.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
 @font-face { font-family: 'Spectral'; src: url(fonts/Spectral-500.woff2) format('woff2'); font-weight: 500; font-display: swap; }
@@ -99,4 +99,125 @@ a { color: inherit; }
 .paper-foot {
   margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--paper-edge);
   font: 500 15px/1.5 var(--ui); color: var(--ink-soft);
+}
+
+/* Mark’s stationery */
+.paper-nav, .profile-head, .cv-section, #letter, .paper:has(.profile-head) .paper-foot {
+  max-width: 44rem;
+}
+.paper-nav {
+  display: flex; align-items: center; gap: clamp(14px, 3vw, 28px); padding: 18px 0;
+  font: 700 16px/1.25 var(--ui); border-bottom: 1px solid var(--paper-edge);
+}
+.paper-nav a { display: flex; align-items: center; min-height: 40px; text-decoration: none; }
+.paper-nav .home { margin-right: auto; gap: 9px; font: 600 21px/1 var(--display); color: var(--ink); }
+.home::before { content: ''; width: 31px; height: 31px; background: url(../assets/icon.svg) center/contain; }
+.profile-head { padding: clamp(34px, 6vw, 60px) 0 0; }
+.profile-head h1 { font-size: clamp(42px, 8.8vw, 68px); }
+.intro { margin: 18px 0 0; font: 500 clamp(19px, 3vw, 22px)/1.42 var(--display); text-wrap: pretty; }
+.postage {
+  float: right; position: relative; width: 122px; height: 145px; margin: 0 6px 12px 86px;
+  transform: rotate(7deg); background: #fff9e9; box-shadow: 1px 3px 6px #50301129;
+}
+.postage::before {
+  content: 'TSUKILAND'; position: absolute; inset: 0; display: grid; align-items: end;
+  font: 700 11px/22px var(--ui); letter-spacing: .17em; color: var(--ink); text-align: center;
+  background: url(../assets/mark-dialogue.webp) 0 0 / 200% auto no-repeat;
+  border: 9px solid #fff9e9; border-bottom-width: 0;
+}
+.postage::after {
+  content: ''; position: absolute; width: 112%; aspect-ratio: 144/70; top: 49%; right: 48%;
+  transform: rotate(-17deg); background: url(../assets/postmark.svg) center/contain no-repeat; opacity: .76;
+}
+.profiles { display: flex; gap: 0 22px; flex-wrap: wrap; margin-top: 12px; font: 700 17px/2.3 var(--ui); }
+.profiles a { overflow-wrap: anywhere; }
+#email { font-weight: 500; }
+#letter {
+  clear: both; position: relative; margin-top: 26px; padding: 34px 30px 26px;
+  background: #fffbef; border: 1px solid var(--paper-edge); border-radius: 4px;
+  box-shadow: 0 4px 0 #ebdfca; font: 700 16px/1.4 var(--ui);
+}
+#letter::before {
+  content: ''; position: absolute; inset: 0 0 auto; height: 7px;
+  background: repeating-linear-gradient(120deg,var(--accent) 0 14px,transparent 14px 24px,var(--teal) 24px 38px,transparent 38px 48px);
+}
+#letter:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+#letter :is(.message,.send,p) { grid-column: 1/-1; }
+#letter :is(input,textarea) {
+  display: block; width: 100%; margin-top: 6px; padding: 10px 12px; background: #fffef9;
+  border: 1px solid #998f7a; border-radius: 5px; color: var(--ink); font: 400 18px/1.4 var(--ui);
+}
+#letter textarea { resize: vertical; min-height: 7em; }
+.send { display: flex; gap: 12px 20px; align-items: center; }
+#letter button {
+  flex-shrink: 0; padding: 13px 18px; color: #fff3d0; background: #143e37; cursor: pointer;
+  border: 1px solid #143e37; border-radius: 9px; font: 700 17px/1.3 var(--ui);
+}
+#letter button:hover { background: var(--teal); }
+#letter button span { margin-left: 8px; }
+#letter p { margin: 0; font: 500 16px/1.4 var(--ui); color: var(--ink-soft); overflow-wrap: anywhere; }
+#draft-status:empty { display: none; }
+.paper :focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+
+.cv-section { scroll-margin-top: 24px; clear: both; margin-top: 40px; font: 400 18px/1.5 var(--ui); }
+.cv-section h2 {
+  display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 16px; padding-bottom: 6px;
+  border-bottom: 2px solid var(--ink); font: 600 32px/1.15 var(--display);
+}
+.cv-section h2 small { font: 600 14px/1.3 var(--ui); color: var(--ink-soft); }
+.cv-section article { position: relative; padding-left: 70px; }
+.cv-section article + article { padding-top: 20px; margin-top: 20px; border-top: 1px dashed var(--paper-edge); }
+.cv-section h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 12px; margin: 0; font: 600 24px/1.2 var(--display); }
+.cv-section time { position: absolute; left: 0; margin-top: 4px; color: var(--teal); font: 700 17px/1.3 var(--ui); }
+.cv-section h3 span { color: var(--ink-soft); font: 600 16px/1.3 var(--ui); }
+.cv-section p { margin: 8px 0 0; text-wrap: pretty; }
+.cv-projects { margin: 0; padding-left: 1.2em; }
+.cv-projects li { padding-left: 4px; margin-bottom: 10px; text-wrap: pretty; }
+.cv-projects li::marker { color: var(--teal); }
+.cv-projects a { font-weight: 700; }
+.cv-projects li span:not(.ext) { color: var(--ink-soft); }
+
+@media (max-width: 650px) {
+  .paper-nav { font-size: 15px; gap: 15px; padding: 10px 0; }
+  .paper-nav .home { font-size: 18px; gap: 6px; }
+  .home::before { width: 25px; height: 25px; }
+  .postage { width: 76px; height: 91px; margin: -6px 4px 14px 26px; }
+  .postage::before { border-width: 5px 5px 0; font-size: 8px; line-height: 17px; }
+  .postage::after { width: 92%; top: 57%; right: 48%; }
+  .profile-head h1 { font-size: clamp(32px, 9.4vw, 56px); }
+  .intro { clear: both; }
+  #letter { padding: 26px 16px 18px; margin-top: 20px; }
+  #letter:not([hidden]) { grid-template-columns: minmax(0,1fr); gap: 14px; }
+  .send { flex-direction: column; align-items: stretch; gap: 8px; }
+  .send p { text-align: center; }
+  #letter textarea { height: 7em; }
+  .cv-section { font-size: 17px; }
+  .cv-section article { padding-left: 0; }
+  .cv-section time { position: static; }
+  .cv-section h3 span { width: 100%; }
+}
+@media (max-width: 385px) {
+  .paper-nav { gap: 12px; }
+  .paper-nav .home { font-size: 17px; }
+  .profile-head h1 { font-size: 9.7vw; }
+  .profile-head .paper-kicker { font-size: 11px; letter-spacing: .1em; }
+  .postage { margin-left: 8px; width: 64px; height: 78px; }
+  .postage::after { right: 25%; }
+}
+@media print {
+  @page { margin: 16mm; }
+  html, body, .paper { background: white; }
+  .paper { padding: 0; min-height: auto; }
+  .paper::before, .paper-nav, .postage, .paper-foot, .ext { display: none; }
+  .profile-head { padding: 0; }
+  .profile-head h1 { font-size: 26pt; }
+  .paper:has(.cv-section) .profile-head::after { content: 'marklinsey.com/contact.html'; font: 11pt var(--ui); }
+  .intro, .cv-section { font-size: 11pt; line-height: 1.35; }
+  .cv-section { margin-top: 12pt; }
+  .cv-section h2 { margin-bottom: 9pt; font-size: 17pt; break-after: avoid; }
+  .cv-section h3 { font-size: 13pt; break-after: avoid; }
+  .cv-section h3 span, .cv-section time { font-size: 10pt; }
+  .cv-section article + article { padding-top: 8pt; margin-top: 8pt; }
+  .cv-section article, .cv-projects li { break-inside: avoid; }
+  .cv-section .cv-projects a { color: var(--ink); text-decoration: none; }
 }

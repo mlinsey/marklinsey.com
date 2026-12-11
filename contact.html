@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contact Mark Linsey · TsukiLand</title>
+  <meta name="description" content="Send Mark Linsey a note or find him on LinkedIn and X.">
+  <link rel="icon" href="assets/icon.svg">
+  <link rel="stylesheet" href="css/site.css">
+  <script defer src="js/contact.js"></script>
+</head>
+<body>
+  <main class="paper">
+    <nav class="paper-nav" aria-label="Site">
+      <a class="home" href="index.html">TsukiLand</a>
+      <a href="cv.html#projects">Projects</a>
+      <a href="cv.html">CV</a>
+    </nav>
+    <header class="profile-head">
+      <div class="postage" aria-hidden="true"></div>
+      <p class="paper-kicker">TsukiLand post office</p>
+      <h1>Contact Mark</h1>
+      <p class="intro">Send me a project question, a café for the map or a photo of your dog.</p>
+      <div class="profiles">
+        <a href="https://www.linkedin.com/in/mark-linsey-a38b773/">LinkedIn <span aria-hidden="true">↗</span></a>
+        <a href="https://x.com/mlinsey">X <span aria-hidden="true">↗</span></a>
+        <a id="email" href="mailto:kurage@superfastjellyfish.org">kurage@superfastjellyfish.org</a>
+      </div>
+    </header>
+    <form id="letter" hidden>
+      <label>Your name
+        <input name="name" autocomplete="name" required maxlength="80" pattern=".*\S.*">
+      </label>
+      <label>Your email
+        <input name="email" type="email" autocomplete="email" required maxlength="254">
+      </label>
+      <label class="message">Message
+        <textarea name="message" rows="5" required maxlength="2000"></textarea>
+      </label>
+      <div class="send">
+        <button type="submit">Open email app <span aria-hidden="true">→</span></button>
+        <p>You’ll review and send the draft there.</p>
+      </div>
+      <p id="draft-status" role="status"></p>
+    </form>
+  </main>
+</body>
+</html>

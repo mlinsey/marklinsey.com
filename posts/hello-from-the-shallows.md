@@ -1,6 +1,7 @@
 ---
 title: Hello from TsukiLand
 date: 2026-11-10
+placeholder: true
 summary: A placeholder first entry: how TsukiLand works and how to get around it.
 ---
 

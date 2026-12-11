@@ -58,7 +58,7 @@ def assert_css_is_local(css, base, where):
 def test_pages_load_nothing_from_other_origins():
     # Fonts are self-hosted, so opening a page sends nothing to a third party:
     # every stylesheet, script and CSS url() is a file in the repo.
-    pages = [ROOT / "index.html", ROOT / "list.html", *sorted((ROOT / "blog").glob("*.html"))]
+    pages = [*ROOT.glob("*.html"), *(ROOT / "blog").glob("*.html")]
     for page in pages:
         found = PageResources(page.read_text())
         for url in found.urls:
@@ -126,6 +126,31 @@ def test_list_page_contains_all_projects_and_posts(site):
     assert list_html.index("Ownthread") < list_html.index("BeanMap")
 
 
+def test_cv_bullets_cover_the_directory(site):
+    cv = build.render_cv(site)
+    projects = cv.split('<ul class="cv-projects">')[1].split("</ul>")[0]
+    marks = [mark for mark in site["landmarks"] if mark["id"] != "blog"]
+    assert projects.count("<li>") == len(marks)
+    for mark in marks:
+        url = mark["links"][0]["url"] if mark.get("links") else f"index.html#{mark['id']}"
+        assert build.render_link(mark["name"], url) in projects
+        for item in mark.get("items", []):
+            assert item["name"] in projects
+    assert "The Gazette" not in projects
+
+
+def test_blog_button_waits_for_a_real_post(tmp_path):
+    (tmp_path / "posts").mkdir()
+    for directory in ["assets", "data"]:
+        (tmp_path / directory).symlink_to(ROOT / directory)
+    post = tmp_path / "posts" / "entry.md"
+    text = "---\ntitle: Hello\ndate: 2026-01-02\nsummary: A note.\n"
+    for flag, visible in [("placeholder: true\n", False), ("", True)]:
+        post.write_text(text + flag + "---\n\nMy post.")
+        data = build.build_outputs(tmp_path)[tmp_path / "js" / "data.js"]
+        assert json.loads(data.split("window.SITE = ")[1].removesuffix(";\n"))["showBlog"] is visible
+
+
 def test_generated_pages_escape_post_and_project_text():
     hostile = '"><script>alert(1)</script> & co'
     post = {"slug": "a-post", "title": hostile, "date": "2026-01-02", "summary": hostile, "body": "<p>Hi</p>"}
@@ -135,6 +160,7 @@ def test_generated_pages_escape_post_and_project_text():
         "items": [{"name": hostile, "blurb": hostile, "url": "https://example.com/?q=" + hostile}],
     }
     pages = [build.render_post(post), build.render_blog_index([post]), build.render_list({"landmarks": [mark]}, [post])]
+    pages.append(build.render_cv({"landmarks": [mark]}))
     for page in pages:
         assert "<script" not in page
         assert '"&gt;' not in page  # a quote left raw would end the attribute early

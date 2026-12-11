@@ -39,12 +39,23 @@
     @media (max-width: 610px) {
       .hud { padding: 8px; gap: 4px; }
       .hud-btn, .hud-found { padding: 7px; font-size: 14px; gap: 3px; }
-      #guide-open svg { display: none; }
-      .hud .hud-where { font-size: 16px; }
     }
-    @media (max-width: 410px) {
-      .hud .hud-where { white-space: normal; font-size: 15px; padding-bottom: 2px; }
-      .hud-found, .hud-btn { flex-shrink: 0; }
+    .hud-btn, .hud-found { white-space: nowrap; flex-shrink: 0; }
+    @media (max-width: 740px) {
+      #mail-open svg, #guide-open svg { display: none; }
+      .hud .hud-where { white-space: normal; font-size: 16px; padding-bottom: 2px; }
+    }
+    @media (max-width: 510px) {
+      .hud { justify-content: flex-end; }
+      .hud .hud-where:empty { display: none; }
+      .stage:not(.game-on) .hud-where { position: absolute; top: 100%; left: 8px; font-size: 17px; }
+      .hud .hud-found { margin-right: auto; }
+      .game-on .hud .hud-where { margin-right: 0; font-size: 14px; }
+    }
+    @media (max-width: 420px) {
+      .stage:not(.game-on) .hud:has(#blog-link:not([hidden])) .hud-found {
+        position: absolute; top: 100%; right: 8px; min-height: 24px;
+      }
     }
     .controls { width: max-content; max-width: calc(100% - 24px); text-align: center; white-space: normal; }
     .touch-controls { display: none; }
@@ -230,8 +241,9 @@
           <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>
         </svg>Projects
       </button>
-      <a class="hud-btn" href="blog/index.html">Blog</a>
-      <a class="hud-btn" href="list.html">List</a>
+      <a class="hud-btn" href="blog/index.html" id="blog-link" hidden>Blog</a>
+      <a class="hud-btn" href="cv.html">CV</a>
+      <a class="hud-btn" href="contact.html">Contact Mark</a>
     </nav>
     <p class="controls" hidden>
       <span class="touch-controls">Tap to walk &middot; drag to look</span>
@@ -281,6 +293,11 @@
   <script src="js/vendor/tsuki-gltf.min.js"></script>
   <script src="js/tsuki-models.js"></script>
   <script src="js/data.js"></script>
+  <script>
+    if (window.SITE?.showBlog) {
+      document.getElementById('blog-link').hidden = false;
+    }
+  </script>
   <script src="js/engine.js"></script>
   <script src="js/paintings.js"></script>
   <script src="assets/tsuki-art.js"></script>

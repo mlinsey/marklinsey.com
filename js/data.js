@@ -6,6 +6,7 @@ window.SITE = {
       "name": "Ownthread",
       "district": "main",
       "status": "live",
+      "summary": "Design made-to-order clothing from a photo or description.",
       "blurb": "Describe a garment and see a preview. For supported designs, Ownthread drafts a tech pack with measurements and sewing instructions for a technical designer to check.",
       "links": [
         {
@@ -19,6 +20,7 @@ window.SITE = {
       "name": "BeanMap",
       "district": "main",
       "status": "live",
+      "summary": "Find the beans and machines behind café counters with Espresso Map.",
       "blurb": "BeanMap is the town café for Espresso Map. Look up a café’s house espresso and machine, then check the sources behind the listing. It started in Manhattan and now spans cities across the US and Canada.",
       "links": [
         {
@@ -32,6 +34,7 @@ window.SITE = {
       "name": "TsukiLand",
       "district": "main",
       "status": "live",
+      "summary": "Explore my projects as Tsuki, my French bulldog.",
       "blurb": "My homepage is a hilltop town. Walk Tsuki the French bulldog from one project to the next, play the courtyard games and sniff out eight hidden biscuits.",
       "links": [
         {
@@ -58,6 +61,7 @@ window.SITE = {
       "name": "Superfast Jellyfish",
       "district": "main",
       "status": "live",
+      "summary": "My one-person software company.",
       "blurb": "My one-person company. I build tools that give people more control over what they see online.",
       "links": [
         {
@@ -79,6 +83,7 @@ window.SITE = {
       "name": "The Source Well",
       "district": "main",
       "status": "live",
+      "summary": "My public code on GitHub.",
       "blurb": "The public side of my GitHub account. Most of my projects live in private repositories.",
       "links": [
         {
@@ -92,6 +97,7 @@ window.SITE = {
       "name": "Lantern Reader",
       "district": "lantern",
       "status": "live",
+      "summary": "Rank the news with rules you write in plain English.",
       "blurb": "Write rules for your news feed in plain English. Lantern Reader ranks stories, rewrites clickbait headlines and flags weak claims.",
       "links": [
         {
@@ -105,6 +111,7 @@ window.SITE = {
       "name": "Lantern Podcasts",
       "district": "lantern",
       "status": "live",
+      "summary": "Ten-minute daily briefings on niche topics.",
       "blurb": "Each daily show covers one niche in about ten minutes. Five stories, five reactions and enough time to finish your coffee.",
       "links": [
         {
@@ -118,6 +125,7 @@ window.SITE = {
       "name": "LanternOS",
       "district": "lantern",
       "status": "active",
+      "summary": "An Android launcher for managing distractions and notifications.",
       "blurb": "An Android launcher with a voice assistant. Pick a focus mode, give yourself a timed pass to an app or save notifications for a quiet digest."
     },
     {
@@ -125,6 +133,7 @@ window.SITE = {
       "name": "Lens",
       "district": "lantern",
       "status": "active",
+      "summary": "Hide YouTube recommendations unrelated to what you came to watch.",
       "blurb": "Tell Lens what you came to YouTube for. This browser extension hides unrelated video suggestions in Chrome on desktop and Vivaldi on desktop and Android."
     },
     {
@@ -132,6 +141,7 @@ window.SITE = {
       "name": "Crossboard",
       "district": "workshop",
       "status": "live",
+      "summary": "Play chess, shogi and xiangqi armies against each other.",
       "blurb": "Pair two armies from chess, shogi and xiangqi on one board. Only the shogi player can bring captured pieces back into play. Play side by side or send a match link.",
       "links": [
         {
@@ -149,6 +159,7 @@ window.SITE = {
       "name": "Commander",
       "district": "workshop",
       "status": "live",
+      "summary": "Command toy robots in a 3D strategy game by voice or text.",
       "blurb": "A 3D real-time strategy game you command by voice or text in the browser. Build a base, gather scrap and face off against a swarm of toy robots.",
       "links": [
         {
@@ -162,6 +173,7 @@ window.SITE = {
       "name": "Crash School",
       "district": "workshop",
       "status": "active",
+      "summary": "Courses I take with an AI grader.",
       "blurb": "I build short courses for myself, do the homework and let an AI grader mark it up.",
       "items": [
         {
@@ -187,6 +199,7 @@ window.SITE = {
       "name": "MyBench",
       "district": "workshop",
       "status": "live",
+      "summary": "Now Ownbench. Compare coding agents on real pull requests.",
       "blurb": "MyBench grew into Ownbench. Replay a task from your own pull requests, slip bad advice into a code review and see which coding models push back. Two blind judges score the work.",
       "links": [
         {
@@ -196,6 +209,7 @@ window.SITE = {
       ]
     }
   ],
+  "showBlog": false,
   "posts": [
     {
       "title": "Hello from TsukiLand",

@@ -14,6 +14,8 @@ Choose **Air mail** to ride with the fox pilot. Match a letter to one of two pro
 
 Take the bridge west to Lantern Quarter, passing the mill and waterfall. The northern road loops back through Main Street and Workshop Row. Open `index.html#mill-bridge` to start by the brook.
 
+**CV** opens Mark’s work history and a bulleted project list. **Contact Mark** links to LinkedIn and X and prepares a draft in the visitor’s email app. The visitor sends the message from there. The **Blog** button appears when at least one post lacks `placeholder: true` in its front matter.
+
 Every project and post in town is also in a plain, zero-JavaScript directory at `list.html`.
 
 Static HTML, CSS, and JavaScript. Open `index.html` in a browser; there is no server.
@@ -22,7 +24,9 @@ Static HTML, CSS, and JavaScript. Open `index.html` in a browser; there is no se
 
 | To change | Edit | Then |
 | --- | --- | --- |
-| Projects, links, districts | `data/projects.json` | `uv run build.py` |
+| CV work history | `data/cv.html` | `uv run build.py` |
+| Contact page | `contact.html`, `js/contact.js` | nothing |
+| Projects, CV summaries, links, districts | `data/projects.json` | `uv run build.py` |
 | Blog posts | `posts/<slug>.md` (front matter: `title`, `date`, `summary`) | `uv run build.py` |
 | Tsuki’s model | `art/make_tsuki.py` | `blender -b -P art/make_tsuki.py`, then `uv run build.py` |
 | Town project names, areas, and dialogue | `js/tsuki-plots.js` | nothing |
@@ -35,7 +39,7 @@ Static HTML, CSS, and JavaScript. Open `index.html` in a browser; there is no se
 | Courtyard exhibits and toys | `js/tsuki-studio-*.js` | nothing |
 | Directory and blog styling | `css/site.css` | nothing |
 
-`build.py` writes `js/data.js`, `list.html`, `blog/*.html`, `assets/tsuki-file.js`, and `assets/town-file.js`. Those are committed, so the site can be served as plain files. Do not edit them by hand.
+`build.py` writes `js/data.js`, `cv.html`, `list.html`, `blog/*.html`, `assets/tsuki-file.js`, and `assets/town-file.js`. Those are committed, so the site can be served as plain files. Do not edit them by hand.
 
 ## Toys
 
