@@ -14,7 +14,7 @@ Choose **Air mail** to ride with the fox pilot. Match a letter to one of two pro
 
 Take the bridge west to Lantern Quarter, passing the mill and waterfall. The northern road loops back through Main Street and Workshop Row. Open `index.html#mill-bridge` to start by the brook.
 
-**CV** opens Mark’s work history and a bulleted project list. **Contact Mark** links to LinkedIn and X and prepares a draft in the visitor’s email app. The visitor sends the message from there. The **Blog** button appears when at least one post lacks `placeholder: true` in its front matter.
+**CV** opens Mark’s work history and a bulleted project list. **Contact Mark** links to LinkedIn and X and prepares a draft in the visitor’s email app. Visitors send it there, or copy the full message when it’s too long for an email link. The build toggles the **Blog** link’s `hidden` attribute in `index.html` when the first post without `placeholder: true` appears.
 
 Every project and post in town is also in a plain, zero-JavaScript directory at `list.html`.
 

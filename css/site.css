@@ -157,6 +157,8 @@ a { color: inherit; }
 #letter button span { margin-left: 8px; }
 #letter p { margin: 0; font: 500 16px/1.4 var(--ui); color: var(--ink-soft); overflow-wrap: anywhere; }
 #draft-status:empty { display: none; }
+#full-note { grid-column: 1/-1; }
+#full-note a { overflow-wrap: anywhere; }
 .paper :focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
 
 .cv-section { scroll-margin-top: 24px; clear: both; margin-top: 40px; font: 400 18px/1.5 var(--ui); }
@@ -205,10 +207,10 @@ a { color: inherit; }
   .postage::after { right: 25%; }
 }
 @media print {
-  @page { margin: 16mm; }
-  html, body, .paper { background: white; }
-  .paper { padding: 0; min-height: auto; }
-  .paper::before, .paper-nav, .postage, .paper-foot, .ext { display: none; }
+  @page resume { margin: 16mm; }
+  html:has(.cv-section), body:has(.cv-section), .paper:has(.cv-section) { background: white; }
+  .paper:has(.cv-section) { page: resume; padding: 0; min-height: auto; }
+  .paper:has(.cv-section)::before, .paper:has(.cv-section) :is(.paper-nav, .postage, .paper-foot, .ext) { display: none; }
   .profile-head { padding: 0; }
   .profile-head h1 { font-size: 26pt; }
   .paper:has(.cv-section) .profile-head::after { content: 'marklinsey.com/contact.html'; font: 11pt var(--ui); }

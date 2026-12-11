@@ -209,7 +209,6 @@ window.SITE = {
       ]
     }
   ],
-  "showBlog": false,
   "posts": [
     {
       "title": "Hello from TsukiLand",

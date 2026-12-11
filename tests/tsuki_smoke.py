@@ -75,11 +75,12 @@ def check_profile(browser):
     page.goto((ROOT / "index.html").as_uri() + "#lantern-reader")
     page.locator("#guide-open").wait_for()
     page.evaluate("document.fonts.ready")
-    assert page.locator("#blog-link").is_visible() == page.evaluate("SITE.showBlog")
+    assert page.locator("#blog-link").is_visible() == page.evaluate("!document.querySelector('#blog-link').hidden")
     for width in (320, 360, 390, 480, 611, 768, 1280):
         page.set_viewport_size({"width": width, "height": 800})
         assert page.evaluate("""() => {
             const blog = document.querySelector('#blog-link');
+            const original = blog.hidden;
             const fits = [true, false].every(hidden => {
                 blog.hidden = hidden;
                 return [...document.querySelectorAll('.hud > :not([hidden])')].every(el => {
@@ -87,7 +88,7 @@ def check_profile(browser):
                     return rect.left >= 0 && rect.right <= innerWidth && el.scrollWidth <= el.clientWidth;
                 });
             });
-            blog.hidden = !SITE.showBlog;
+            blog.hidden = original;
             return fits;
         }"""), width
     page.get_by_role("link", name="CV", exact=True).click()
@@ -105,7 +106,7 @@ def check_profile(browser):
     page.locator("#email").evaluate("el => el.href = '#draft'")
     page.get_by_label("Your name").fill("T & M")
     page.get_by_label("Your email").fill("t+dog@example.org")
-    message = page.get_by_label("Message")
+    message = page.get_by_label("Message", exact=True)
     message.fill("   ")
     submit = page.get_by_role("button", name="Open email app")
     submit.click()
@@ -119,6 +120,16 @@ def check_profile(browser):
         "body": ["Hi! &bcc=example\r\nCafé #1?\r\n\r\nT & M\r\nt+dog@example.org"],
     }
     assert page.locator("#draft-status").is_visible()
+    long_note = "月" * 250
+    before = page.url
+    message.fill(long_note)
+    submit.click()
+    assert page.url == before
+    full = page.get_by_label("Full message")
+    assert full.is_visible() and full.input_value() == f"{long_note}\n\nT & M\nt+dog@example.org"
+    assert full.evaluate("el => el.selectionStart === 0 && el.selectionEnd === el.value.length")
+    message.fill("Shorter note")
+    assert full.is_hidden()
     assert not errors, errors
 
 
@@ -1810,6 +1821,7 @@ def check_no_script(browser):
     page.route(lambda url: url.startswith(("http:", "https:")), lambda route: route.abort())
     page.goto((ROOT / "index.html").as_uri())
     assert page.locator("#loading").is_hidden()
+    assert page.locator("#blog-link").is_visible() == ('id="blog-link" hidden' not in (ROOT / "index.html").read_text())
     for name in ["CV", "Contact Mark"]:
         assert page.get_by_role("link", name=name, exact=True).is_visible()
     fallback = page.locator("p.nogl", has_text="takes JavaScript")

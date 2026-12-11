@@ -143,12 +143,16 @@ def test_blog_button_waits_for_a_real_post(tmp_path):
     (tmp_path / "posts").mkdir()
     for directory in ["assets", "data"]:
         (tmp_path / directory).symlink_to(ROOT / directory)
+    home = tmp_path / "index.html"
+    home.write_text((ROOT / "index.html").read_text())
     post = tmp_path / "posts" / "entry.md"
     text = "---\ntitle: Hello\ndate: 2026-01-02\nsummary: A note.\n"
-    for flag, visible in [("placeholder: true\n", False), ("", True)]:
+    for flag, visible in [("placeholder: true\n", False), ("", True), ("placeholder: True\n", False)]:
         post.write_text(text + flag + "---\n\nMy post.")
-        data = build.build_outputs(tmp_path)[tmp_path / "js" / "data.js"]
-        assert json.loads(data.split("window.SITE = ")[1].removesuffix(";\n"))["showBlog"] is visible
+        pages = build.build_outputs(tmp_path)
+        assert ('id="blog-link" hidden' not in pages[home]) is visible
+        assert 'href="blog/index.html"' in pages[tmp_path / "list.html"]
+        home.write_text(pages[home])
 
 
 def test_generated_pages_escape_post_and_project_text():
@@ -200,7 +204,11 @@ def test_bad_landmarks_are_rejected(site, change, message):
 
 def test_links_to_generated_post_pages_are_accepted(site):
     slug = build.load_posts()[0]["slug"]
-    site["landmarks"][0]["links"] = [{"label": "x", "url": f"blog/{slug}.html"}, {"label": "y", "url": "list.html"}]
+    site["landmarks"][0]["links"] = [
+        {"label": "x", "url": f"blog/{slug}.html"},
+        {"label": "y", "url": "list.html"},
+        {"label": "CV", "url": "cv.html"},
+    ]
     site["landmarks"][0]["items"] = [{"name": "n", "blurb": "b", "url": f"blog/{slug}.html"}]
     build.validate_site(site)
 

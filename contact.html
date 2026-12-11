@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Contact Mark Linsey · TsukiLand</title>
   <meta name="description" content="Send Mark Linsey a note or find him on LinkedIn and X.">
@@ -42,6 +43,12 @@
         <p>You’ll review and send the draft there.</p>
       </div>
       <p id="draft-status" role="status"></p>
+      <div id="full-note" hidden>
+        <label>Full message
+          <textarea readonly rows="6" aria-describedby="draft-status"></textarea>
+        </label>
+        <a href="mailto:kurage@superfastjellyfish.org">Email kurage@superfastjellyfish.org</a>
+      </div>
     </form>
   </main>
 </body>
