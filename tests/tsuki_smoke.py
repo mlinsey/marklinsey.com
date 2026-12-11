@@ -14,7 +14,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 TOYS = (
-    "ownthread", "beanmap", "tsukiland", "blog",
+    "ownthread", "beanmap", "tsukiland", "blog", "ebb", "launchmas",
     "lantern-reader", "lantern-podcasts", "lanternos", "lens",
     "crossboard", "commander", "crash", "bench",
 )
@@ -57,11 +57,12 @@ def check_list(browser):
     names = page.evaluate("[...document.querySelectorAll('h3')].map(h => h.firstChild.textContent.trim())")
     assert names[0] == "Ownthread", names
     for expected in (
-        "Ownthread", "BeanMap", "TsukiLand", "Superfast Jellyfish", "The Source Well",
+        "Ownthread", "BeanMap", "TsukiLand", "Ebb", "The Source Well", "Launchmas",
         "Lantern Reader", "Lantern Podcasts", "LanternOS", "Lens",
         "Crossboard", "Commander", "Crash School", "MyBench",
     ):
         assert expected in names, (expected, names)
+    assert "Superfast Jellyfish" not in names
     # Legacy #list links redirect cleanly to list.html.
     page.goto((ROOT / "index.html").as_uri() + "#list")
     page.wait_for_url("**/list.html")
@@ -95,7 +96,9 @@ def check_profile(browser):
     page.get_by_role("heading", name="Mark Linsey").wait_for()
     page.get_by_role("link", name="Projects", exact=True).click()
     assert page.url.endswith("cv.html#projects")
-    assert page.locator(".cv-projects li").count() >= 13
+    assert page.locator(".cv-projects li").count() == 14
+    for area in ("ebb", "launchmas"):
+        assert page.locator(f'.cv-projects a[href="index.html#{area}"]').count() == 1
     page.get_by_role("navigation").get_by_text("Contact Mark").click()
     page.set_viewport_size({"width": 320, "height": 680})
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
@@ -304,8 +307,8 @@ def check_post(browser, motion):
     else:
         assert page.evaluate("!__play.actor.hero.parent.getObjectByName('Air mail').visible")
         for circuit, names in enumerate((
-            ["BeanMap", "The Source Well", "Lens", "Lantern Reader", "Commander", "Crash School"],
-            ["The Gazette", "TsukiLand", "Superfast Jellyfish", "LanternOS", "Lantern Podcasts", "Crossboard", "MyBench"],
+            ["BeanMap", "The Source Well", "Lens", "Lantern Reader", "Commander", "Crash School", "Launchmas"],
+            ["The Gazette", "TsukiLand", "Ebb", "LanternOS", "Lantern Podcasts", "Crossboard", "MyBench"],
         )):
             for i, name in enumerate(names):
                 flight.get_by_text("Fly the return route" if circuit and not i else "Next letter").tap()
@@ -316,7 +319,7 @@ def check_post(browser, motion):
         flight.get_by_text("Land at MyBench").tap()
         page.wait_for_function("__play.active?.id === 'bench'")
         page.locator("#guide-open").tap()
-        assert page.locator(".postmark").count() == 14
+        assert page.locator(".postmark").count() == 15
         # The southeast courtyard on Main Street is Ownthread.
         rect = page.locator("#atlas").bounding_box()
         page.touchscreen.tap(rect["x"] + rect["width"] * .606, rect["y"] + rect["height"] * .614)
@@ -557,7 +560,7 @@ def check_town(browser, width, height, density, motion):
         }
         if (!__play.marks.every(m => m.group.getObjectByName('YardPennon'))) throw Error('Yard standards');
         // Tsuki can cross the empty paving where the old left-hand props stood.
-        for (const id of ['lens', 'lanternos', 'bench']) {
+        for (const id of ['lens', 'lanternos', 'bench', 'ebb', 'launchmas']) {
             const {group} = __play.marks.find(m => m.id === id);
             const p = group.localToWorld(new THREE.Vector3(-2.5, 0, 1.1));
             if (__play.solids.some(s => Math.hypot(s.x-p.x, s.z-p.z) < s.r + .4))
@@ -688,7 +691,7 @@ def check_town(browser, width, height, density, motion):
     # the straight line from Tsuki's starting point crosses the basin.
     page.evaluate("""() => {
         Object.assign(__play.player, {x: 4, z: 10, vx: 0, vz: 0});
-        document.querySelector('.mark[data-id="hq"]').focus();
+        document.querySelector('.mark[data-id="ebb"]').focus();
     }""")
     page.wait_for_function("__play.target !== null")
     page.evaluate("""() => {
@@ -714,9 +717,9 @@ def check_town(browser, width, height, density, motion):
         }
     }""")
     ids = page.evaluate("__play.marks.map(m => m.id)")
-    assert len(ids) == 14
+    assert set(ids) == {*TOYS, "github"}
     assert page.evaluate("__play.marks.find(m => m.id === 'github').group.getObjectByName('VillageWell') !== undefined")
-    assert page.evaluate("['lawn','work','old'].map(z=>__play.marks.filter(m=>m.zone===z).length)") == [6,4,4]
+    assert page.evaluate("['lawn','work','old'].map(z=>__play.marks.filter(m=>m.zone===z).length)") == [6,5,4]
     for landmark in ids:
         page.evaluate("id => location.hash = id", landmark)
         page.wait_for_function("id => __play.active?.id === id", arg=landmark)
@@ -1365,6 +1368,52 @@ LENS_FILTERED = """chosen => ['ownthread', 'beanmap', 'tsukiland'].every(id => {
     })"""
 
 
+def check_ebb(browser):
+    page, errors = open_toy_page(browser, "ebb")
+    walk_to_marker(page)
+    trend = "__play.active.group.getObjectByName('EbbTrend').visible"
+    assert not page.evaluate(trend)
+    page.keyboard.press("b")
+    page.wait_for_function(trend)
+    page.get_by_role("button", name="The tide fell").click()
+    assert "last buoy dipped" in line(page) and not page.evaluate("__play.active.exhibit.egg.found")
+    page.get_by_role("button", name="The tide rose").click()
+    page.wait_for_function("__play.active.exhibit.egg.found")
+    assert page.evaluate(trend)
+    assert not errors, errors
+    page.close()
+
+
+def check_launchmas(browser):
+    page, errors = open_toy_page(browser, "launchmas", 390, 844, motion="reduce", touch=True)
+    stand_at_marker(page)
+    wrapped = """() => ['ownthread', 'beanmap', 'commander'].filter(id =>
+        __play.active.group.getObjectByName('Wrapped-' + id).visible)"""
+    assert len(page.evaluate(wrapped)) == 3
+    middle = page.get_by_role("button", name="Unwrap middle parcel")
+    middle.tap()
+    page.wait_for_function("__bubble() === 'BEANMAP'")
+    assert page.evaluate(wrapped) == ["ownthread", "commander"]
+    middle.tap()
+    assert "BeanMap is open" in line(page)
+    page.evaluate("location.hash='ebb'")
+    page.wait_for_function("__play.active?.id==='ebb'")
+    page.evaluate("location.hash='launchmas'")
+    page.wait_for_function("__play.active?.id==='launchmas'")
+    stand_at_marker(page)
+    assert len(page.evaluate(wrapped)) == 3
+    for title in ["OWNTHREAD", "BEANMAP", "COMMANDER"]:
+        page.locator(".toy-bark").tap()
+        page.wait_for_function("title => __bubble() === title", arg=title)
+    page.wait_for_function("__play.active.exhibit.egg.found")
+    assert not page.evaluate(wrapped)
+    assert page.locator('#talk .talk-links a').count() == 3
+    page.get_by_role("link", name="Visit BeanMap").tap()
+    page.wait_for_function("__play.active?.id==='beanmap'")
+    assert not errors, errors
+    page.close()
+
+
 def check_lens_swap(browser):
     page, errors = open_toy_page(browser, "lens", 390, 844, motion="reduce", touch=True)
     stand_at_marker(page)
@@ -1948,6 +1997,10 @@ if __name__ == "__main__":
             check_beanmap_shot(browser)
         with launch() as browser:
             check_tsukiland_diorama(browser)
+        with launch() as browser:
+            check_ebb(browser)
+        with launch() as browser:
+            check_launchmas(browser)
         with launch() as browser:
             check_lens_swap(browser)
         with launch() as browser:

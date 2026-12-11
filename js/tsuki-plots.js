@@ -6,7 +6,8 @@ window.TsukiPlots = (() => {
     beanmap: ['BeanMap', 'Roaster’s Row', '#a66242', 'What’s in the grinder? I like to know before I walk across town. So I started mapping espresso beans and machines in Manhattan.'],
     tsukiland: ['TsukiLand', 'Overlook Square', '#4e8f84', 'I wanted you to meet my projects the way Tsuki meets a new neighborhood. On foot, nose down, stopping at every interesting door.'],
     blog: ['The Gazette', 'Press Garden', '#bb604f', 'This is where I write about making things, especially the bits that go sideways. Tsuki, can I quote you for the morning edition?'],
-    hq: ['Superfast Jellyfish', 'Jellyfish Commons', '#549c92', 'I started Superfast Jellyfish to give people a say in what fills their screens. I’m the only human here. Come meet my AI crew.'],
+    ebb: ['Ebb', 'Tidewatch Pier', '#0e8fa3', 'A daily weigh-in bobs up and down like a buoy. I built Ebb, my private iPhone journal, to see which way the tide is going.'],
+    launchmas: ['Launchmas', 'Holly Lane', '#b74a3c', 'I call my series of project launches Launchmas. I’ve wrapped a few favorites for you. Tsuki, leave the ribbons on until they get here.'],
     github: ['The Source Well', 'Octopus Spring', '#79819f', 'Curious how I got a whole town into your browser? Drop the bucket. You can read the code for the windmill, the well and Tsuki.'],
     'lantern-reader': ['Lantern Reader', 'Lamplighter’s Walk', '#d09446', 'My news reader lets you set the rules in plain English. Tsuki tried “More local news.” Then “By local I mean this tree.”'],
     'lantern-podcasts': ['Lantern Podcasts', 'Listening Grove', '#6b91ab', 'I make daily podcasts for people who follow one subject closely. Five stories and five reactions before your coffee gets cold.'],
@@ -142,17 +143,6 @@ window.TsukiPlots = (() => {
         anim(t => { sails.rotation.z = .53 + t*.46; });
         break;
       }
-      case 'hq':
-        // Three products from the same workbench.
-        table();
-        ['lantern-reader', 'lanternos', 'lens'].forEach((project, i) => {
-          const device = G(yard, (i - 1) * .7, .8, 0, (1 - i)*.2);
-          B(device, ink, .64, .71, .22, 0, .5, 0);
-          B(device, wood, .16, .26, .18, 0, .13, 0);
-          window.Kit.plaque(device, {id:project}, .53, 0, .55, .13);
-          S(device, brass, .04, .19, .22, .12);
-        });
-        break;
       case 'github':
         // The public repository unwinds into the town itself.
         table();
@@ -234,7 +224,7 @@ window.TsukiPlots = (() => {
     const [mask, maskInk] = canvasOf(512, 512);
     maskInk.fillStyle = 'black'; maskInk.fillRect(0, 0, 512, 512);
     maskInk.fillStyle = 'white'; maskInk.fill(paving);
-    if (['github', 'hq', 'tsukiland'].includes(mark.id)) {
+    if (['github', 'ebb', 'tsukiland'].includes(mark.id)) {
       maskInk.fillStyle = 'black'; maskInk.fillRect(42, 214, 106, 134);
       ctx.fillStyle = '#947e63';
       for (let i = 0; i < 19; i++) ctx.fillRect(43, 215 + i * 7, 99 + roll() * 4, 6.1);

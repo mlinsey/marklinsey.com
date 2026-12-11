@@ -1,4 +1,4 @@
-// The fourteen places in TsukiLand. Each builder gets a group whose origin
+// The places in TsukiLand. Each builder gets a group whose origin
 // is the front step: +z comes out toward the street, +x is to a visitor's right.
 // The middle of the yard (|x| < 1.1) stays clear so Tsuki can walk up.
 window.Town = (() => {
@@ -359,75 +359,90 @@ window.Town = (() => {
       return 6.4;
     },
 
-    // Superfast Jellyfish: the town hall of a one-person company.
-    hq(g, mark) {
-      block(g, 5.6, 3.6, 4.6, 'stone', '#f4f1ea', '#bfc8cc');
-      hip(g, 5.6, 4.6, 1.6, '#498d85', 3.6);
-      B(g, '#d9d6cc', 5.9, 0.2, 1.5, 0, 0.1, 0.5);
-      B(g, '#e9e6dc', 5.4, 0.2, 1.1, 0, 0.3, 0.4);
-      for (const x of [-2.2, -0.9, 0.9, 2.2]) {
-        C(g, '#ffffff', 0.17, 0.2, 2.6, x, 1.7, 0.7, 8);
-        B(g, '#e9e6dc', 0.5, 0.14, 0.5, x, 3.05, 0.7);
+    // A tide station, with a striped gauge and a little boat that rides the water.
+    ebb(g, mark) {
+      const house = G(g), teal = '#117e89', cream = '#fff0cd', red = '#d75239';
+      block(house, 4.4, 2.92, 3.9, 'plank', '#83c9c1', '#459999');
+      roof(house, 4.4, 3.9, 1.4, teal, 2.92, 'z');
+      for (const s of [-1, 1]) {
+        const x = s * 1.45;
+        B(house, cream, .17, 2.95, .16, s * 2.13, 1.47, .02);
+        C(house, INK, .48, .48, .16, x, 1.63, .08, 24).rotation.x = Math.PI/2;
+        C(house, '#88d9ee', .39, .39, .16, x, 1.63, .11, 24).rotation.x = Math.PI/2;
+        R(house, GOLD, .47, .07, x, 1.63, .16);
+        B(house, cream, .06, .8, .08, x, 1.63, .23);
+        B(house, cream, .8, .06, .08, x, 1.63, .23);
+        for (const z of [-.6, -1.85, -3.1]) win(house, s*2.22, 1.55, z, s*Math.PI/2, .81);
       }
-      B(g, '#f4f1ea', 5.6, 0.3, 1.2, 0, 3.25, 0.5);
-      add(g, prism(5.6, 1.1, 0.5), mat('#498d85'), 0, 3.4, 0.8);
-      plaque(g, mark, 1.2, 0, 3.72, 1.08);
-      door(g, 0, '#0d6f86', 0.05, 1.25);
-      win(g, -1.9, 1.9, 0.05, 0, 1.1);
-      win(g, 1.9, 1.9, 0.05, 0, 1.1);
-      // The clock tower. The hands keep real time.
-      const tower = G(g, 0, 3.6, -2.3);
-      window.TownModels.place(tower, 'TideClock');
-      const face = art(24, 24, (c) => {
-        disc(c, INK, 12, 12, 12);
-        disc(c, '#fffaf0', 12, 12, 10);
-        for (let i = 0; i < 12; i++) rect(c, INK, 11.5 + Math.sin(i * 0.5236) * 8.5, 11.5 - Math.cos(i * 0.5236) * 8.5, 1, 1);
-      });
-      PL(tower, face, 1.3, 1.3, 0, 2.0, 0.9);
-      const hands = [0.5, 0.36].map((len, i) => {
-        const h = G(tower, 0, 2.0, 0.94);
-        B(h, i ? RED : INK, 0.07, len, 0.03, 0, len / 2, 0);
-        return h;
-      });
-      anim(() => {
-        const now = new Date();
-        hands[0].rotation.z = -(now.getMinutes() + now.getSeconds() / 60) * 0.10472;
-        hands[1].rotation.z = -((now.getHours() % 12) + now.getMinutes() / 60) * 0.5236;
-      });
-      // A jellyfish weathervane, since the company is named for one.
-      const vane = G(tower, 0, 4.4, 0);
-      C(vane, INK, 0.03, 0.03, 0.8, 0, 0.4, 0, 5);
-      S(vane, '#ffb7d5', 0.3, 0, 0.95, 0, 1, 0.7, 1);
-      const arms = [0, 1, 2, 3, 4].map((i) => B(vane, i % 2 ? '#ffd9ea' : '#ffb7d5', 0.05, 0.5, 0.05, Math.cos(i * 1.257) * 0.17, 0.62, Math.sin(i * 1.257) * 0.17));
-      anim((t) => {
-        vane.rotation.y = t * 0.4;
-        arms.forEach((a, i) => { a.rotation.x = Math.sin(t * 3 + i) * 0.25; a.rotation.z = Math.cos(t * 2.4 + i) * 0.25; });
-      });
-      flag(g, -2.6, -0.4, 5.4, '#498d85', '#ffb7d5');
-      flag(g, 2.6, -0.4, 5.4, '#498d85', '#ffb7d5');
-      // The big dial: more control over what you see.
-      const dial = G(g, -2.5, 0, 2.3, 0.4);
-      B(dial, '#cfc8b8', 0.8, 0.9, 0.5, 0, 0.45, 0);
-      const knob = C(dial, '#498d85', 0.3, 0.3, 0.12, 0, 0.96, 0, 12);
-      B(knob, '#ffffff', 0.06, 0.03, 0.26, 0, 0.07, 0.1);
-      const lever = G(dial, 0.3, 0.9, 0);
-      B(lever, INK, 0.05, 0.6, 0.05, 0, 0.3, 0);
-      S(lever, RED, 0.1, 0, 0.62, 0);
-      anim((t) => { knob.rotation.y = Math.sin(t * 0.7) * 1.4; lever.rotation.z = Math.sin(t * 0.7) * 0.6 - 0.2; });
-      // The crew: one human-sized desk, and a row of small robot colleagues.
-      const bots = [0, 1, 2].map((i) => {
-        const b = G(g, 1.7 + i * 0.6, 0, 2.5 - i * 0.25);
-        B(b, ['#79c0ff', '#7ee787', '#ff9bce'][i], 0.32, 0.36, 0.26, 0, 0.3, 0);
-        B(b, '#e9e4f5', 0.26, 0.22, 0.22, 0, 0.6, 0);
-        B(b, INK, 0.16, 0.05, 0.02, 0, 0.62, 0.12);
-        B(b, INK, 0.03, 0.14, 0.03, 0, 0.78, 0);
-        S(b, GOLD, 0.05, 0, 0.87, 0);
-        return b;
-      });
-      anim((t) => bots.forEach((b, i) => { b.position.y = Math.abs(Math.sin(t * 3 + i * 1.1)) * 0.12; b.rotation.y = Math.sin(t + i) * 0.5; }));
-      planter(g, -1.6, 1.4, 0.9, true);
-      planter(g, 1.6, 1.4, 0.9, true);
-      return 8.4;
+      door(house, 0, teal);
+      plaque(house, mark, 1.44, 0, 3.02, .51);
+      const dock = G(house, 2.5, 0, 1.65, -.44);
+      C(dock, WOOD, 1.06, .94, .48, 0, .26, 0, 16);
+      C(dock, '#41afc3', .99, .99, .04, 0, .52, 0, 32);
+      for (let i = 0; i < 10; i++) {
+        const y = .16 + i * .27;
+        C(dock, i%2 ? red : cream, .105, .105, .27, .71, y, -.37);
+        B(dock, INK, .16, .036, .06, .68, y, -.26);
+      }
+      S(dock, GOLD, .16, .71, 2.74, -.37);
+      const boat = G(dock, -.16, .54, .08, .1);
+      const hull = C(boat, red, .73, .48, .31, 0, .09, 0, 12);
+      hull.scale.z = .51;
+      B(boat, DWOOD, .057, 1.64, .057, 0, .99, 0);
+      PL(boat, art(96, 96, c => {
+        for (let i = 0; i < 85; i++) {
+          rect(c, cream, 44-i*.47, i+4, i*.47, 1);
+          rect(c, teal, 51, i+4, i*.51, 1);
+        }
+      }), 1.34, 1.34, 0, 1.02, .02);
+      B(boat, red, .44, .19, .04, .2, 1.85, 0);
+      anim(t => { boat.position.y = .55 + .043*Math.sin(t*1.8); boat.rotation.z = .11*Math.sin(t*1.8); });
+      K.batchScenery(house);
+      return 4.4;
+    },
+
+    // Launchmas. An alpine gift workshop at the end of Workshop Row.
+    launchmas(g, mark) {
+      const lodge = G(g), berry = '#ae3634', fir = '#1c6252', snow = '#fff3d9';
+      block(lodge, 4.5, 3, 4, 'plank', berry, '#872a32');
+      roof(lodge, 4.5, 4, 1.87, fir, 3, 'z');
+      chimney(lodge, 1.52, 3.86, -2.76);
+      for (const side of [-1,1]) {
+        const x = side*1.46;
+        B(lodge, snow, 3.32, .16, .24, side*1.3, 3.99, .41).rotation.z = -side*.61;
+        B(lodge, DWOOD, .19, 3.03, .18, side*2.16, 1.5, .04);
+        win(lodge, x, 1.5, .07, 0, .85, snow, true);
+        B(lodge, fir, 1.06, .23, .44, x, .91, .24);
+        for (let i = -2; i<=2; i++) S(lodge, i%2 ? GOLD : berry, .09, x+i*.18, .98, .49);
+        for (const z of [-1,-2.7]) win(lodge, side*2.27, 1.6, z, side*Math.PI/2, .94, snow, true);
+      }
+      door(lodge, 0, fir);
+      R(lodge, fir, .35, .085, 0, 1.42, .15);
+      S(lodge, berry, .12, 0, 1.11, .22);
+      plaque(lodge, mark, 1.42, 0, 3.51, .54);
+      B(lodge, DWOOD, 4.96, .14, .21, 0, 2.78, .31);
+      K.bulbs(lodge, '#ffe9a5', 19, .26, 2.71, .42);
+      // Baubles spiral up the fir, ending just under the star.
+      const tree = G(lodge, 2.48, 0, 1.68);
+      C(tree, DWOOD, .18, .23, .67, 0, .34, 0);
+      for (let i=0; i<3; i++) {
+        const r=1.13-i*.22, y=1.22+i*.78;
+        N(tree, i%2 ? '#24745a' : fir, r, 1.61, 0, y, 0, 12);
+        N(tree, snow, r*.69, 1.16, 0, y+.28, 0, 12);
+        for (let j=0; j<10; j++) {
+          const a=j*.628+i*.5;
+          S(tree, [berry,GOLD,'#61c9c0'][(i+j)%3], .105, r*.89*Math.cos(a), y-.64, r*.89*Math.sin(a));
+        }
+      }
+      for (let i=0;i<4;i++) B(tree, glow('#ffe688'), .1, .72, .13, 0, 3.67, 0).rotation.z=i*Math.PI/4;
+      for (const [x,z,col] of [[-.55,.7,berry],[.16,.93,'#ce8241'],[.75,.56,'#338986']]) {
+        B(tree,col,.6,.53,.61,x,.29,z);
+        B(tree,snow,.1,.55,.63,x,.29,z);
+        B(tree,GOLD,.64,.11,.64,x,.5,z);
+        for (const s of [-1,1]) R(tree,GOLD,.1,.028,x+.096*s,.65,z);
+      }
+      K.batchScenery(lodge);
+      return 5;
     },
 
     // The Well: where the source comes from.

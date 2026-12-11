@@ -57,26 +57,12 @@ window.SITE = {
       ]
     },
     {
-      "id": "hq",
-      "name": "Superfast Jellyfish",
+      "id": "ebb",
+      "name": "Ebb",
       "district": "main",
-      "status": "live",
-      "summary": "My one-person software company behind the Lantern projects.",
-      "blurb": "I run Superfast Jellyfish with a crew of AI assistants. One question connects our news reader, Android launcher and YouTube extension. Who gets to decide what deserves your attention?",
-      "links": [
-        {
-          "label": "superfastjellyfish.org",
-          "url": "https://superfastjellyfish.org"
-        },
-        {
-          "label": "X / Twitter",
-          "url": "https://x.com/sufastjellyfish"
-        },
-        {
-          "label": "Email",
-          "url": "mailto:kurage@superfastjellyfish.org"
-        }
-      ]
+      "status": "active",
+      "summary": "A private iPhone weight journal that shows the trend behind daily fluctuations.",
+      "blurb": "I wanted to keep my old Hacker’s Diet Online logs and make my morning weigh-in quick. I built Ebb for my iPhone. It plots each day’s reading against a smooth trend, like waves on a changing tide."
     },
     {
       "id": "github",
@@ -207,6 +193,14 @@ window.SITE = {
           "url": "https://ownbench-app.onrender.com/"
         }
       ]
+    },
+    {
+      "id": "launchmas",
+      "name": "Launchmas",
+      "district": "workshop",
+      "status": "active",
+      "summary": "My series of project launches, celebrated with a playable advent calendar.",
+      "blurb": "I call my series of project launches Launchmas. In TsukiLand, I’ve wrapped up a sample of my public projects. Open the windows to discover what’s inside, then follow a gift to its courtyard."
     }
   ],
   "posts": [

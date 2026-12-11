@@ -4,13 +4,13 @@
 
 Mark Linsey’s homepage. You are Tsuki the French bulldog, exploring a hilltop town grouped around Mark’s core projects:
 
-- **Main Street:** Ownthread, BeanMap, TsukiLand, The Gazette (blog), Superfast Jellyfish, and The Source Well (GitHub)
+- **Main Street:** Ownthread, BeanMap, TsukiLand, The Gazette (blog), Ebb, and The Source Well (GitHub)
 - **Lantern Quarter:** Lantern Reader, Lantern Podcasts, LanternOS, and Lens
-- **Workshop Row:** Crossboard, Commander, Crash School, and MyBench
+- **Workshop Row:** Crossboard, Commander, Crash School, MyBench and Launchmas
 
-Choose **Projects** for a map of the town. Click a courtyard on the map or choose its name below. **Play here** takes Tsuki to the game marker, and **Find the secret** leads to the two exhibits without a game. Each discovery changes the project’s caption for the rest of the visit.
+Choose **Projects** for a map of the town. Click a courtyard on the map or choose its name below. **Play here** takes Tsuki to the game marker, and **Find the secret** leads to the Source Well. Each discovery changes the project’s caption for the rest of the visit.
 
-Choose **Air mail** to ride with the fox pilot. Match a letter to one of two projects, then land in its courtyard or fly to the next address. A return route visits the other seven projects. The guide shows a postmark for each delivery until you reload. **Back to town** or Escape resumes the paused walk.
+Choose **Air mail** to ride with the fox pilot. Match a letter to one of two projects, then land in its courtyard or fly to the next address. The outbound route ends with a Launchmas parcel. The return route visits the other seven projects. The guide shows a postmark for each delivery until you reload. **Back to town** or Escape resumes the paused walk.
 
 Take the bridge west to Lantern Quarter, passing the mill and waterfall. The northern road loops back through Main Street and Workshop Row. Open `index.html#mill-bridge` to start by the brook.
 
@@ -43,11 +43,13 @@ Static HTML, CSS, and JavaScript. Open `index.html` in a browser; there is no se
 
 ## Toys
 
-Twelve plots have playable discoveries — all eleven core projects plus The Gazette:
+Fourteen plots have playable discoveries.
 
-- **Main Street:** Ownthread, BeanMap, TsukiLand, The Gazette
+- **Main Street:** Ownthread, BeanMap, TsukiLand, The Gazette, Ebb
 - **Lantern Quarter:** Lantern Reader, Lantern Podcasts, LanternOS, Lens
-- **Workshop Row:** Crossboard, Commander, Crash School, MyBench
+- **Workshop Row:** Crossboard, Commander, Crash School, MyBench, Launchmas
+
+Ebb’s tide chart uses an illustrative week of readings. Launchmas wraps a sample of three public projects and opens shortcuts to their courtyards.
 
 An exhibit in `js/tsuki-studio-*.js` may return a `toy` beside its `egg`. When Tsuki reaches the brass marker, `js/tsuki.js` starts the toy and shows its card instead of revealing at once. Finishing it, or pressing Skip (`X`), runs the ordinary reveal. Leaving the plot puts the toy back. `B` or the Bark button makes Tsuki bark anywhere; toys listen for it.
 

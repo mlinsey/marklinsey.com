@@ -378,9 +378,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     block(-1.35, -2.3, 2, true);
     block(1.35, -2.3, 2, true);
-    // These three builders leave the paving to the left of the door open.
+    // These builders leave the paving to the left of the door open.
     // Their playable exhibits register their own footprints farther forward.
-    if (!['lens', 'lanternos', 'bench'].includes(mark.id)) block(-2.5, 1.7, 0.9);
+    if (!['lens', 'lanternos', 'bench', 'ebb', 'launchmas'].includes(mark.id)) block(-2.5, 1.7, 0.9);
     block(2.5, 1.7, 0.9);
     mark.exhibit = Object.hasOwn(window.TsukiExhibits, mark.id)
       ? window.TsukiExhibits[mark.id](g, block) : {tick() {}};
@@ -796,7 +796,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // ---------- bones: eight things Tsuki can dig up ----------
 
   const FACTS = [
-    [-4.8, 12.2, 'You two just dug up my org chart. I’m the only human at Superfast Jellyfish. The rest of my crew are AI agents.'],
+    [-4.8, 12.2, 'Tsuki dug up an old logbook. I made Ebb so I could bring my years of entries with me to a new app.'],
     [-5, -10.5, 'You two can help with this house rule. I like taking machinery out when I can. Tsuki, let’s start by putting that wrench down.'],
     [5, -30, 'Good nose, Tsuki. BeanMap started with over a thousand Manhattan coffee permits, checking the house bean and espresso machine one counter at a time.'],
     [-50, 25.5, 'Hear that hum, you two? My Mac mini runs the checks for every project in town. Good ears, Tsuki.'],
@@ -955,7 +955,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const activities = {
     ownthread: 'Design your own clothes', blog: 'Stories from the workshop',
     beanmap: 'Find a café by its beans', tsukiland: 'Explore the miniature town',
-    hq: 'Meet my one-person company', github: 'Read the town’s code',
+    ebb: 'Read the trend in a week of waves', launchmas: 'Unwrap my launches', github: 'Read the town’s code',
     'lantern-reader': 'Set your own news rules', 'lantern-podcasts': 'Listen to a daily briefing',
     lanternos: 'A quieter Android home', lens: 'Stay on topic on YouTube',
     crossboard: 'Play chess against shogi', commander: 'Lead a squad by voice',
@@ -1202,8 +1202,15 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     const links = [...(mark.links || [])];
     if (mark.id === 'blog') links.unshift(...SITE.posts.slice(0, 3).map((post) => ({ label: post.title, url: post.url })));
+    if (mark.exhibit.egg?.found && mark.exhibit.destinations) {
+      for (const id of mark.exhibit.destinations) {
+        const stop = marks.find(other => other.id === id);
+        if (stop) links.push({label: 'Visit ' + stop.name, url: '#' + id});
+      }
+    }
     if (links.length) bodyEl.append(el('p', { class: 'talk-links' }, links.map((l) => linkTo(l.label, l.url, 'btn'))));
-    else if (!mark.items) bodyEl.append(el('p', { class: 'talk-note', text: 'No public link yet.' }));
+    else if (!mark.items && !mark.exhibit.destinations)
+      bodyEl.append(el('p', { class: 'talk-note', text: mark.id === 'ebb' ? 'Private app · Sample readings' : 'No public link yet.' }));
     const {toy, egg} = mark.exhibit;
     if (egg && !egg.found) {
       const visit = el('button', { class: 'btn visit', type: 'button',
@@ -1317,7 +1324,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const egg = mark.exhibit.egg;
     const spot = local(mark, egg);
     egg.found = true;
-    if (mark === active) talk.querySelector('.visit')?.remove();
+    if (mark === active) {
+      if (mark.exhibit.destinations) talk.querySelector('.talk-body')?.replaceWith(landmarkBody(mark));
+      else talk.querySelector('.visit')?.remove();
+    }
     egg.reveal();
     if (!sharedDiscovery && active === mark) {
       glance = { mark, started: null };

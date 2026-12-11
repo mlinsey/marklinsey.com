@@ -11,7 +11,8 @@ window.airMail = function ({scene, camera, balloon, hero, actor, marks, stage, r
     blog: ['Dear editor, I have a scoop about the squirrel in the town square.', 'The Gazette is running the story. The squirrel declined to comment.'],
     beanmap: ['Which Manhattan cafés serve my favorite espresso beans? I have a map and a very small cup.', 'The café marked its machine and beans on the map. Tsuki got a bowl of water.'],
     tsukiland: ['I’m looking for a town inside a town. Does its tiny windmill turn?', 'The model village lit up. Its smallest resident has ears just like yours.'],
-    hq: ['To the one-person company building calmer screens. Can a jellyfish sign for this?', 'Superfast Jellyfish stamped the receipt with eight very tidy dots.'],
+    ebb: ['My morning readings bob up and down. How can I see the trend for the whole week?', 'Seven buoys marked the readings. Tsuki followed the line beneath the waves.'],
+    launchmas: ['I have three project launches to gift-wrap. Which workshop has the ribbons?', 'Three projects tucked behind three little windows. Tsuki gets the empty boxes.'],
     github: ['For the public code repositories. Please send a bucket down for my latest commit.', 'The octopus hauled up your code. Eight arms make short work of a merge.'],
     'lantern-reader': ['My newspaper needs a new rule. More local birds, fewer distant cats.', 'The news feed now has a whole section for sightings at the duck pond.'],
     'lantern-podcasts': ['Please record a ten-minute show about migrating geese. Our choir can sing the jingle.', 'Five stories, five reactions and a surprisingly tuneful honk.'],
@@ -23,10 +24,14 @@ window.airMail = function ({scene, camera, balloon, hero, actor, marks, stage, r
     bench: ['Please test this AI on work I already shipped. I hid one awful tip in the code review.', 'The judges caught the bad advice. The owls never even saw the model names.'],
   };
   const pairs = [
-    ['ownthread', 'blog'], ['beanmap', 'tsukiland'], ['github', 'hq'],
+    ['ownthread', 'blog'], ['beanmap', 'tsukiland'], ['github', 'ebb'],
     ['lens', 'lanternos'], ['lantern-reader', 'lantern-podcasts'],
     ['commander', 'crossboard'], ['crash', 'bench'],
   ].map(pair => pair.map(id => marks.find(m => m.id === id))).filter(pair => pair.every(Boolean));
+  // Fifteen addresses. The outbound flight has a bonus parcel, with an
+  // already visited courtyard as its decoy, so no delivery repeats.
+  const holidayStop = ['launchmas', 'ownthread'].map(id => marks.find(m => m.id === id));
+  const routes = [holidayStop.every(Boolean) ? [...pairs, holidayStop] : pairs, pairs];
   const launch = document.querySelector('#mail-open');
   if (!pairs.length) {
     launch.style.display = 'none';
@@ -34,7 +39,8 @@ window.airMail = function ({scene, camera, balloon, hero, actor, marks, stage, r
   }
 
   let stop = 0, circuit = 0, delivered = false, time = 0;
-  const answer = () => pairs[stop][circuit];
+  const route = () => routes[circuit];
+  const answer = () => route()[stop][circuit];
   const view = new T.Vector3(), from = new T.Vector3(), to = new T.Vector3();
   let previousYaw = 0, yaw = 0;
   let trip = 0, elapsed = 0, drop = 0;
@@ -70,8 +76,8 @@ window.airMail = function ({scene, camera, balloon, hero, actor, marks, stage, r
   }
   function advance() {
     queued = false;
-    if (stop === pairs.length - 1) circuit = 1 - circuit;
-    stop = (stop + 1) % pairs.length;
+    stop = (stop + 1) % route().length;
+    if (stop === 0) circuit = 1 - circuit;
     delivered = false;
     headFor(answer(), false);
     show();
@@ -79,9 +85,9 @@ window.airMail = function ({scene, camera, balloon, hero, actor, marks, stage, r
   function show() {
     const destination = answer();
     const [clue, reply] = letters[destination.id];
-    const last = stop === pairs.length - 1;
+    const last = stop === route().length - 1;
     title.textContent = delivered ? (last ? 'All letters delivered!' : 'Delivered to ' + destination.name)
-      : 'Where does this go?  ·  ' + (stop + 1) + ' of ' + pairs.length;
+      : 'Where does this go?  ·  ' + (stop + 1) + ' of ' + route().length;
     message.textContent = delivered ? reply : '“' + clue + '”';
     addresses.replaceChildren();
     if (delivered) {
@@ -100,7 +106,7 @@ window.airMail = function ({scene, camera, balloon, hero, actor, marks, stage, r
       });
       next.focus({preventScroll:true});
     } else {
-      const choices = pairs[stop].slice().sort((a, b) => a.x - b.x);
+      const choices = route()[stop].slice().sort((a, b) => a.x - b.x);
       for (const mark of choices) {
         const b = button(mark.name, () => {
           if (mark !== destination) {

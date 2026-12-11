@@ -1,4 +1,4 @@
-// The six working courtyards on Main Street. Each machine has its own local
+// Working courtyards on Main Street and the gift workshop. Each machine has its own local
 // origin on the paving, with its audience on the positive-z side.
 (() => {
   'use strict';
@@ -24,15 +24,17 @@
       "A café can swap its machine or change beans overnight. That’s why I keep the sources with the café on Espresso Map. Tsuki checks the water bowl daily."],
     'tsukiland': ["The Town Inside the Town",
       "I put a tiny model of the town inside the town. You can download the whole place and the windmill still turns with the internet unplugged."],
-    'hq': ["One Bell, Whole Crew",
-      "One ring brings my AI crew to the workbench. Two rings would be lunch, but Tsuki swears she heard three. Apparently that means second lunch."],
+    'ebb': ["The Tide Beneath the Waves",
+      "One dip can fool you. Ebb smooths out the daily ups and downs so I can see the longer trend. I even brought my old logs along."],
+    'launchmas': ["The Unwrapping Party",
+      "That’s a little sample of Launchmas. Pick an unwrapped project to visit. Tsuki has already claimed all three cardboard boxes."],
     'github': ["The Public Merge",
       "Two branches, one merge. You can read the source for this whole town on GitHub. Our octopus has eight arms and still prefers to use a fork."],
   };
-  function performance(id, x, z, animate) {
+  function performance(id, x, z, animate, markerX = Math.sign(x)*3.1) {
     let elapsed = -1;
     const [title, line] = copy[id];
-    const egg = {x: Math.sign(x)*3.1, z: 5.9, title, line, reveal() {
+    const egg = {x: markerX, z: 5.9, title, line, reveal() {
       if (elapsed < 0) { elapsed = 0; animate(0, 0); }
     }};
     if (id === 'ownthread') egg.lineReady = () => elapsed >= 3.2;
@@ -602,95 +604,213 @@
     };
     return exhibit;
   }
-  function tideHouse(g,block) {
-    clearCourt(g,-5.35,-.9,.77,6.1);
-    const x=-3.2,z=3.6,p=G(g,x,0,z,.25);
-    inlay(g,Math.sign(x)*3.1,[[[-.18,-.1],[-.12,-.02],[-.09,.12],[0,.17],[.09,.12],[.12,-.02],[.18,-.1],[-.18,-.1]],[[0,-.1],[0,-.17]]]);
-    const seaGlass=glass('#53cdbb',.42);
-    const nacre=Kit.toon({color:'#83c5b2',emissive:'#76ffde',emissiveIntensity:0});
-    // The bell of the medusa is a shallow conservatory. Each meridian ends in
-    // a scalloped rim; four continue to the paving as splayed tentacle piers.
-    const profile=[[0,4.05],[.53,3.99],[1.08,3.73],[1.49,3.34],[1.69,2.87],[1.72,2.55],[1.62,2.45]];
-    turned(p,seaGlass,profile,0,0,0,36);
-    for(let i=0;i<12;i++){
-      const a=i*PI/6, b=a+PI/6;
-      pipe(p,nacre,profile.map(([r,h])=>[r*cos(a),h,r*sin(a)]),.043);
-      pipe(p,jade,[[1.62*cos(a),2.45,1.62*sin(a)],[1.66*cos((a+b)/2),2.28,1.66*sin((a+b)/2)],
-        [1.62*cos(b),2.45,1.62*sin(b)]],.055);
-      // Pairs of curling oral arms hang from every lobe of the bell.
-      for(const offset of [.08,.32]) {
-        const v=a+offset, end=1.55+.21*sin(i*2+offset*7)+.50*Math.max(0,sin(v+.30));
-        pipe(p,offset<.2?'#81bcae':'#d5969b',[[1.64*cos(v),2.40,1.64*sin(v)],
-          [1.59*cos(v+.05),2.22,1.59*sin(v+.05)],[1.53*cos(v-.04),end+.17,1.53*sin(v-.04)],
-          [1.51*cos(v+.055),end,1.51*sin(v+.055)]],offset<.2?.045:.028,10);
-      }
-      if(i%3===1){
-        pipe(p,jade,[[1.62*cos(a),2.45,1.62*sin(a)],[1.48*cos(a),1.7,1.48*sin(a)],
-          [1.65*cos(a),.65,1.65*sin(a)],[1.79*cos(a),.09,1.79*sin(a)]],.091);
-        C(p,stone,.18,.23,.2,1.79*cos(a),.1,1.79*sin(a));
-        block(x+1.67*cos(a-.25),z+1.67*sin(a-.25),.27,true);
-      }
-    }
-    // Four rose-coloured horseshoes beneath the glass give the canopy the
-    // anatomy of a moon jelly. They sit well above the view of the workbench.
-    for(let i=0;i<4;i++){
-      const organ=G(p,0,3.47,0,i*PI/2), curve=[];
-      for(let j=0;j<=14;j++){
-        const a=-2.46+j*.35;
-        curve.push([.23*sin(a),-.16*cos(a),.48+.20*cos(a)]);
-      }
-      pipe(organ,'#cd9891',curve,.047,18);
-    }
-    const coronet=R(p,nacre,.55,.027,0,3.985,0); coronet.rotation.x=PI/2;
-    const table=turned(p,oak,[[0,0],[.66,0],[.67,.13],[.27,.23],[.23,.86],[1.1,.92],[1.13,1.07],[0,1.07]],0,0,.2);
-    table.scale.z=.69;
-    const bell=G(p,-.36,2.83,-.28);
-    C(p,brass,.04,.04,1.17,-.36,3.415,-.28);
-    turned(bell,brass,[[.03,0],[.16,-.06],[.2,-.36],[.34,-.49],[.33,-.54],[.27,-.5],[.14,-.33],[0,-.1]].reverse(),0,0,0);
-    S(bell,ink,.09,0,-.53,0);
-    bell.scale.setScalar(1.28);
-    const folio=G(p,0,1.10,.26);
-    for(const d of [-1,1]){
-      const leaf=print(folio,d<0?'TIDE':'LOG',d<0?'I   ·   II':'III   ·   IV',.58,.54,d*.282,.01,0,true);
-      leaf.rotation.set(-1.37,d*.08,d*.14);
-    }
-    const waves=[];
-    for(let i=0;i<3;i++){
-      const ring=R(p,glass('#fff1be',.6),.36,.029,-.36,2.37,-.28);
-      ring.rotation.x=1.17; ring.castShadow=false; waves.push(ring);
-    }
-    const crew=[];
-    for(let i=0;i<3;i++){
-      const q=G(p);
-      turned(q,glass(['#ff9bb0','#80dfbf','#8bbce7'][i],.66),[[0,.39],[.21,.33],[.33,.16],[.36,.02],[.29,-.06],[0,-.04]],0,0,0);
-      const core=['#cc7989','#539f90','#6b91b8'][i];
-      S(q,core,.14,0,.12,0,1,.64,1);
-      R(q,core,.315,.023,0,.028,0).rotation.x=PI/2;
-      for(let j=0;j<5;j++){
-        const a=j*2*PI/5;
-        pipe(q,j%2?ivory:core,[[.23*cos(a),0,.23*sin(a)],[.16*cos(a+.27),-.17,.16*sin(a+.27)],[.21*cos(a-.23),-.32,.21*sin(a-.23)],
-          [.145*cos(a+.51),-.48-.07*sin(j*2),.145*sin(a+.51)]],.024,12);
-      }
-      for(const dx of [-.09,.09]) S(q,ink,.041,dx,.12,.27);
-      crew.push(q);
-    }
-    block(x,z,1.05,true);
-    batch(p,[bell,...crew,...waves]);
-    return performance('hq',x,z,(s,t)=>{
-      bell.rotation.z=s<0?.032*sin(t):.42*cos(phase(s,0,1.6)*3*PI)*(1-phase(s,0,1.6));
-      nacre.emissiveIntensity=.88*phase(s,.15,1.72);
-      for(let i=0;i<3;i++){
-        const pulse=phase(s,.12+i*.43,1.35+i*.43);
-        waves[i].visible=pulse>0 && pulse<1;
-        waves[i].scale.setScalar(.48+3.3*pulse);
-        waves[i].material.opacity=.78*(1-pulse);
-        const rise=phase(s,.48+i*.26,2.70+i*.26);
-        crew[i].visible=rise>0;
-        crew[i].position.set((i-1)*(1.33-.25*rise),.28+rise*(i===1?1.46:1.55+i*.08),i===1?1.21-.11*rise:.15);
-        crew[i].scale.setScalar(.35+.65*rise);
-        crew[i].rotation.z=.14*sin(rise*PI*2);
-      }
+  function tideChart(g,block) {
+    const x=-3.24, z=3.6, p=G(g,x,0,z,.29);
+    const tide='#0e8fa3', sea='#164d61', foam='#dcf5e5';
+    const markerX=-2.36;
+    inlay(g,markerX,[[[-.19,-.01],[-.1,.08],[0,0],[.11,-.08],[.19,.01]]]);
+    // An illustrative week of bobs on a tidal recorder. There are no personal
+    // measurements in the scene. The last dip hides the longer rise.
+    const samples=[.16,.44,.28,.69,.55,.88,.58];
+    const points=samples.map((level,i)=>[(i-3)*.5, .82 + level*1.96]);
+    const trend=points.map(([px,y],i)=>{
+      const prev=points[Math.max(0,i-1)][1], next=points[Math.min(points.length-1,i+1)][1];
+      return [px,(prev+y+next)/3,.245];
     });
+    B(p,sea,3.86,2.58,.56,0,1.78,-.25);
+    B(p,tide,3.87,.45,1.22,0,.29,0);
+    B(p,brass,4,.12,1.28,0,.56,0);
+    for (const side of [-1,1]) {
+      C(p,oak,.12,.16,3.06,side*1.88,1.54,.14);
+      C(p,ivory,.16,.16,.16,side*1.88,3.1,.14);
+      S(p,brass,.12,side*1.88,3.26,.14);
+      for (let i=0;i<4;i++) R(p,ivory,.15,.034,side*1.88,.72+i*.07,.14).rotation.x=PI/2;
+    }
+    B(p,brass,3.84,.09,.59,0,3.04,-.19);
+    for (let i=0;i<5;i++) B(p,'#327083',3.56,.024,.025,0,.9+i*.46,.045);
+    const buoys=points.map(([px,py],i)=>{
+      B(p,'#408999',.021,2.04,.02,px,1.83,.053);
+      const float=G(p,px,py,.35);
+      const color=glow(py>trend[i][1] ? '#e8603c' : '#1e9e62');
+      C(float,color,.18,.112,.18,0,-.09,0,12);
+      C(float,glow(ivory),.165,.18,.083,0,.04,0,12);
+      C(float,color,.07,.165,.13,0,.145,0,12);
+      R(float,brass,.054,.018,0,.26,0);
+      return float;
+    });
+    // Separate the curve from the face so it can appear behind the floats.
+    const curve=G(p);
+    curve.name='EbbTrend';
+    pipe(curve,glow('#85ffef'),trend,.046,48);
+    const dial=G(p,0,3.1,.03);
+    C(dial,brass,.37,.37,.18,0,0,0,24).rotation.x=PI/2;
+    C(dial,foam,.31,.31,.18,0,0,.02,24).rotation.x=PI/2;
+    const hand=G(dial,0,0,.14);
+    B(hand,coral,.23,.052,.04,.1,0,0);
+    S(hand,ink,.065,0,0,.02);
+    for (const side of [-1,1]) block(x+side*.91,z-side*.27,1.04,true);
+    Kit.batchScenery(p);
+    let tracing=false, api;
+    function pose(s,t) {
+      const show=tracing || s>=0;
+      curve.visible=show;
+      hand.rotation.z=show ? .42 : .72*sin(t*1.8);
+      buoys.forEach((b,i)=>{
+        const wave=show ? 0 : sin(t*2.1-i*.73);
+        b.position.y=points[i][1]+wave*.085;
+        b.rotation.z=wave*.14;
+      });
+    }
+    pose(-1,0);
+    const exhibit=performance('ebb',x,z,pose,markerX);
+    const note=Kit.bubble(p,0,3.98,.17,2.4);
+    function answer(rising) {
+      tracing=true;
+      pose(-1,0);
+      if (!rising) {
+        note.userData.say('LOOK AGAIN');
+        api.say('The last buoy dipped. Follow the teal line from the first day to the last.');
+        return;
+      }
+      note.userData.say('RISING TIDE');
+      api.sound('ding');
+      api.win('The tide rose over the week, even with that last dip.');
+    }
+    exhibit.toy={
+      heading:'Which way did the tide go?',
+      start(controls) {
+        api=controls;
+        tracing=false;
+        pose(-1,0);
+        api.say('Seven days, seven buoys. Bark to trace the trend, or take a guess.');
+        api.buttons([
+          {label:'Up',name:'Up, the tide rose',press:()=>answer(true)},
+          {label:'Down',name:'Down, the tide fell',press:()=>answer(false)},
+        ]);
+      },
+      update(dt,io) {
+        if (!io.barks) return;
+        tracing=true;
+        pose(-1,0);
+        note.userData.say('ONE WEEK');
+        api.say('The line starts low on the left and ends higher on the right. Up or down?');
+      },
+      stop(reason) {
+        tracing=false;
+        note.userData.say('');
+        pose(reason==='cancel' ? -1 : 0,0);
+      },
+    };
+    return exhibit;
+  }
+
+  function launchmas(g,block) {
+    const x=-3.31, z=3.72, p=G(g,x,0,z,.29);
+    const fir='#175347', berry='#bb3b38', snow='#fff0d4';
+    const markerX=-2.36;
+    inlay(g,markerX,[[[-.16,-.15],[-.16,.1],[.16,.1],[.16,-.15],[-.16,-.15]],[[0,-.15],[0,.19]]]);
+    // A sampler, independent of the real release calendar.
+    const gifts=[
+      {id:'ownthread', label:'Left', color:berry, hint:'A coat with biscuit pockets.'},
+      {id:'beanmap', label:'Middle', color:'#288881', hint:'Espresso beans from across town.'},
+      {id:'commander', label:'Right', color:'#c8792c', hint:'A squad of toy robots, ready for orders.'},
+    ];
+    B(p,fir,4.02,2.46,1.05,0,1.42,-.12);
+    B(p,brass,4.16,.26,1.22,0,.17,-.1);
+    B(p,berry,4.19,.16,1.31,0,2.65,-.08);
+    B(p,snow,4.27,.12,1.38,0,2.76,-.08);
+    Kit.bulbs(p,'#fff3ae',15,.273,2.63,.61);
+    print(p,'LAUNCHMAS','UNWRAP A PROJECT',2.37,.87,0,3.17,.02);
+    const chime=G(p,0,2.73,.12);
+    for (const side of [-1,1]) {
+      B(p,brass,.064,.83,.064,side*1.64,2.93,0);
+      B(p,brass,.53,.06,.08,side*1.64,3.34,0);
+      const bell=G(chime,side*1.64,.25,0);
+      C(bell,brass,.09,.24,.32,0,.03,0);
+      S(bell,gold,.084,0,-.14,0);
+    }
+    const doors=gifts.map(({id,color},i)=>{
+      const dx=(i-1)*1.28;
+      B(p,ink,1.22,1.68,.07,dx,1.52,.44);
+      Kit.plaque(p,{id},.99,dx,1.53,.54);
+      // A gift-wrapped roller blind lifts to reveal the painting behind it.
+      const shutter=G(p,dx,2.39,.72);
+      shutter.name='Wrapped-'+id;
+      B(shutter,glow(color),1.19,1.73,.1,0,-.865,0);
+      B(shutter,glow(snow),.16,1.75,.045,0,-.865,.059);
+      B(shutter,glow(snow),1.19,.13,.05,0,-.85,.067);
+      for (const s of [-1,1]) {
+        const bow=R(shutter,glow('#ffc950'),.18,.042,s*.165,-.76,.15);
+        bow.scale.y=.63;
+        bow.rotation.z=s*.58;
+      }
+      S(shutter,gold,.096,0,-.86,.17);
+      B(shutter,brass,1.24,.086,.16,0,-1.74,.02);
+      return shutter;
+    });
+    const stars=Array.from({length:18},(_,i)=>{
+      const star=G(p);
+      B(star,[brass,ivory,coral][i%3],.095,.19,.034,0,0,0);
+      return star;
+    });
+    for (const s of [-1,1]) block(x+s*.98,z-s*.29,1.13,true);
+    Kit.batchScenery(p);
+    const opened=new Set();
+    let api;
+    function pose(s,t) {
+      chime.rotation.z=s<0 ? .067*sin(t*2) : .15*sin(s*10)*(1-phase(s,0,1.8));
+      stars.forEach((star,i)=>{
+        const k=phase(s,i*.038,1.92+i*.038);
+        star.visible=k>0 && k<1;
+        star.position.set(1.96*sin(i*5.4)*k,2.5+1.48*sin(k*PI)-1.97*k,1.02+.37*cos(i)*k);
+        star.rotation.z=i+k*9;
+      });
+      if (s>=0) doors.forEach(door=>{door.visible=false;});
+    }
+    pose(-1,0);
+    const exhibit=performance('launchmas',x,z,pose,markerX);
+    exhibit.destinations=gifts.map(gift=>gift.id);
+    const note=Kit.bubble(p,0,4.08,.32,2.43);
+    function unwrap(i) {
+      const gift=gifts[i], project=SITE.landmarks.find(m=>m.id===gift.id);
+      if (opened.has(i)) {
+        api.say(project.name+' is open. Try another parcel.');
+        return;
+      }
+      opened.add(i);
+      api.sound('ding');
+      note.userData.say(project.name.toUpperCase());
+      const line=project.name+'! '+gift.hint;
+      if (opened.size===gifts.length) api.win(line+' All three are open!');
+      else api.say(line+' Pick another or bark.');
+    }
+    exhibit.toy={
+      heading:'Unwrap the Launchmas windows.',
+      start(controls) {
+        api=controls;
+        api.buttons(gifts.map(({label},i)=>({label,name:'Unwrap '+label.toLowerCase()+' parcel',press:()=>unwrap(i)})));
+        api.say('Choose a parcel, or bark to open the next one.');
+      },
+      update(dt,io) {
+        if (io.barks) unwrap(gifts.findIndex((_,i)=>!opened.has(i)));
+      },
+      pose(dt) {
+        for (const i of opened) {
+          const door=doors[i];
+          door.scale.y=api.reduced ? 0 : Math.max(0,door.scale.y-dt*3.8);
+          door.visible=door.scale.y>0;
+        }
+      },
+      stop(reason) {
+        opened.clear();
+        note.userData.say('');
+        for (const door of doors) {
+          door.scale.y=1;
+          door.visible=reason==='cancel';
+        }
+      },
+    };
+    return exhibit;
   }
 
   function bucketFerry(g,block) {
@@ -1004,9 +1124,9 @@
     B(p,jade,.36,.08,.06,0,1.5,.72);
     // Three miniature district beacons: Main Street (Ownthread red roof), Lantern Quarter (tower), Workshop Row (school + windmill).
     const districts=[
-      {label:'Main Street', line:'Main Street: Ownthread, BeanMap, TsukiLand, and The Gazette.'},
+      {label:'Main Street', line:'Main Street: Ownthread, BeanMap, TsukiLand, The Gazette, Ebb and The Source Well.'},
       {label:'Lantern Quarter', line:'Lantern Quarter: Lantern Reader, Podcasts, LanternOS, and Lens.'},
-      {label:'Workshop Row', line:'Workshop Row: Crossboard, Commander, Crash School, and MyBench.'},
+      {label:'Workshop Row', line:'Workshop Row: Crossboard, Commander, Crash School, MyBench and Launchmas.'},
     ];
     const beacons=[];
     const lit=glow('#ffe28a'), dim=mat('#80948c');
@@ -1086,5 +1206,5 @@
   }
 
   Object.assign(window.TsukiExhibits ||= {},{blog:gazette,'lantern-reader':reader,
-    'lantern-podcasts':orchestra,ownthread:tailor,beanmap:espressoBar,tsukiland:townModel,hq:tideHouse,github:bucketFerry});
+    'lantern-podcasts':orchestra,ownthread:tailor,beanmap:espressoBar,tsukiland:townModel,ebb:tideChart,launchmas,github:bucketFerry});
 })();

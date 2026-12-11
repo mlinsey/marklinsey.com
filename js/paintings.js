@@ -73,12 +73,30 @@ window.Paintings = (() => {
       rect(g, '#f0ac43', 49, 30, 10, 10); rect(g, '#ffdd97', 48, 29, 12, 2);
       for (let i = 0; i < 3; i++) rect(g, '#fffaf0', 50 + i * 3, 38, 2, 1);
     },
-    hq(g) {
-      bands(g, ['#0d6f86', '#128a98', '#19a3a6', '#35c0b8']);
-      for (let i = 0; i < 6; i++) rect(g, '#bff3ea', 4 + ((i * 37) % 30), 10 + i * 10, 14 + ((i * 7) % 12), 1);
-      disc(g, '#ffd9ea', 58, 30, 17, 0.85); rect(g, '#19a3a6', 38, 32, 40, 14); disc(g, '#ffeef6', 54, 24, 6, 0.6);
-      rect(g, '#2a1e3a', 52, 28, 2, 3); rect(g, '#2a1e3a', 62, 28, 2, 3);
-      for (let t = 0; t < 5; t++) for (let i = 0; i < 22; i++) rect(g, t % 2 ? '#ffb7d5' : '#ffd9ea', 44 + t * 7 - Math.round(i * 0.5) + Math.round(2 * Math.sin(i / 3 + t)), 32 + i, 2, 1);
+    ebb(g) {
+      bands(g, ['#ffbd7b', '#ffdeb0', '#8fcecd', '#0e8fa3', '#146579']);
+      disc(g, '#fff3c6', 71, 18, 11);
+      for (const [x,y] of [[7,45],[21,33],[35,41],[49,26],[63,30],[77,19],[90,28]]) {
+        line(g, '#fff5db', x, y+4, x, 60);
+        disc(g, '#194859', x, y, 5);
+        disc(g, y < 42-x*.22 ? '#e8603c' : '#1e9e62', x, y, 3);
+      }
+      line(g, '#153d4a', 0, 46, 95, 21, 5);
+      line(g, '#9fffe3', 0, 47, 95, 22, 2);
+    },
+    launchmas(g) {
+      bands(g, ['#153d38', '#235348', '#246852', '#fff0cd']);
+      for (let i=0; i<18; i++) rect(g, '#ffe7a7', (17*i)%94, (13*i)%52, 2, 2);
+      for (const [x,y,col] of [[8,33,'#d58237'],[53,28,'#419489'],[29,19,'#bb3933']]) {
+        rect(g, col, x, y+12, 36, 29);
+        rect(g, '#692a2b', x, y+15, 36, 2);
+        rect(g, col, x-2, y+7, 40, 8);
+        rect(g, '#ffce69', x+15, y+7, 6, 34);
+        for (const s of [-1,1]) {
+          disc(g, '#ffce69', x+18+s*6, y+4, 6);
+          disc(g, '#8f4737', x+18+s*6, y+4, 3);
+        }
+      }
     },
     github(g) {
       bands(g, ['#161b2e', '#1b2238', '#202944', '#252e52']);
