@@ -243,7 +243,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
           }
         }
       }
-      const deck = raycaster.intersectObject(bridge.span, true)[0];
+      // The deck is batched directly under the span. Rails are child groups
+      // and must never catch a walk, even while cut away for the camera.
+      const deck = raycaster.intersectObjects(bridge.span.children, false)[0];
       if (deck && deck.distance < best) {
         const {x,z} = deck.point;
         return new T.Vector3(x, height(x,z), z);
@@ -301,6 +303,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       mesh.visible = true;
     }
     return {
+      clear() {
+        hoverRing.visible = destination.visible = false;
+      },
       hover(point) {
         if (point) place(hoverRing, point);
         else hoverRing.visible = false;
@@ -929,14 +934,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     overlay.append(button);
     mark.button = button;
   }
-  // The illustrated guide shares the deep-link arrival with the plain list.
-  // Generate it when opened, so the stamps reflect this walk's discoveries.
   const mail = window.airMail({scene, camera, balloon, hero, actor, marks, stage, reducedMotion, el, smooth,
     depart() {
       keys.clear();
       mouse = null;
       endPress();
-      walkFeedback.hover(null);
+      walkFeedback.clear();
       for (const {node} of crowns) node.visible = true;
       bridge.reveal(player, player);
     },
@@ -945,6 +948,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       else location.hash = mark.id;
     },
   });
+  // Generate the guide when opened so the stamps reflect this walk’s discoveries.
   const guide = $('#guide');
   const activities = {
     ownthread: 'Design clothes in words', blog: 'Stories from the workshop',
@@ -1314,7 +1318,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const egg = mark.exhibit.egg;
     const spot = local(mark, egg);
     egg.found = true;
-    talk.querySelector('.visit')?.remove();
+    if (mark === active) talk.querySelector('.visit')?.remove();
     egg.reveal();
     if (!sharedDiscovery && active === mark) {
       glance = { mark, started: null };
@@ -1981,6 +1985,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     sun.target.position.set(shadowX, groundY, shadowZ);
   }
   function draw(dt) {
+    contactShadow.visible = !mail.open;
+    for (const {pad} of paws) pad.visible = !mail.open;
     if (mail.open) {
       mail.fly(dt, cssW, cssH);
       lightAt(balloon.position.x, balloon.position.z);

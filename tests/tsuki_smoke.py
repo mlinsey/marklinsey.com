@@ -222,6 +222,19 @@ def check_post(browser, motion):
         page.locator(".visit").click()
         page.wait_for_function("__play.toy?.id === 'ownthread'")
         assert not launch.is_visible()
+        page.keyboard.press("x")
+        launch.click()
+        flight.get_by_text("Next letter").click()
+        page.wait_for_function("__play.camera.position.y > 21")
+        page.evaluate("""() => {
+            const buttons = document.querySelector('#addresses');
+            buttons.firstChild.click(); // BeanMap
+            buttons.lastChild.click();  // Advance before arriving
+        }""")
+        assert flight.get_by_text("Delivering…").is_visible()
+        page.wait_for_function("__play.actor.hero.parent.getObjectByName('Air mail').visible")
+        assert flight.get_by_text("Land at BeanMap").is_visible()
+        flight.get_by_text("The Source Well", exact=True).wait_for()
     else:
         assert page.evaluate("!__play.actor.hero.parent.getObjectByName('Air mail').visible")
         for circuit, names in enumerate((
@@ -263,6 +276,18 @@ def check_post(browser, motion):
         page.keyboard.up("ArrowUp")
         page.keyboard.up("Shift")
         assert abs(page.evaluate("__play.player.y") + 1.3) < .01
+        # From the middle of the bridge the camera looks through a cutaway
+        # post. Tap the plank behind it and check where Tsuki actually stops.
+        pixel = page.evaluate("""async () => {
+            const {cam, player, height, camera} = __play;
+            Object.assign(player, {x:-38,z:25.5,vx:0,vz:0});
+            Object.assign(cam, {yaw:0,hold:20});
+            await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+            const p = new THREE.Vector3(-38,height(-38,24.5),24.5).project(camera);
+            return [innerWidth*(1+p.x)/2,innerHeight*(1-p.y)/2];
+        }""")
+        page.touchscreen.tap(*pixel)
+        page.wait_for_function("!__play.target && Math.abs(__play.player.z - 24.5) < .32")
     assert not errors, errors
     page.close()
 

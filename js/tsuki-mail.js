@@ -38,6 +38,7 @@ window.airMail = function ({scene, camera, balloon, hero, actor, marks, stage, r
   const view = new T.Vector3(), from = new T.Vector3(), to = new T.Vector3();
   let previousYaw = 0, yaw = 0;
   let trip = 0, elapsed = 0, drop = 0;
+  let queued = false;
   const envelope = G(scene);
   envelope.name = 'Air mail';
   B(envelope, '#fff1bf', 1.16, .76, .07, 0, 0, 0);
@@ -67,6 +68,14 @@ window.airMail = function ({scene, camera, balloon, hero, actor, marks, stage, r
     addresses.append(b);
     return b;
   }
+  function advance() {
+    queued = false;
+    if (stop === pairs.length - 1) circuit = 1 - circuit;
+    stop = (stop + 1) % pairs.length;
+    delivered = false;
+    headFor(answer(), false);
+    show();
+  }
   function show() {
     const destination = answer();
     const [clue, reply] = letters[destination.id];
@@ -80,13 +89,16 @@ window.airMail = function ({scene, camera, balloon, hero, actor, marks, stage, r
         close();
         land(destination);
       });
-      button(last ? 'Fly the return route' : 'Next letter', () => {
-        if (last) circuit = 1 - circuit;
-        stop = (stop + 1) % pairs.length;
-        delivered = false;
-        headFor(answer(), false);
-        show();
-      }).focus({preventScroll:true});
+      const next = button(last ? 'Fly the return route' : 'Next letter', () => {
+        // An early answer can arrive while the balloon is still climbing.
+        // Start the next leg only after this envelope reaches its rooftop.
+        if (drop > 0) {
+          queued = true;
+          next.textContent = 'Delivering…';
+          next.setAttribute('aria-disabled', 'true');
+        } else advance();
+      });
+      next.focus({preventScroll:true});
     } else {
       const choices = pairs[stop].slice().sort((a, b) => a.x - b.x);
       for (const mark of choices) {
@@ -110,6 +122,7 @@ window.airMail = function ({scene, camera, balloon, hero, actor, marks, stage, r
   }
   function close() {
     if (!dialog.open) return;
+    queued = false;
     stage.classList.remove('flying');
     dialog.close();
     scene.fog.far = walkingFog;
@@ -175,7 +188,8 @@ window.airMail = function ({scene, camera, balloon, hero, actor, marks, stage, r
       envelope.position.y += 3.8 * Math.sin(u * Math.PI);
       envelope.rotation.z = .45 * Math.sin(u * Math.PI * 4);
       envelope.rotation.x = -.32;
-      drop = Math.max(0, drop - dt * .66);
+      drop = Math.max(0, drop - dt * .8);
+      if (!drop && queued) advance();
     }
   }
   function drift(clock) {
