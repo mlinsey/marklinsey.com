@@ -1,5 +1,5 @@
 // The fox flies the balloon. Tsuki must work out the addresses from the letters.
-// Each row has a return delivery so a second circuit visits the other courtyard.
+// The return flight visits the other courtyard in each pair. Launchmas is a bonus stop.
 window.airMail = function ({scene, camera, balloon, hero, actor, marks, stage, reducedMotion, el, smooth, depart, land}) {
   const {T, G, B, C, batchScenery} = Kit;
   const dialog = document.querySelector('#flight');

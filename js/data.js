@@ -199,7 +199,7 @@ window.SITE = {
       "name": "Launchmas",
       "district": "workshop",
       "status": "active",
-      "summary": "My series of project launches, celebrated with a playable advent calendar.",
+      "summary": "A festive sampler of my project launches. Unwrap three projects in TsukiLand.",
       "blurb": "I call my series of project launches Launchmas. In TsukiLand, I’ve wrapped up a sample of my public projects. Open the windows to discover what’s inside, then follow a gift to its courtyard."
     }
   ],

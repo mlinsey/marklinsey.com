@@ -1396,13 +1396,20 @@ def check_launchmas(browser):
     assert page.evaluate(wrapped) == ["ownthread", "commander"]
     middle.tap()
     assert "BeanMap is open" in line(page)
-    page.evaluate("location.hash='ebb'")
-    page.wait_for_function("__play.active?.id==='ebb'")
-    page.evaluate("location.hash='launchmas'")
+    # Approach on foot from BeanMap. Its shortcut must work even though
+    # this time the browser address already points to BeanMap.
+    page.evaluate("location.hash='beanmap'")
+    page.wait_for_function("__play.active?.id==='beanmap'")
+    page.evaluate("""() => {
+        const m = __play.marks.find(mark => mark.id === 'launchmas');
+        Object.assign(__play.player, {x:m.sx, z:m.sz, y:m.group.position.y, vx:0, vz:0});
+    }""")
     page.wait_for_function("__play.active?.id==='launchmas'")
+    assert page.url.endswith("#beanmap")
     stand_at_marker(page)
     assert len(page.evaluate(wrapped)) == 3
     for title in ["OWNTHREAD", "BEANMAP", "COMMANDER"]:
+        page.wait_for_function("!__play.actor.barking")
         page.locator(".toy-bark").tap()
         page.wait_for_function("title => __bubble() === title", arg=title)
     page.wait_for_function("__play.active.exhibit.egg.found")
@@ -1410,6 +1417,9 @@ def check_launchmas(browser):
     assert page.locator('#talk .talk-links a').count() == 3
     page.get_by_role("link", name="Visit BeanMap").tap()
     page.wait_for_function("__play.active?.id==='beanmap'")
+    page.evaluate("location.hash='launchmas'")
+    page.get_by_role("link", name="Visit Commander").tap()
+    page.wait_for_function("__play.active?.id==='commander'")
     assert not errors, errors
     page.close()
 

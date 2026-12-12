@@ -570,6 +570,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         if (brook.shore(x, z + side * 6) > 2) tree(x, z + side * 6, 1.12 + rand() * 0.28, district.zone === 'old' || rand() < 0.21);
       }
       if (z > 24 || Math.abs(z + 13 - 25.5) < 3.6) continue;
+      // Leave the northern return road clear where it cuts between plots.
+      if (toPath(district.x + 14, z + 13.3) < 2) continue;
       const green = site(district.x + 14, z + 13.3);
       bench(green, 0, 0, -0.6);
       planter(green, 2.2, 0);
@@ -908,11 +910,23 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     for (const child of [].concat(children)) node.append(child);
     return node;
   };
+  function visitStop(event) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (guide.open) guide.close();
+    // Walking doesn't change the address. A return trip to the original
+    // stop needs an explicit route because the browser won't fire hashchange.
+    if (location.hash === event.currentTarget.hash) {
+      event.preventDefault();
+      route();
+    }
+  }
   const linkTo = (label, url, cls) => {
     const external = /^https?:/.test(url);
     const attrs = { href: url, class: cls || '' };
     if (external) Object.assign(attrs, { target: '_blank', rel: 'noopener' });
-    return el('a', attrs, external ? [label, el('span', { class: 'ext', 'aria-hidden': 'true', text: ' ↗' })] : label);
+    const link = el('a', attrs, external ? [label, el('span', { class: 'ext', 'aria-hidden': 'true', text: ' ↗' })] : label);
+    if (url.startsWith('#')) link.addEventListener('click', visitStop);
+    return link;
   };
   const speakerName = 'Mark';
   let clickFocus = false; // a mouse click has already sent Tsuki on her way
@@ -1055,15 +1069,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         link.addEventListener('focus', pinpoint);
         link.addEventListener('mouseleave', locate);
         link.addEventListener('blur', locate);
-        link.addEventListener('click', event => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          guide.close();
-          // Picking the same hash a second time doesn't fire hashchange.
-          if (location.hash === link.hash) {
-            event.preventDefault();
-            route();
-          }
-        });
+        link.addEventListener('click', visitStop);
         page.append(link);
       }
       pages.append(page);
