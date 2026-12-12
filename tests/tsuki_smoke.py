@@ -136,6 +136,21 @@ def check_profile(browser):
     assert not errors, errors
 
 
+def check_first_game(page, motion):
+    """At the marker, keep the entire first introduction visible through its reading pause."""
+    page.wait_for_function("""() => __play.toy || (
+        document.querySelector('.spoken').textContent === __play.active.blurb &&
+        !document.querySelector('.glyph-pop'))""")
+    assert page.evaluate("""() => !__play.toy && getComputedStyle(document.querySelector('#talk')).opacity === '1'
+        && document.querySelector('#town-announcement').textContent.includes(__play.active.blurb)""")
+    assert page.locator("#marker-cue").is_hidden()
+    finished = page.evaluate("performance.now()")
+    page.wait_for_function("__play.toy?.state === 'playing'")
+    elapsed = page.evaluate("performance.now()") - finished
+    assert elapsed > (6000 if motion == "reduce" else 1700), elapsed
+    assert page.evaluate("__play.toy.id === __play.active.id")
+
+
 def check_welcome(browser, motion):
     portrait = motion == "reduce"
     viewport = {"width": 390, "height": 844} if portrait else {"width": 1280, "height": 800}
@@ -209,7 +224,7 @@ def check_welcome(browser, motion):
         assert card.evaluate("node => getComputedStyle(node).opacity === '1' && !__play.toy")
         page.wait_for_function("!document.querySelector('#talk').classList.contains('welcome')")
         assert page.locator("#talk h2").inner_text() == "Ownthread"
-        page.wait_for_function("__play.toy?.state === 'playing'")
+        check_first_game(page, motion)
         assert page.locator("#town-announcement").text_content().startswith("Ownthread.")
     else:
         # Letters within the same word arrive separately, in reading order.
@@ -511,7 +526,7 @@ def check_post(browser, motion):
         flight.get_by_text("Land at Ownthread").click()
         page.wait_for_function("__play.active?.id === 'ownthread'")
         page.locator(".visit").click()
-        page.wait_for_function("__play.toy?.id === 'ownthread'")
+        check_first_game(page, motion)
         assert not launch.is_visible()
         page.keyboard.press("x")
         launch.click()
@@ -977,8 +992,12 @@ def check_town(browser, width, height, density, motion):
             throw Error('Unreachable discovery in ' + m.id);
         }""")
         if landmark in TOYS:
-            # A toy plot starts its game instead of revealing; Skip reveals at once.
-            page.wait_for_function("id => __play.toy?.id === id && __play.toy.state === 'playing'", arg=landmark)
+            # First arrival on the marker protects this project, even after playing elsewhere.
+            page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+            assert page.evaluate("!__play.toy && getComputedStyle(document.querySelector('#talk')).opacity === '1'"), landmark
+            # Return to the same marker on a second visit. Skip reveals at once.
+            revisit_plot(page)
+            page.wait_for_function("id => __play.toy?.id === id && __play.toy.state === 'playing'", arg=landmark, timeout=3000)
             assert page.locator("#toy").is_visible() and not page.evaluate("__play.active.exhibit.egg.found")
             if motion == "reduce":
                 page.locator("#toy-skip").click()
@@ -1077,6 +1096,17 @@ def count_audio(page):
     }""")
 
 
+def revisit_plot(page):
+    position = page.evaluate("""() => {
+        const {x, z} = __play.player;
+        Object.assign(__play.player, {x: 0, z: 21, vx: 0, vz: 0});
+        return {x, z};
+    }""")
+    page.wait_for_function("!__play.active")
+    page.evaluate("position => Object.assign(__play.player, position)", position)
+    page.wait_for_function("__play.active !== null")
+
+
 def open_toy_page(browser, landmark, width=1280, height=800, motion="no-preference", touch=False):
     # Each visit is independent. Unload earlier towns so their WebGL loops don't
     # compete with this game's real-time checks. Keep Chrome's test tabs alive.
@@ -1093,6 +1123,8 @@ def open_toy_page(browser, landmark, width=1280, height=800, motion="no-preferen
     page.goto((ROOT / "index.html").as_uri() + "#" + landmark)
     page.wait_for_function("id => window.__play?.active?.id === id && __play.fps > 0", arg=landmark)
     page.evaluate(TOY_HELPERS)
+    # Exercise the individual games on return visits, without replaying the reading pause.
+    revisit_plot(page)
     return page, errors
 
 
@@ -1410,6 +1442,9 @@ def check_toys_by_touch(browser):
     page.reload()
     page.wait_for_function("window.__play?.active?.id === 'commander'")
     assert page.locator("#marker-cue").is_hidden()
+    # Reloading the same tab keeps the introduction history, but resets the game.
+    page.locator(".visit").tap()
+    page.wait_for_function("__play.toy?.id === 'commander'", timeout=5000)
     assert not errors, errors
 
     # The Bench's doorstep holds a bone, so arrive from the next plot straight onto the marker.

@@ -51,7 +51,7 @@ Static HTML, CSS, and JavaScript. Open `index.html` in a browser; there is no se
 
 ## Toys
 
-Fourteen plots have playable discoveries.
+Fourteen plots have playable discoveries. The first time Mark introduces each project in a tab, its game waits for him to finish and leaves time to read. Choose **Play here** during the introduction and Tsuki will walk to the marker and wait there. Walk away and the game stays closed. On a return visit in the same tab, the game can start as soon as Tsuki reaches the marker.
 
 - **Main Street:** Ownthread, BeanMap, TsukiLand, The Gazette, Ebb
 - **Lantern Quarter:** Lantern Reader, Lantern Podcasts, LanternOS, Lens

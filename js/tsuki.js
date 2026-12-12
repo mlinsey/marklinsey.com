@@ -1174,9 +1174,28 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const speechTime = () => clock * 1000;
   const dialogueHoldMs = 2200;
   let typing = null, holdUntil = Infinity;
+  const introduced = new Set();
+  let firstIntro = false;
+  function firstIntroduction(id) {
+    if (introduced.has(id)) return false;
+    introduced.add(id);
+    const key = 'home.tsuki.intro.' + id;
+    try {
+      if (sessionStorage.getItem(key) === '1') return false;
+      sessionStorage.setItem(key, '1');
+    } catch { /* Remember this visit in memory when storage is blocked. */ }
+    return true;
+  }
+  // The same clock covers the last word's pause and instant text's reading time.
+  function canStartToy() {
+    return !talk.classList.contains('welcome') && (!firstIntro || speechTime() >= holdUntil);
+  }
   const find = $('#find');
   const announcement = $('#town-announcement');
   function showTalk(mark) {
+    // Count a project when its dialogue actually appears, even if we entered
+    // its courtyard earlier during the welcome.
+    firstIntro = !!mark?.exhibit.toy && firstIntroduction(mark.id);
     const mouth = el('span', {class: 'mark-mouth'});
     const badge = el('div', {class: 'speaker mark-portrait', 'aria-hidden': 'true'}, [mouth]);
     const line = el('span', {class: 'spoken'});
@@ -1463,8 +1482,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     hasPlayed = localStorage.getItem(playedKey) === '1';
   } catch { /* Keep the cue state in memory when storage is unavailable. */ }
   markerCue.addEventListener('click', event => {
-    if (!active?.exhibit.toy || (event.detail && suppressClick)) return;
-    if (talk.classList.contains('welcome')) showTalk(active);
+    if (!active?.exhibit.toy || !canStartToy() || (event.detail && suppressClick)) return;
     const spot = local(active, active.exhibit.egg);
     setTarget(spot.x, spot.z);
     focusOnArrive = null;
@@ -1479,8 +1497,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     stage.classList.toggle('game-on', run?.state === 'playing');
   };
   function startToy(mark) {
-    // Crossing a play marker while Mark is speaking must not hide his greeting.
-    if (talk.classList.contains('welcome')) return;
+    if (!canStartToy()) return;
     if (!hasPlayed) {
       hasPlayed = true;
       try {
@@ -2171,7 +2188,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       style.width = 5.6 * span + 'px';
       style.height = h + 'px';
     }
-    if (!hasPlayed && touchControls.matches && active?.exhibit.toy) {
+    if (!hasPlayed && touchControls.matches && active?.exhibit.toy && canStartToy()) {
       const spot = local(active, active.exhibit.egg);
       v.set(spot.x, height(spot.x, spot.z) + 0.04, spot.z).project(camera);
       markerCue.hidden = v.z < -1 || v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1;
