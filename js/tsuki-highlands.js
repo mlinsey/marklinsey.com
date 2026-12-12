@@ -1,6 +1,6 @@
 // The distant skyline, ledges and evergreens are three continuous layers.
 // The skyline dips between peaks so the painted valley shows through the passes.
-window.buildHighlands = function (scene, height, edge, bounds) {
+window.buildHighlands = function (scene, height, edge, bounds, reserved) {
   'use strict';
   const { T, G, add, solids, toon } = window.Kit;
   const { mulberry, clamp } = window.Play.kit;
@@ -180,7 +180,7 @@ window.buildHighlands = function (scene, height, edge, bounds) {
       const a = rand() * tau, d = rand() * 12;
       const x = cx + d * Math.cos(a), z = cz + d * Math.sin(a);
       const e = edge(x, z);
-      if (e < .74 || e > 1.012 || river(x, z) || (Math.abs(x) > 83 && Math.abs(x) < 111 && Math.abs(z) < 31)) continue;
+      if (e < .74 || e > 1.012 || reserved(x,z) || river(x, z) || (Math.abs(x) > 83 && Math.abs(x) < 111 && Math.abs(z) < 31)) continue;
       if (solids.some(s => Math.hypot(s.x - x, s.z - z) < 2.9 + s.r)) continue;
       const h = e < .976 ? 10 + rand() * 5 : 5 + rand() * 7;
       pines.push([x, height(x, z), z, h]);

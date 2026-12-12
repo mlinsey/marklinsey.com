@@ -11,7 +11,7 @@ window.TsukiPaths = function (bounds, edge, solids) {
   const at = (i) => ({x: left + i % cols * cell, z: top + Math.floor(i / cols) * cell});
   for (let i = 0; i < open.length; i++) {
     const p = at(i);
-    open[i] = edge(p.x, p.z) < 0.949;
+    open[i] = edge(p.x, p.z) < .994;
   }
   for (const obstacle of solids) {
     // Keep the whole cell clear. This also makes a diagonal between adjacent
@@ -24,7 +24,7 @@ window.TsukiPaths = function (bounds, edge, solids) {
     }
   }
   function clear(a, b, radius = margin) {
-    if (edge(b.x, b.z) > 0.954) return false;
+    if (edge(b.x, b.z) > 1) return false;
     const dx = b.x - a.x, dz = b.z - a.z, length2 = dx * dx + dz * dz;
     for (const s of solids) {
       const t = length2 ? Math.max(0, Math.min(1, ((s.x - a.x) * dx + (s.z - a.z) * dz) / length2)) : 0;

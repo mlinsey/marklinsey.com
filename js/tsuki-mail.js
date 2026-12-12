@@ -178,8 +178,8 @@ window.airMail = function ({scene, camera, balloon, hero, actor, marks, stage, r
     balloon.position.y += .074 * Math.sin(time * 1.8);
     balloon.rotation.y = yaw + .5;
     hero.position.copy(balloon.position);
-    hero.rotation.y = yaw + .42;
-    actor?.pose(passenger, dt, -.11, true);
+    hero.rotation.set(0, yaw + .42, 0);
+    actor?.pose(passenger, dt, {gazeYaw: -.11, greeting: true});
     envelope.visible = drop > 0 && t === 1;
     if (envelope.visible) {
       const dest = answer();

@@ -45,7 +45,7 @@ a { color: inherit; }
   backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   transition: opacity 0.18s, transform 0.18s;
 }
-.mark:hover .mark-name, .mark:focus-visible .mark-name, .mark.is-near .mark-name { opacity: 1; transform: translate(-50%, 0); }
+.stage:not(.over-sign) .mark:hover .mark-name, .mark:focus-visible .mark-name, .mark.is-near .mark-name { opacity: 1; transform: translate(-50%, 0); }
 .mark.is-near .mark-name { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .mark:focus-visible { outline: none; }
 .stage:has(.talk:not([hidden],.welcome)) .mark.is-near:not(:focus-visible) .mark-name { display: none; }
@@ -139,7 +139,7 @@ a { color: inherit; }
 }
 #districts a { position: relative; display: flex; align-items: center; gap: 12px; padding: 5px 4px; text-decoration: none; border-radius: 6px; }
 #districts canvas { width: 56px; height: 42px; image-rendering: pixelated; border-radius: 5px; }
-#districts a:is(:hover,:focus-visible) { color: #fff4da; background: #22544c; }
+#districts a:is(:hover,:focus-visible,.on-map) { color: #fff4da; background: #22544c; }
 #districts strong { display: block; }
 #districts small { display: block; font-size: 14px; }
 .game-on #guide-open { display: none; }
@@ -212,15 +212,21 @@ a { color: inherit; }
 }
 
 #guide .map { position: relative; overflow: hidden; background: #a5be80; }
-#guide #atlas { width: 100%; max-height: 26vh; display: block; transform: scaleY(-1); }
+#guide #atlas { width: 100%; max-height: max(108px,26vh); display: block; transform: scaleY(-1); }
+#guide .map-stop {
+  position: absolute; transform: translate(-50%,-50%); pointer-events: none;
+  width: min(5.6%,clamp(20px,4.7vh,38px)); height: auto; border-radius: 16%;
+  outline: 1px solid #ffecb6; box-shadow: 0 1px 0 2px #183b30, 0 3px 4px #3026179c;
+}
 #pin {
   position: absolute; transform: translate(-50%,-121%) rotate(-45deg); pointer-events: none;
   width: 20px; height: 20px; background: #b42d2b; border-radius: 50% 50% 50% 0;
   border: 2px solid #fff6cc; box-shadow: -2px 2px 4px #33251175;
 }
+#pin.from-top { transform: translate(-50%,21%) rotate(135deg); }
 #pin::after { content: ''; position: absolute; inset: 5px; background: #fff6cc; border-radius: 50%; }
 #guide #mill { text-underline-offset: .15em; font-weight: 700; color: #7b401e; }
-#guide #mill:hover, #guide #mill:focus-visible { color: #155844; }
+#guide #mill:is(:hover,:focus-visible,.on-map) { color: #155844; }
 .postmark {
   position: absolute; left: 1px; bottom: 3px; transform: rotate(-12deg);
   color: #a22b23; background: #fff2cf; border: 2px double; padding: 1px 4px;

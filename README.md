@@ -8,7 +8,11 @@ Mark Linsey’s homepage. You are Tsuki the French bulldog, exploring a hilltop 
 - **Lantern Quarter:** Lantern Reader, Lantern Podcasts, LanternOS, and Lens
 - **Workshop Row:** Crossboard, Commander, Crash School, MyBench and Launchmas
 
-Choose **Projects** for a map of the town. Click a courtyard on the map or choose its name below. **Play here** takes Tsuki to the game marker, and **Find the secret** leads to the Source Well. Each discovery changes the project’s caption for the rest of the visit.
+Follow the stone path under the arch to Ownthread. Tap a wooden arrow or the picture hanging from it to follow the sign. The clock marks the turn into Workshop Row. The three hanging lanterns mark the turn into Lantern Quarter.
+
+The compass under the district name points toward a nearby project. Face the fence and it turns gold and shows you the project’s picture. Tap **Visit** to go straight to its doorstep.
+
+Choose **Projects** for a map of the town. Click a picture on the map or choose the project’s name below. **Play here** takes Tsuki to the game marker, and **Find the secret** leads to the Source Well. Each discovery changes the project’s caption for the rest of the visit.
 
 Choose **Air mail** to ride with the fox pilot. Match a letter to one of two projects, then land in its courtyard or fly to the next address. The outbound route ends with a Launchmas parcel. The return route visits the other seven projects. The guide shows a postmark for each delivery until you reload. **Back to town** or Escape resumes the paused walk.
 
@@ -30,9 +34,13 @@ Static HTML, CSS, and JavaScript. Open `index.html` in a browser; there is no se
 | Blog posts | `posts/<slug>.md` (front matter: `title`, `date`, `summary`) | `uv run build.py` |
 | Tsuki’s model | `art/make_tsuki.py` | `blender -b -P art/make_tsuki.py`, then `uv run build.py` |
 | Town project names, areas, and dialogue | `js/tsuki-plots.js` | nothing |
-| Greeting camera, lighting and guide | `js/tsuki.js` | nothing |
+| Camera, lighting, streets, compass and guide | `js/tsuki.js` | nothing |
+| Courtyard signs, paving and orchard fence | `js/tsuki-plots.js`, `js/tsuki-stonework.js` | nothing |
+| Walking routes | `js/tsuki-path.js` | nothing |
 | Coat, gaze and harness fittings | `js/tsuki-actor.js` | nothing |
-| Gate and roadside flowers | `js/tsuki-gate.js`, `js/tsuki-garden.js` | nothing |
+| Entrance, clock and lantern tower | `js/tsuki-gate.js` | nothing |
+| Flowers and festival decorations | `js/tsuki-garden.js` | nothing |
+| Butterflies and swallows | `js/tsuki-wildlife.js` | nothing |
 | Air mail and pilot | `js/tsuki-mail.js`, `js/tsuki-balloon.js` | nothing |
 | Mill, brook, bridge and mountains | `js/tsuki-mill.js`, `js/tsuki-river.js`, `js/tsuki-highlands.js` | nothing |
 | Town buildings | `js/tsuki-town.js` | nothing |
@@ -75,7 +83,7 @@ blender -b -P art/make_tsuki.py
 uv run build.py
 ```
 
-The browser adds short guard hairs to the rig’s body, skull and ears. Each tapered tuft shares the underlying vertex’s pigment, UV and joint weights. These details and the brass ring appear in the game only. The drawing buffer scales to 2× with a 4.2 megapixel cap.
+The browser adds short guard hairs to the rig’s body, skull and ears. Each tapered tuft shares the underlying vertex’s pigment, UV and joint weights. These details, the enamel moon pin and the brass leash ring appear in the game only. The drawing buffer scales to 2× with a 4.2 megapixel cap.
 
 Add `-- --render DIR` to the Blender command to write a turnaround and key frames of every clip. `tests/test_tsuki_model.py` checks the exported poses: paws on the ground, a shared contact height, planted paws keeping pace with the stride, and a real sit.
 

@@ -133,12 +133,18 @@ window.MillBrook = (() => {
       boulder(x, h, z, .86, '#63834c');
       solids.push({x, z, r: 1.18, tall:true});
     }
+    for (const side of [-1,1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = -38 + side * (2.2 + random() * 1.32);
+        const z = 13.1 + i * .29, h = 2.1 - i * .31 + random() * .36;
+        boulder(x,h,z,.73 + random() * .41, i%3 ? '#796c67' : '#5e6564');
+        if (i%2) boulder(x,h + .49,z,.54,'#85a547');
+      }
+    }
+    cascade(scene, random);
     const foam = G(scene, -38, water, 16.5);
     for (let i = -5; i <= 5; i++) {
-      const x = i * .34, h = 3.1 - Math.abs(x) * .56;
-      const curve = new T.QuadraticBezierCurve3(new T.Vector3(x - 38, h, 12.4),
-        new T.Vector3(x - 38, h + .1, 15.5), new T.Vector3(x * 1.25 - 38, water, 16.7));
-      add(banks, new T.TubeGeometry(curve, 14, .24, 7, false), mat(['#95d7d6','#74c9cd','#d1ebe5'][Math.abs(i) % 3]));
+      const x = i * .34;
       for (let j = 0; j < 3; j++) S(foam, j ? '#ddf6e6' : '#9de2d3', .25 + random() * .3, x * 1.4, 0, random() * 1.2, 1, .85, 1.4);
     }
     batchScenery(banks);
@@ -154,5 +160,112 @@ window.MillBrook = (() => {
     }
     return {span: bridge, reveal};
   }
-  return { shore, onBridge, deck, build };
+  function cascade(scene, random) {
+    // Rows represent equal times since spilling over the lip. Gravity
+    // stretches the painted streaks as the sheet descends and fans out.
+    const sheet = new T.PlaneGeometry(1,1,50,22);
+    const {position, uv} = sheet.attributes;
+    const colors = [];
+    for (let i = 0; i < position.count; i++) {
+      const u = uv.getX(i) * 2 - 1, t = 1 - uv.getY(i);
+      const lip = 3.42 - 1.14 * Math.abs(u) + .09 * Math.sin(u*12);
+      const vein = .5 + .32 * Math.cos(19*u) + .18 * Math.sin(44*u);
+      position.setXYZ(i, u * (1.92 + t * .49), lip + (water - lip) * t*t,
+        12.1 + 4.72 * t + .35 * vein);
+      const tint = new T.Color('#65bcca').lerp(new T.Color('#eeffeb'), .72 * vein + .26 * t*t);
+      colors.push(tint.r,tint.g,tint.b);
+    }
+    sheet.setAttribute('color', new T.Float32BufferAttribute(colors,3));
+    const [canvas, ink] = Play.kit.canvasOf(256,512);
+    ink.fillStyle = '#fff';
+    ink.fillRect(0,0,256,512);
+    for (let i = 0; i < 150; i++) {
+      const x = random() * 256, y = random() * 512;
+      ink.fillStyle = i%3 ? '#5cacd857' : '#329da757';
+      const w = 1 + random()*6, h = 15 + random()*135;
+      for (const top of [y,y-512]) ink.fillRect(x,top,w,h);
+    }
+    const map = Kit.pixelTexture(canvas);
+    map.wrapT = T.RepeatWrapping;
+    const falls = add(scene, sheet, new T.MeshBasicMaterial({map,vertexColors:true,side:T.DoubleSide}), -38);
+    falls.name = 'Mill falls';
+    falls.castShadow = false;
+    const spray = new T.InstancedMesh(new T.IcosahedronGeometry(.05), Kit.glow('#e3fff5'), 48);
+    const drop = new T.Object3D();
+    falls.add(spray);
+    Kit.anim(t => {
+      map.offset.y = t * .97;
+      for (let i = 0; i < spray.count; i++) {
+        const age = (i * .617 + t * (1.3 + (i%7) * .12)) % 1;
+        const arc = 4 * age * (1 - age);
+        drop.position.set(Math.sin(i*2.42) * (2.18 + age*.49),
+          water + .15 + arc * (.43 + (i%5)*.13), 17 + age * (1.1 + .74 * Math.cos(i)));
+        drop.scale.set(arc,1.47 * arc,arc);
+        drop.updateMatrix();
+        spray.setMatrixAt(i,drop.matrix);
+      }
+      spray.instanceMatrix.needsUpdate = true;
+    });
+  }
+  // Carry the sky down into the water. Shape each wake in the bird's own
+  // frame so that it turns with the duck even during a scattering bark.
+  function pond(group, radius, ducks) {
+    const time = {value:0};
+    const swimmers = ducks.map(() => new T.Vector4());
+    const surface = new T.MeshLambertMaterial({emissive:'#092023'});
+    surface.onBeforeCompile = shader => {
+      shader.uniforms.lakeTime = time;
+      shader.uniforms.ducks = {value:swimmers};
+      shader.uniforms.valley = {value:Kit.paintedTexture('valley')};
+      shader.uniforms.radius = {value:radius};
+      shader.vertexShader = 'varying vec2 pond; varying vec3 eye;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', `
+          #include <begin_vertex>
+          pond = vec2(position.x,-position.y);
+          eye = cameraPosition - (modelMatrix * vec4(position,1.)).xyz;
+        `);
+      shader.fragmentShader = `
+        varying vec2 pond;
+        varying vec3 eye;
+        uniform vec4 ducks[3];
+        uniform float lakeTime, radius;
+        uniform sampler2D valley;
+      ` + shader.fragmentShader.replace('#include <color_fragment>', `
+        vec3 ray = normalize(eye);
+        float t = lakeTime, x = pond.x, z = pond.y;
+        float wave = sin(z*19. + t*2. + 2.3*sin(x*4. - t)) + .52*sin(x*13. - z*26. + t + sin(z*9.));
+        float bank = smoothstep(.58,1.,(length(pond) + wave*.04) / radius);
+        vec3 water = mix(vec3(.18,.53,.52),vec3(.49,.71,.43),bank);
+        float horizon = atan(-ray.z,ray.x) * .63662 + .57;
+        vec3 sky = texture2D(valley,vec2(horizon + .014*wave,clamp(.065 + ray.y*1.35 + .09*wave,.01,.99))).rgb;
+        water = mix(water, sky, .085 + .22*pow(max(0.,1.-abs(ray.y)),2.));
+        water += .023*wave + vec3(.44,.42,.32)*smoothstep(1.46,1.52,wave);
+        for (int i=0; i<3; ++i) {
+          vec2 p = pond - ducks[i].xy;
+          vec2 dir = ducks[i].zw;
+          vec2 local = vec2(dot(p,vec2(dir.y,-dir.x)),dot(p,dir)) / (i==0 ? 1. : .6);
+          float r = length(local * vec2(1.,.62));
+          water *= .58 + .42*smoothstep(.10,.4,r);
+          float trailing = 1.-smoothstep(-.21,.34,local.y);
+          float ring = sin(25.*(r + local.y*.24) - 5.*t + .45*wave);
+          water += vec3(.48,.43,.33) * smoothstep(.84,.99,ring) * (.24 + trailing)
+            * smoothstep(.16,.24,r) * (1.-smoothstep(.28,1.,r));
+        }
+        diffuseColor.rgb = water;
+      `);
+    };
+    const water = new T.Mesh(new T.CircleGeometry(radius,72),surface);
+    water.name = 'Duck pond';
+    water.position.y = .05;
+    water.rotation.x = -Math.PI / 2;
+    water.receiveShadow = true;
+    group.add(water);
+    return t => {
+      time.value = t;
+      ducks.forEach(({position,rotation},i) => {
+        swimmers[i].set(position.x,position.z,Math.sin(rotation.y),Math.cos(rotation.y));
+      });
+    };
+  }
+  return {shore, onBridge, deck, build, pond};
 })();

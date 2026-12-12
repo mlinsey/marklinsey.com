@@ -61,7 +61,7 @@ window.TsukiGarden = (() => {
       shader.uniforms.breeze = breeze;
       shader.vertexShader = 'uniform float breeze;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
-        vec2 field = instanceMatrix[3].xz;
+        vec2 field = instanceMatrix[3].xz + modelMatrix[3].xz;
         float gust = sin(dot(field, vec2(.57, .28)) - breeze * 1.7);
         // The taller flower stalks flex at the base, carrying their petals together.
         float bend = min(position.y, .48);
@@ -69,6 +69,35 @@ window.TsukiGarden = (() => {
       `);
     };
     return material;
+  }
+
+  // Give each patch its own origin. Three r149 can then cull it using a
+  // shared local bounding sphere, including from the atlas and balloon.
+  function plantPatches(scene, geometry, material, matrices, name) {
+    const cells = new Map(), size = 32;
+    const local = new T.Vector3();
+    for (const matrix of matrices) {
+      local.setFromMatrixPosition(matrix);
+      const key = Math.floor(local.x / size) + ',' + Math.floor(local.z / size);
+      if (!cells.has(key)) cells.set(key, {bounds:new T.Box3(), plants:[]});
+      const {bounds,plants} = cells.get(key);
+      bounds.expandByPoint(local);
+      plants.push(matrix);
+    }
+    const sphere = geometry.boundingSphere = new T.Sphere();
+    for (const {bounds,plants} of cells.values()) {
+      const mesh = new T.InstancedMesh(geometry, material, plants.length);
+      bounds.getCenter(mesh.position);
+      // Leave room for tall stems, flower heads and motion in the wind.
+      sphere.radius = Math.max(sphere.radius, mesh.position.distanceTo(bounds.max) + 2);
+      plants.forEach((matrix,i) => {
+        local.setFromMatrixPosition(matrix).sub(mesh.position);
+        mesh.setMatrixAt(i, matrix.setPosition(local));
+      });
+      mesh.name = name;
+      mesh.frustumCulled = mesh.receiveShadow = true;
+      scene.add(mesh);
+    }
   }
 
   // Build a rosette, a spire of blue flowers or a single cupped bloom. Local
@@ -152,7 +181,7 @@ window.TsukiGarden = (() => {
     return geometry;
   }
 
-  function borders(scene, height, entrance, paths, meadow) {
+  function borders(scene, height, entrance, paths, meadow, verge) {
     const random = window.Play.kit.mulberry(751);
     const beds = {leaves: [], daisy: [], gold: [], spire: [], poppy: []};
     const flowers = ['daisy', 'spire', 'poppy', 'daisy'];
@@ -218,13 +247,20 @@ window.TsukiGarden = (() => {
         if (i % 2) plant(i % 3 ? 'daisy' : 'poppy', x,z, random() * 6, .76);
       }
     }
+    // Grow the local flowers through the split rails, beyond Tsuki's paws.
+    for (const {x,z,yaw} of verge) {
+      if (random() < .38) continue;
+      const kind = x < -36 ? 'spire' : x > 36 ? 'gold' : 'poppy';
+      for (let i = 0; i < 9; i++) {
+        const u = x + (random() - .5)*1.02, v = z + (random() - .5)*1.02;
+        const scale = .6 + .59*random();
+        plant('leaves',u,v,random()*6,scale);
+        if (i%2) plant(i === 3 ? 'daisy' : kind,u,v,yaw+random()-.5,scale);
+      }
+    }
     const material = plantMaterial();
     for (const [kind, matrices] of Object.entries(beds)) {
-      const plants = new T.InstancedMesh(borderPlant(kind), material, matrices.length);
-      plants.name = 'Roadside ' + kind;
-      matrices.forEach((matrix, i) => plants.setMatrixAt(i, matrix));
-      plants.receiveShadow = true;
-      scene.add(plants);
+      plantPatches(scene, borderPlant(kind), material, matrices, 'Roadside ' + kind);
     }
   }
 
@@ -241,6 +277,8 @@ window.TsukiGarden = (() => {
     const positions = [], uvs = [], indices = [];
     const twig = new T.CylinderGeometry(0.095, 0.2, 1.7, 9);
     const forks = new T.InstancedMesh(twig, mat('#735544'), 7);
+    twig.boundingSphere = new T.Sphere(new T.Vector3(), 2.5);
+    forks.frustumCulled = true;
     const transform = new T.Object3D();
     const up = new T.Vector3(0, 1, 0);
     for (let i = 0; i < 7; i++) {
@@ -281,19 +319,72 @@ window.TsukiGarden = (() => {
     crownTemplates.set(amber, template);
     parent.add(template.clone());
   }
+  // Turn the whole paper lantern, from tassel to hook, around its axis.
+  // The folded ribs catch light on both sides of the string.
+  function paperLantern() {
+    const green = '#1e5146', brass = '#ffc464';
+    const profile = [
+      [0,-1.13,'#b83b23'], [.055,-1.13,'#de5226'], [.022,-.94,'#b23119'],
+      [.05,-.91,brass], [.022,-.87,brass], [.022,-.82,green],
+      [.16,-.82,green], [.182,-.78,green], [.17,-.757,brass],
+    ];
+    for (let i = 0; i <= 20; i++) {
+      const r = .315 * Math.sqrt(1 - ((i - 10) * .085) ** 2);
+      profile.push([r - (i%2 ? .012 : 0), -.75 + i * .031, i%2 ? '#f2b451' : '#ffe18c']);
+    }
+    profile.push([.17,-.125,brass], [.18,-.10,green], [.17,-.065,green],
+      [.02,-.065,green], [.02,0,brass], [0,0,brass]);
+    const geo = new T.LatheGeometry(profile.map(([r,y]) => new T.Vector2(r,y)), 16);
+    const colors = [];
+    for (let i = 0; i < geo.attributes.position.count; i++) {
+      colors.push(...new T.Color(profile[i % profile.length][2]).toArray());
+    }
+    geo.setAttribute('color', new T.Float32BufferAttribute(colors,3));
+    return geo;
+  }
+  function lanterns(group, hooks) {
+    const geo = paperLantern();
+    const lanterns = new T.InstancedMesh(geo, Kit.toon({vertexColors:true, emissive:'#230e02'}), hooks.length);
+    lanterns.name = 'Paper lanterns';
+    geo.boundingSphere = new T.Box3().setFromPoints(hooks).expandByScalar(1.2).getBoundingSphere(new T.Sphere());
+    lanterns.frustumCulled = lanterns.castShadow = true;
+    lanterns.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    group.add(lanterns);
+    hooks.forEach((_,i) => lanterns.setColorAt(i, new T.Color(i%2 ? '#ff9966' : '#fff9dc')));
+    const pivot = new T.Object3D();
+    Kit.anim(t => {
+      hooks.forEach((p,i) => {
+        pivot.position.copy(p);
+        const gust = t * 2.7 - p.x * .53 + p.z * .4;
+        pivot.rotation.set(.087 * Math.sin(gust), 0, -.17 - .16 * Math.sin(gust + i * .07));
+        pivot.updateMatrix();
+        lanterns.setMatrixAt(i, pivot.matrix);
+      });
+      lanterns.instanceMatrix.needsUpdate = true;
+    });
+  }
+
   // Festival walks. Amber lanterns identify the quiet reading quarter,
   // painted pinwheels spin along Workshop Row and the square flies bunting.
   function festival(scene, height) {
-    const {G, C, S, B, solids, add, mat, batchScenery, anim, pennants} = Kit;
+    const {G, C, S, solids, add, mat, batchScenery, anim, pennants} = Kit;
     const wood = '#764631', gold = '#e6ad4e', green = '#255545';
     const garlands = G(scene);
-    const spinners = [];
-    for (const [x,rows] of [[-74, [17, 1, -11, -26]], [74, [19, 4, -8, -24]], [0, [-11, -21, -36]]]) {
+    const spinners = [], hooks = [];
+    // Fold the paper back into a pocket. The inner curl stays in shadow
+    // as the bright face of each blade turns through the sun.
+    const vane = new T.BufferGeometry();
+    vane.setAttribute('position', new T.Float32BufferAttribute([
+      0,0,.04, -.14,.42,.055, -.32,.89,0, .18,.56,.02, .17,.37,.2, .08,.14,.12,
+    ],3));
+    vane.setIndex([0,3,1, 1,3,2, 0,5,4, 0,4,3, 3,4,2]);
+    vane.computeVertexNormals();
+    for (const [x,rows] of [[-74, [17, 1, -11, -26]], [74, [17, 4, -8, -24]], [0, [-11, -24, -36]]]) {
       for (const [i,z] of rows.entries()) {
         const y = height(x,z);
         const points = [];
         for (const s of [-1,1]) {
-          const px = x + s * 4.45, pz = z + s * .94, top = y + 5.1;
+          const px = x + s * (i === 0 && x ? 5.75 : 4.45), pz = z + s * .94, top = y + 5.1;
           points.push(new T.Vector3(px, top, pz));
           C(garlands, wood, .065,.12,5.22,px,y + 2.61,pz);
           C(garlands, green, .18,.27,.72,px,y + .36,pz);
@@ -305,12 +396,10 @@ window.TsukiGarden = (() => {
           spinners.push(wheel);
           for (let j = 0; j < 6; j++) {
             const angle = j * Math.PI / 3;
-            const vane = new T.Shape();
-            vane.moveTo(0,0); vane.lineTo(.18,.56); vane.lineTo(-.32,.89);
-            vane.quadraticCurveTo(-.34,.25,0,0);
-            add(wheel, new T.ShapeGeometry(vane), mat(j % 2 ? '#db5534' : '#ffc442')).rotation.z = angle;
+            add(wheel, vane, mat(j % 2 ? '#e04a33' : '#ffbd28')).rotation.z = angle;
           }
-          S(wheel, green,.13,0,0,.04);
+          S(wheel, green,.15,0,0,.08);
+          S(wheel, gold,.082,0,0,.207);
           batchScenery(wheel);
           wheel.children.forEach(part => {part.material = part.material.clone(); part.material.side = T.DoubleSide;});
         }
@@ -322,17 +411,61 @@ window.TsukiGarden = (() => {
         }
         const c = new T.QuadraticBezierCurve3(a, new T.Vector3(x,y + 3,z), b);
         add(garlands, new T.TubeGeometry(c,26,.027,5),mat(wood));
-        for (let j = 1; j < 10; j++) {
-          const p = c.getPoint(j / 10);
-          const tint = (i+j) % 2 ? '#f2954a' : '#ffcf62';
-          S(garlands,tint,.275,p.x,p.y - .35,p.z,1,1.22,1);
-          for (const dy of [.05,.66]) C(garlands,green,.17,.17,.09,p.x,p.y - dy,p.z);
-          B(garlands,'#c55932',.068,.21,.07,p.x,p.y - .79,p.z);
-        }
+        for (let j = 1; j < 10; j++) hooks.push(c.getPoint(j / 10));
       }
     }
     batchScenery(garlands);
+    lanterns(garlands, hooks);
     anim(t => spinners.forEach((wheel,i) => { wheel.rotation.z = t * (1.4 + i * .12) + Math.sin(t * 2.2 + i) * .26; }));
   }
-  return { plantGeometry, plantMaterial, crown, borders, festival };
+  // A curled petal also reads as a falling leaf under the elms. Each one
+  // starts on a real branch or climbing rose, then tumbles in the crosswind.
+  function drift(scene, crowns, arch) {
+    const random = Play.kit.mulberry(338);
+    const seeds = [];
+    function sow(origin, count, spread, palette) {
+      for (let i = 0; i < count; i++) {
+        const x = origin.x + (random()-.5)*spread;
+        const z = origin.z + (random()-.5)*spread;
+        const fall = origin.y + (random()-.5)*spread*.32;
+        seeds.push({x,z,fall,phase:random(),period:4 + random()*4,scale:.65 + random()*.6,
+          tint:palette[i % palette.length]});
+      }
+    }
+    for (const {center} of crowns) {
+      sow(center,3,3.2,['#ffc349','#c1c752','#e99743']);
+    }
+    for (const side of [-1,1]) {
+      const rose = arch.localToWorld(new T.Vector3(side * 3.46,4.15,.65));
+      sow(rose,11,1.35,['#ffafa0','#fa5d67','#ffdfb6']);
+    }
+    const petal = new T.BufferGeometry();
+    petal.setAttribute('position',new T.Float32BufferAttribute([
+      0,0,-.062, -.041,.013,.014, -.025,.026,.054, 0,.014,.046,
+      .029,.027,.054, .041,.012,.014, 0,0,.009,
+    ],3));
+    petal.setIndex([0,1,6, 1,2,6, 2,3,6, 3,4,6, 4,5,6, 5,0,6]);
+    petal.computeVertexNormals();
+    const material = new T.MeshLambertMaterial({side:T.DoubleSide, emissive:'#361816'});
+    const petals = new T.InstancedMesh(petal,material,seeds.length);
+    petals.name = 'Petals in the breeze';
+    petals.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    seeds.forEach(({tint},i) => petals.setColorAt(i,new T.Color(tint)));
+    scene.add(petals);
+    const pose = new T.Object3D();
+    Kit.anim(t => {
+      seeds.forEach(({x,z,fall,phase,period,scale},i) => {
+        const age = (t / period + phase) % 1;
+        const spin = age * 15 + i;
+        pose.position.set(x + age*2.7 + .37*Math.cos(spin),
+          fall - age*4.8 + Math.sin(spin*2)*.078, z + age + .45*Math.sin(spin));
+        pose.rotation.set(spin,spin*.73,.8*Math.cos(spin*1.7));
+        pose.scale.setScalar(scale * Math.min(1,age*9,(1-age)*7));
+        pose.updateMatrix();
+        petals.setMatrixAt(i,pose.matrix);
+      });
+      petals.instanceMatrix.needsUpdate = true;
+    });
+  }
+  return { plantGeometry, plantMaterial, plantPatches, crown, borders, paperLantern, festival, drift };
 })();

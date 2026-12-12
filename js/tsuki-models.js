@@ -50,7 +50,7 @@ window.TownModels = (() => {
   const loadGLB = name => models[name];
   async function load() {
     const {scene} = await loadGLB('town');
-    const paint = window.Kit.toon({vertexColors: true});
+    const paint = Kit.cutaway(Kit.toon({vertexColors: true}));
     const pigment = new T.Color();
     const converted = new Set();
     scene.traverse(node => {
@@ -66,7 +66,7 @@ window.TownModels = (() => {
       }
       node.material = paint;
       if (['YardPennon', 'WaterLily', 'StripedCanvas', 'HarbourSail'].includes(node.name)) {
-        node.material = paint.clone();
+        node.material = Kit.cutaway(paint.clone());
         node.material.side = T.DoubleSide;
       }
       node.castShadow = node.receiveShadow = true;

@@ -23,6 +23,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
   // are linear, so translate them once before sharing the town's cel-light ramp.
   const materials = new Map();
   const colors = new Set();
+  const eyes = new T.Vector2();
   // The short coat needs softer transitions than the four-value masonry ramp.
   // Broad light bands preserve the muzzle wrinkles as the head turns.
   const furBands = [48, 59, 76, 89, 92, 106, 137, 155, 158, 170, 194, 213, 216, 228, 240, 249];
@@ -41,11 +42,34 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     const polished = /iris|cornea|pupil|nose|tsukieye|eye.glass|gold|brass/i.test(source.name);
     const material = polished ? new T.MeshPhongMaterial({...options, shininess: 64, specular: '#403c37'})
       : kit.toon(options);
-    if (/short coat|portrait coat/i.test(source.name)) material.gradientMap = furRamp;
+    if (/short coat|portrait coat/i.test(source.name)) {
+      material.gradientMap = furRamp;
+      // Cool skylight at grazing angles separates dark fur from cast
+      // shadows. Preserve the vertex-painted brindle in the reflected light.
+      material.onBeforeCompile = shader => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>', `
+          float rim = 1. - min(1.,abs(dot(normal,normalize(vViewPosition))));
+          float sky = smoothstep(-.4,.75,(vec4(normal,0.) * viewMatrix).y);
+          outgoingLight += (diffuseColor.rgb * .28 + vec3(.09,.12,.16)) * sky * (.16 + rim*rim);
+          #include <output_fragment>
+        `);
+      };
+    }
     if (source.name === 'TsukiEye') {
       material.color.setRGB(1.24, 1.08, .95);
       material.shininess = 92;
       material.specular.setHex(0x665945);
+      // The amber iris is painted into the cornea. Slide its centre
+      // along the tangent plane and leave the outer lid ring attached.
+      material.onBeforeCompile = shader => {
+        shader.uniforms.glance = {value:eyes};
+        shader.vertexShader = 'uniform vec2 glance;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+          #include <begin_vertex>
+          vec2 eye = (vec2(abs(position.x),position.y)-vec2(.187,.986)) / vec2(.055,.035);
+          vec3 shift = vec3(glance,0.);
+          transformed += (shift - normal*dot(shift,normal)) * (1.-smoothstep(.35,.93,length(eye)));
+        `);
+      };
     }
     if (/nose leather/i.test(source.name)) { material.shininess = 16; material.specular.setHex(0x211c1c); }
     material.name = source.name;
@@ -54,9 +78,19 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
   }
   const faces = [], coat = [];
   const bone = name => hero.getObjectByName(name);
-  const barkRig = {head: bone('head'), neck: bone('neck'), jaw: bone('jaw'), ears: [bone('earL'), bone('earR')]};
+  const rig = {head: bone('head'), neck: bone('neck'), jaw: bone('jaw'), ears: [bone('earL'), bone('earR')]};
   const BARK = .34;
-  const spin = new T.Quaternion(), axisX = new T.Vector3(1, 0, 0), popped = new Map();
+  const spin = new T.Quaternion();
+  const smooth = T.MathUtils.smoothstep;
+  // A held clip may not write a bone twice. Restore its exact mixer pose
+  // before sampling again so additive gestures never accumulate.
+  const basePose = [rig.head,rig.neck,rig.jaw,...rig.ears].filter(Boolean)
+    .map(node => ({node, rotation: new T.Quaternion()}));
+  let layered = false;
+  function restorePose() {
+    if (layered) for (const {node,rotation} of basePose) node.quaternion.copy(rotation);
+    layered = false;
+  }
   const gazeAxis = new T.Vector3(), parentRotation = new T.Quaternion();
   const strides = {walk: .76, trot: 1.18, run: 1.75};
   hero.traverse(node => {
@@ -118,9 +152,10 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
       shader.fragmentShader = 'varying float tip;\n' + shader.fragmentShader
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);')
         .replace('#include <output_fragment>', `
-          float rim = pow(1. - abs(dot(normal, normalize(vViewPosition))), 2.);
+          float rim = 1. - min(1.,abs(dot(normal,normalize(vViewPosition))));
+          float sky = smoothstep(-.4,.75,(vec4(normal,0.) * viewMatrix).y);
           outgoingLight *= .83 + tip * .44;
-          outgoingLight += vec3(.25, .19, .13) * rim * tip;
+          outgoingLight += (vec3(.25,.19,.13) * tip + sky * vec3(.14,.18,.22)) * rim*rim;
           #include <output_fragment>
         `);
     };
@@ -132,16 +167,32 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
   }
   for (const skin of coat) groom(skin);
 
-  // Brass leash ring sewn to the fork in the harness. Transform the socket
-  // from rest space into the chest bone's frame before the mixer takes over.
+  // Match the enamel and crescent above the gate. Attach the setting in
+  // rest space, before the chest starts moving with the shoulder blades.
   const chest = bone('chest');
   if (chest) {
-    const ring = new T.Mesh(new T.TorusGeometry(.044, .009, 8, 32),
-      new T.MeshPhongMaterial({color: '#f8bd52', specular: '#ffe59e', shininess: 28}));
-    ring.position.set(0, .459, .545);
-    ring.rotation.x = .43;
-    hero.add(ring);
-    chest.attach(ring);
+    const gold = new T.MeshPhongMaterial({color:'#ffc35c', specular:'#ffe9ad', shininess:28});
+    const brooch = new T.Mesh(new T.TorusGeometry(.052,.009,8,32), gold);
+    brooch.name = 'Moon pin';
+    brooch.position.set(0,.459,.557);
+    brooch.rotation.x = .43;
+    const enamel = new T.Mesh(new T.CircleGeometry(.051,32),kit.glow('#154942'));
+    brooch.add(enamel);
+    const moon = new T.Shape();
+    moon.absarc(0,0,.036,.82,Math.PI*2-.82,false);
+    moon.absarc(.016,0,.0277,-1.256,1.256-Math.PI*2,true);
+    const inlay = new T.Mesh(new T.ShapeGeometry(moon),kit.glow('#ffdf85'));
+    inlay.position.set(.005,0,.002);
+    enamel.add(inlay);
+    hero.add(brooch);
+    chest.attach(brooch);
+
+    const loop = new T.Mesh(new T.TorusGeometry(.05,.008,8,24),gold);
+    loop.name = 'Leash ring';
+    loop.position.set(0,.938,-.043);
+    loop.rotation.x = -.85;
+    hero.add(loop);
+    bone('body').attach(loop);
   }
 
   let current = '';
@@ -151,6 +202,13 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
   let remaining = 0;
   let expressionTime = 0;
   let barking = 0;
+  let exertion = 0;
+  const gesture = new T.Vector3();
+  const wanted = new T.Vector3();
+  const blinks = [2.04,6.74,7.09,10.8];
+  // The left front paw strikes at different offsets in the three baked
+  // cycles. Carry its phase across gear changes instead of restarting.
+  const strike = {walk:.20, trot:0, run:.50};
   const facing = { x: 0, z: 0 };
   function play(name, fade = .12) {
     if (name === current) return;
@@ -158,26 +216,35 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     if (!action) return;
     const old = actions.get(current);
     action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+    if (old && current in strike && name in strike) {
+      const phase = old.time / old.getClip().duration - strike[current];
+      action.time = ((1 + phase + strike[name]) % 1) * action.getClip().duration;
+    }
     if (old && fade > 0) old.crossFadeTo(action, fade, false);
     else if (old) old.stop();
     current = name;
     remaining = cycles.has(name) ? 0 : action.getClip().duration;
   }
+  const pivot = {rise:.32, turn:.3};
   function plantForDirection(heading, player, dt) {
     if (reducedMotion || !player.grounded) return false;
     const difference = Math.atan2(Math.sin(heading-player.heading), Math.cos(heading-player.heading));
     let started = '';
     if (current === 'sit') started = 'rise';
-    else if (cycles.has(current) && player.speed > .6 && Math.abs(difference) > 1.55) started = 'turn';
+    else if (cycles.has(current) && Math.abs(difference) > (player.speed > .6 ? 1.55 : 2.25)) started = 'turn';
     if (started) {
       play(started);
-      remaining = started === 'rise' ? .32 : .24;
+      remaining = pivot[started];
       const action = actions.get(started);
       action.timeScale = action.getClip().duration / remaining;
       player.idle = 0;
     }
     if ((current !== 'rise' && current !== 'turn') || remaining <= 0) return false;
-    player.heading += difference * (1 - Math.exp(-16*dt));
+    // Rotate while the forepaws are light. Use the fraction of the
+    // remaining arc so a change of direction can still steer the turn.
+    const duration = pivot[current];
+    const left = smooth(remaining,0,duration);
+    player.heading += difference * (1 - smooth(remaining-dt,0,duration) / left);
     return true;
   }
   function notice(kind, x, z) {
@@ -185,8 +252,9 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     facing.x = x;
     facing.z = z;
   }
-  function pose(player, dt, gazeYaw = 0, greeting = false) {
+  function pose(player, dt, {gazeYaw = 0, greeting, butterfly, normal} = {}) {
     if (dt <= 0) return;
+    restorePose();
     const speed = player.speed;
     remaining = Math.max(0, remaining - dt);
     const busy = remaining > 0;
@@ -218,46 +286,53 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
         mixer.update(dt);
       }
     }
-    // A bark is a quick procedural pop over whatever clip is playing:
-    // chin up, jaw open, ears pricked. Every clip keys these bones, so the
-    // mixer restores them before the next offset is applied.
+    for (const {node,rotation} of basePose) rotation.copy(node.quaternion);
+    layered = true;
+    expressionTime += dt;
+    const t = expressionTime;
     barking = Math.max(0, barking - dt);
     const woof = barking > 0 ? Math.sin(Math.PI * Math.sqrt(1 - barking / BARK)) : 0;
-    // The mixer skips writing a value its clip hasn't changed (a held sit, or a
-    // reduced-motion pose), so take back last frame's pop before adding this one.
-    for (const [node, was] of popped) if (node.quaternion.equals(was.after)) node.quaternion.copy(was.before);
-    popped.clear();
-    if (woof > 0) {
-      const lift = reducedMotion ? 0 : woof;
-      const turn = (node, angle) => {
-        if (!node) return;
-        const before = node.quaternion.clone();
-        node.quaternion.multiply(spin.setFromAxisAngle(axisX, angle));
-        popped.set(node, {before, after: node.quaternion.clone()});
-      };
-      turn(barkRig.neck, -.22 * lift);
-      turn(barkRig.head, -.2 * lift);
-      turn(barkRig.jaw, .5 * woof);
-      for (const ear of barkRig.ears) turn(ear, .25 * lift);
+    const lift = reducedMotion ? 0 : woof;
+    rig.neck.rotateX(-.22 * lift);
+    rig.head.rotateX(-.2 * lift);
+    rig.jaw.rotateX(.5 * woof);
+    for (const ear of rig.ears) ear.rotateX(.25 * lift);
+
+    // A glance, a lifted chin as the insect clears her ears, then a return
+    // to the visitor. Keep the dog's feet planted throughout the greeting.
+    const interest = greeting && butterfly && !reducedMotion ? smooth(t,.72,1.66) * (1 - smooth(t,4.44,5.64)) : 0;
+    // Her eyes find the butterfly just before her head follows.
+    const track = greeting && butterfly && !reducedMotion ? smooth(t,.58,1.14) * (1 - smooth(t,4.48,5.23)) : 0;
+    eyes.set(track ? .009 * Math.tanh(butterfly.x * 1.86) : 0,
+      track ? .005 * Math.tanh((butterfly.y - 1.13) * 3) : 0);
+    const tilt = reducedMotion ? .21 : .18 + .09*Math.cos(t*1.6);
+    wanted.set(0, greeting ? tilt - .21 * interest : 0, greeting ? gazeYaw : 0);
+    if (interest) {
+      wanted.x = -interest * (butterfly.y - .95) * .36;
+      wanted.z += interest * Math.atan2(butterfly.x, 1.84);
+      rig.ears[1].rotateX(-.19 * interest);
     }
-    // Tilt about the long axis of the skull. Keep the jaw and the two ears
-    // together even when the visitor interrupts her greeting with a bark.
-    if (greeting && barkRig.head) {
-      const head = barkRig.head;
-      const before = popped.get(head)?.before || head.quaternion.clone();
-      const tilt = reducedMotion ? .21 : .14 + .13 * Math.cos(expressionTime * 1.8);
-      head.rotateY(tilt);
-      popped.set(head, {before, after: head.quaternion.clone()});
+    // Ease out of the greeting even if a first step interrupts it.
+    gesture.lerp(wanted, reducedMotion ? 1 : 1 - Math.exp(-13*dt));
+    rig.head.rotateY(gesture.y);
+    rig.head.rotateX(gesture.x);
+    gazeYaw = (greeting ? 0 : gazeYaw) + gesture.z;
+    // Her feet follow the grade, but her nose stays closer to the horizon.
+    if (normal) {
+      const grade = normal.z * Math.cos(player.heading) - normal.x * Math.sin(player.heading);
+      rig.neck.rotateX(.56 * grade);
     }
-    if (gazeYaw && barkRig.neck) {
-      // Follow the ducks around the town's vertical axis with her neck, leaving
-      // a seated dog's paws planted. Layer this over the current clip and bark.
-      const neck = barkRig.neck;
-      const before = popped.get(neck)?.before || neck.quaternion.clone();
+    if (!reducedMotion && current === 'sit' && !busy) {
+      const breath = Math.sin(t * 2.7);
+      rig.neck.rotateX(.026 * breath);
+      rig.head.rotateX(-.016 * Math.sin(t * 2.7 - .62));
+      rig.ears[0].rotateX(.18 * smooth(Math.cos(t * 1.32), .94,1));
+    }
+    if (gazeYaw) {
+      const neck = rig.neck;
       neck.parent.getWorldQuaternion(parentRotation);
       gazeAxis.set(0, 1, 0).applyQuaternion(parentRotation.invert());
       neck.quaternion.premultiply(spin.setFromAxisAngle(gazeAxis, gazeYaw));
-      popped.set(neck, {before, after: neck.quaternion.clone()});
     }
     if ((current === 'sniff' || current === 'discover') && speed < .45) {
       const dx = facing.x - player.x, dz = facing.z - player.z;
@@ -266,18 +341,26 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
         player.heading += Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-5 * dt));
       }
     }
-    expressionTime += dt;
-    const phase = expressionTime % 4.76;
-    // The eyelids are shape keys only, so the face blinks in every clip, idle included.
-    const blink = reducedMotion ? 0 : Math.max(0, 1 - Math.abs(phase - 3.21) / .10);
+    // Quick close and slower opening. An occasional double blink breaks
+    // the rhythm of the short idle loop.
+    const phase = t % 11.8;
+    let blink = 0;
+    if (!reducedMotion) for (const at of blinks) {
+      blink += smooth(phase-at,-.084,-.015) * (1 - smooth(phase-at,.025,.145));
+    }
     const look = current === 'discover' || current === 'sniff';
-    const pant = current === 'run' ? .80 : current === 'trot' ? .43 : 0;
+    const effort = current === 'run' ? .86 : current === 'trot' ? .46 : 0;
+    exertion += (effort - exertion) * (reducedMotion ? 1 : 1 - Math.exp(-(effort > exertion ? 6 : .93)*dt));
+    // Close her mouth in concentration, then greet the visitor again.
+    const smile = greeting ? (1 - interest) * (reducedMotion ? .82 : .82 + .07*Math.sin(t * 9)) : 0;
+    const pant = Math.max(smile, exertion * (reducedMotion ? 1 : .89 + .11*Math.sin(t * 15)));
     for (const face of faces) {
       const morphs = face.morphTargetDictionary, weights = face.morphTargetInfluences;
       const blend = reducedMotion ? 1 : 1 - Math.exp(-12*dt);
       if (morphs.Blink_L !== undefined) weights[morphs.Blink_L] = blink;
       if (morphs.Blink_R !== undefined) weights[morphs.Blink_R] = blink;
-      for (const [name, value] of [['Pant',pant],['JowlLift',pant*.72],['Attentive',look ? .81 : 0],['Squint',current === 'land' ? .56 : 0]]) {
+      for (const [name, value] of [['Pant',pant],['JowlLift',Math.max(smile,pant*.72)],
+        ['Attentive',look ? .81 : interest * .9],['Squint',current === 'land' ? .56 : smile*.18]]) {
         const index = morphs[name];
         if (index !== undefined) weights[index] += (value - weights[index]) * blend;
       }
@@ -294,7 +377,10 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     barking = BARK;
   }
   function reset() {
-    barking = 0;
+    restorePose();
+    eyes.set(0,0);
+    gesture.set(0,0,0);
+    barking = exertion = 0;
     mixer.stopAllAction();
     current = reaction = '';
     remaining = expressionTime = lastSpeed = 0;

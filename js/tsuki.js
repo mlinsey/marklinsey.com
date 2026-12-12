@@ -45,8 +45,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     district('work', WORK.x, 12, 27, SITE.landmarks.filter(m => m.district === 'workshop')),
     district('old', OLD.x, 8, 26, SITE.landmarks.filter(m => m.district === 'lantern')),
   ];
-  const streetExtension = Math.max(0, -69 - Math.min(...districts.flatMap(d => d.rows)));
+  const lastRow = Math.min(...districts.flatMap(d => d.rows));
+  const streetExtension = Math.max(0, -69 - lastRow);
   const EDGE = { x: 4, z: -13 - streetExtension / 2, rx: 145, rz: 104 + streetExtension * .85 };
+  // Keep the highlands as scenery. A rounded rectangle follows the last
+  // courtyards much more closely than the ellipse of the distant ridgeline.
+  const windmillZ = Math.min(-61, ...districts[0].rows.map(z => z - 19));
+  const north = Math.min(windmillZ - 9, lastRow - 26);
+  const town = { x: 0, z: (46 + north) / 2, rx: 112, rz: (46 - north) / 2 };
   const entrance = {x: 0, z: 21, heading: 1.18};
   const POND = { x: -12, z: 35, r: 3.4 };
   const smooth = (a, b, x) => {
@@ -59,12 +65,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     // The broad terraces are level under every plot. The slopes lie along
     // the connecting road, so buildings, paving and Tsuki share the same floor.
     let y = 2.2 * smooth(32, 42, x) - 1.3 * (1 - smooth(-43, -33, x));
-    y += 3.4 * (1 - smooth(1.5, 8, Math.hypot(x + 2, z + 61)));
+    y += 3.4 * (1 - smooth(1.8, 8, Math.hypot(x + 2, z - windmillZ)));
     const e = edge(x, z);
     // Surround the level town with folded hills. Keep the windmill,
     // project terraces and the mill pond on their surveyed foundations.
     const shore = brook.shore(x, z);
-    const hills = smooth(.72, .94, e) * Math.max(smooth(29, 48, Math.abs(z)), smooth(108, 126, Math.abs(x)));
+    const hills = smooth(.98, 1.16, townEdge(x,z)) * smooth(.72, .94, e) * Math.max(smooth(29, 48, Math.abs(z)), smooth(108, 126, Math.abs(x)));
     y += smooth(0, 15, shore) * (
       hills * (6 + 3.4 * Math.cos(x * .115 + z * .08) + 2.2 * Math.sin(z * .21))
       + smooth(43, 65, z) * (3 + Math.sin(x * .15) * 2) * (1 - smooth(.74, .86, e)));
@@ -79,10 +85,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // ---------- scene ----------
 
   const scene = new T.Scene();
-  scene.fog = new T.Fog('#afdaff', 26, 157);
+  scene.fog = new T.Fog('#badcf4', 17, 148);
   const camera = new T.PerspectiveCamera(50, 1, 0.3, 500);
-  scene.add(new T.HemisphereLight('#cadfff', '#d8ad9f', 0.67));
-  const sun = new T.DirectionalLight('#fff1d0', 0.72);
+  scene.add(new T.HemisphereLight('#c3dcff', '#e5a794', 0.63));
+  const sun = new T.DirectionalLight('#ffedcb', 0.75);
   sun.position.set(-38 + EDGE.x, 42, 18);
   sun.target.position.set(EDGE.x, 0, 0);
   scene.add(sun.target);
@@ -117,7 +123,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   for (const d of districts) {
     if (!d.rows.length) continue;
     const start = Math.max(d.zone === 'old' ? 25.5 : 31, d.rows[0] + 5);
-    const end = Math.min({ lawn: -55, work: -24, old: -22 }[d.zone], d.rows.at(-1) - (d.zone === 'old' ? 3 : 6));
+    const end = Math.min({ lawn: windmillZ + 6, work: -24, old: -22 }[d.zone], d.rows.at(-1) - (d.zone === 'old' ? 3 : 6));
     PATHS.push([d.x, start, d.x, end]);
   }
   const marks = [];
@@ -129,7 +135,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const x = district.x - nx * 24, z = district.rows[Math.floor(i / 2)];
       const [name, area, accent, blurb] = Object.hasOwn(plots.entries, project.id)
         ? plots.entries[project.id] : [project.name, ZONE_NAMES[district.zone], '#758e7b', project.blurb];
-      marks.push({ ...project, name, area, accent, blurb, zone: district.zone, x, z, nx, nz: 0,
+      marks.push({ ...project, name, area, accent, blurb, zone: district.zone, street: district.x, x, z, nx, nz: 0,
         sx: x + nx * 10.7, sz: z, yaw: Math.atan2(-nx, 0) });
       PATHS.push([district.x, z, x + nx * plots.front, z]);
     });
@@ -140,6 +146,42 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     PATHS.push([d.x, d.rows.at(-1) - 3, d.x, bend],
       [d.x, bend, d.x * .52, bend - 2], [d.x * .52, bend - 2, d.x * .41, -29],
       [d.x * .41, -29, 0, -29]);
+  }
+  // Loop around the pond and the backs of the outer shops. Each lane
+  // reconnects to a project street at both ends.
+  function trail(...points) {
+    for (let i = 1; i < points.length; i++) PATHS.push([...points[i - 1], ...points[i]]);
+  }
+  trail([-23,25.5], [-21,36], [-16,41], [-8,41], [0,34], [0,25.5]);
+  // Follow the foot of the knoll. Leave the direct climb to the door open.
+  trail(...[[0,10],[-8,7],[-11,1],[-9,-4],[-5,-6],[1,-6],[6,-3],[7,3],[4,8],[0,10]]
+    .map(([x,dz]) => [x,windmillZ + dz]));
+  for (const side of [-1, 1]) {
+    const x = side * 74;
+    trail([x,25.5], [side * 100,25.5], [side * 108,20], [side * 108,-26],
+      [side * 102,-33], [x,-33]);
+  }
+  trail([0,34], [15,39], [34,37], [51,25.5]);
+  trail([-74,25.5], [-68,36], [-57,36], [-55,25.5]);
+  // Cut the two empty corners back to the last lanes and courtyards.
+  // Find the outermost projection on each diagonal and leave a four-metre
+  // verge. The resulting convex boundary keeps straight routes inside.
+  function corner(slope) {
+    const reach = (x,z) => town.z - z + slope * x;
+    let last = 0;
+    for (const [x,z,u,v] of PATHS) last = Math.max(last, reach(x,z), reach(u,v));
+    for (const m of marks) {
+      for (const end of [plots.front, plots.back]) {
+        last = Math.max(last, reach(m.x + m.nx * end, m.z - plots.halfWidth));
+      }
+    }
+    const distance = Math.max(town.rz, last + 4 * Math.hypot(1,slope));
+    return (x,z) => reach(x,z) / distance;
+  }
+  const west = corner(-.4), east = corner(.72);
+  function townEdge(x,z) {
+    const round = ((x / town.rx) ** 6 + ((z - town.z) / town.rz) ** 6) ** (1 / 6);
+    return Math.max(round, west(x,z), east(x,z));
   }
   const toPath = (x, z) => {
     let best = Infinity;
@@ -156,7 +198,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     geo.rotateX(-Math.PI / 2);
     geo.translate(EDGE.x, 0, EDGE.z);
     const pos = geo.attributes.position;
-    const colors = [];
+    const colors = [], paving = [];
     const c = new T.Color();
     const tint = (hex, t) => c.lerp(new T.Color(hex), t);
     for (let i = 0; i < pos.count; i++) {
@@ -175,7 +217,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       tint('#599971', .47 * (1 - smooth(-55, -30, x)));
       tint('#e7b35d', .46 * smooth(40, 68, x));
       tint('#4f9a60', 1 - smooth(5, 12, Math.hypot(x - OLD.x, z - OLD.z)));
-      tint('#dbc398', (1 - smooth(1.65, 2.8, toPath(x, z) + 0.3 * Math.sin(x * 1.7 + z))) * 0.95);
+      const lane = toPath(x,z) + .26 * Math.sin(x * 1.7 + z);
+      paving.push(1 - smooth(.95,2.3,lane));
+      tint('#edd3a9', (1 - smooth(1.65,2.8,lane)) * .96);
       tint('#c8bb99', (1 - smooth(13.2, 14.4, Math.hypot(x, z))) * 0.85);
       tint('#d2bc98', 1 - smooth(10.2, 11.4, Math.hypot(x - WORK.x, z - WORK.z)));
       tint('#3f8f9a', 1 - smooth(POND.r - 0.4, POND.r + 0.3, Math.hypot(x - POND.x, z - POND.z)));
@@ -185,6 +229,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       colors.push(c.r, c.g, c.b);
     }
     geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    geo.setAttribute('paving', new T.Float32BufferAttribute(paving, 1));
     geo.computeVertexNormals();
     const [tc, tg] = canvasOf(256, 256);
     tg.fillStyle = '#f0f1e7';
@@ -200,7 +245,21 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const tex = K.pixelTexture(tc);
     tex.wrapS = tex.wrapT = T.RepeatWrapping;
     tex.repeat.set(100, 72);
-    const ground = new T.Mesh(geo, K.toon({ vertexColors: true, map: tex }));
+    // Fade the same limestone as the shop yards into the sandy verges.
+    // Sample in metres so the tiles keep their scale at the narrow riverbank.
+    const surface = K.toon({vertexColors:true, map:tex});
+    surface.onBeforeCompile = shader => {
+      shader.uniforms.stone = {value: K.paintedTexture('limestone')};
+      shader.vertexShader = 'attribute float paving; varying vec3 lane;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\n lane = vec3(position.xz / 3.8, paving);');
+      shader.fragmentShader = 'uniform sampler2D stone; varying vec3 lane;\n' + shader.fragmentShader.replace(
+        '#include <map_fragment>', `
+          #include <map_fragment>
+          vec3 limestone = texture2D(stone, lane.xy).rgb;
+          diffuseColor.rgb *= mix(vec3(1.), limestone * 1.06, lane.z * .84);
+        `);
+    };
+    const ground = new T.Mesh(geo, surface);
     ground.receiveShadow = true;
     scene.add(ground);
 
@@ -393,7 +452,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
   }
 
-  window.TsukiStonework.approach(scene, marks.find(mark => mark.id === 'ownthread'));
+  window.TsukiStonework.approach(scene, entrance, marks.find(mark => mark.id === 'ownthread'));
 
   // ---------- the square, the yard and the bits between ----------
 
@@ -465,39 +524,44 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       solids.push({ x: WORK.x + px, z: WORK.z + pz, r: 0.3 });
     }
   }
-  let ducks;
+  let ducks, updateWater;
   {
     // The pond.
     const g = site(POND.x, POND.z);
-    const water = new T.Mesh(new T.CircleGeometry(POND.r, 72), new T.MeshBasicMaterial({ color: '#77bcb5' }));
-    water.rotation.x = -Math.PI / 2;
-    water.position.y = 0.05;
-    g.add(water);
-    const rippleMaterial = new T.MeshBasicMaterial({ color: '#d5ecd3', transparent: true, opacity: 0.67, depthWrite: false });
-    const ripples = [];
-    for (let i = 0; i < 15; i++) {
-      const arc = new T.Mesh(new T.RingGeometry(0.72, 0.741, 36, 1, 0, 2.5 + i % 3), rippleMaterial);
-      const a = i * 2.4, r = Math.sqrt(i / 15) * 2.4;
-      arc.rotation.set(-Math.PI / 2, 0, a);
-      arc.position.set(r * Math.cos(a), 0.07, r * Math.sin(a));
-      g.add(arc);
-      ripples.push(arc);
+    const bank = G(g);
+    const shore = mulberry(627);
+    const rock = new T.DodecahedronGeometry(1);
+    for (let i = 0; i < 35; i++) {
+      const a = i * Math.PI * 2 / 35, r = POND.r + .08 + shore() * .17;
+      const size = .17 + shore() * .34;
+      const stone = add(bank,rock,mat(['#b5ae99','#c6b6a7','#968e80'][i%3]),r*Math.cos(a),.042,r*Math.sin(a));
+      stone.scale.set(size*.74,size*(.36 + shore()*.48),size*1.32);
+      stone.rotation.set(.23*shore(),-a,shore()*.38);
+      if (i % 4) continue;
+      S(bank,'#769944',size,r*Math.cos(a),size*.42,r*Math.sin(a),.87,.46,.93);
     }
-    anim(t => ripples.forEach((arc, i) => {
-      const swell = 0.78 + 0.19 * Math.sin(t * 1.46 + i);
-      arc.scale.set(swell, swell * 0.65, 1);
-    }));
-
-    for (let i = 0; i < 14; i++) S(g, i % 2 ? '#cfc8b8' : '#b9b2a6', 0.45, Math.cos(i * 0.449) * (POND.r + 0.1), 0.1, Math.sin(i * 0.449) * (POND.r + 0.1), 1, 0.6, 1);
     for (const [x,z,yaw] of [[1.2,1.6,.4],[-1.6,.6,-1.2],[.4,-1.9,2.3]]) {
       props.place(g, 'WaterLily', x, .07, z, yaw);
     }
-    for (let i = 0; i < 5; i++) { C(g, '#4fa84a', 0.03, 0.03, 1.1, -2.6 + i * 0.2, 0.55, -1.8 - (i % 2) * 0.3, 4); C(g, '#6f4a32', 0.07, 0.07, 0.3, -2.6 + i * 0.2, 1.1, -1.8 - (i % 2) * 0.3, 6); }
+    for (const a of [2.96,3.74,5.69]) {
+      for (let i = 0; i < 8; i++) {
+        const bearing = a + shore() * .32, r = 2.88 + shore()*.39;
+        const x = Math.cos(bearing)*r, z = Math.sin(bearing)*r, h = .62 + shore()*.64;
+        C(bank,'#749736',.016,.035,h,x,h/2,z,5);
+        if (i%2) C(bank,'#844525',.045,.061,.26,x,h,z,7);
+        for (const side of [-1,1]) {
+          const blade = C(bank,'#99b943',.004,.047,h*.74,x + side*.09,h*.34,z,4);
+          blade.rotation.z = -side*.32;
+        }
+      }
+    }
+    K.batchScenery(bank);
     ducks = [0, 1, 2].map((i) => {
       const d = props.place(g, i ? 'Duckling' : 'PondMallard');
       d.scale.setScalar(i ? .60 : 1);
       return d;
     });
+    updateWater = brook.pond(g,POND.r,ducks);
     solids.push({ x: POND.x, z: POND.z, r: POND.r + 0.2 });
     bench(scene, POND.x + 4.4, POND.z - 2.6, -0.9).position.y = height(POND.x + 4.4, POND.z - 2.6);
   }
@@ -530,17 +594,21 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
           (reducedMotion ? 1 : 1 - Math.exp(-10 * dt));
       }
       duck.position.set(x, .017 + Math.sin(t * 3 + i) * .008, z);
+      duck.rotation.order = 'YXZ';
+      duck.rotation.z = .045 * Math.sin(t * 5.4 + i);
+      duck.rotation.x = .035 * Math.cos(t * 3 + i) - .13 * scatter;
     });
+    updateWater(t);
   }
   {
     // A windmill on the knoll behind Main Street.
-    const g = site(-2, -61);
+    const g = site(-2, windmillZ);
     props.place(g, 'WindmillTower');
     K.win(g, 0, 2.2, 1.65, 0, .8);
     K.door(g, 0, '#a85b4b', 1.87, .8);
     const sails = props.place(g, 'WindmillSails', 0, 5.18, 2.07);
-    anim((t) => { sails.rotation.z = t * 0.5; });
-    solids.push({ x: -2, z: -61, r: 2.1, tall: true });
+    anim((t) => { sails.rotation.z = t * .5 + .23 * Math.sin(t * .54); });
+    solids.push({ x: -2, z: windmillZ, r: 2.1, tall: true });
   }
 
   window.buildMill(scene, reducedMotion);
@@ -567,7 +635,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     for (const z of district.rows) {
       for (const side of [-1, 1]) {
         const x = district.x + side * 34.5;
-        if (brook.shore(x, z + side * 6) > 2) tree(x, z + side * 6, 1.12 + rand() * 0.28, district.zone === 'old' || rand() < 0.21);
+        if (toPath(x,z + side * 6) > 2 && brook.shore(x, z + side * 6) > 2) tree(x, z + side * 6, 1.12 + rand() * 0.28, district.zone === 'old' || rand() < 0.21);
       }
       if (z > 24 || Math.abs(z + 13 - 25.5) < 3.6) continue;
       // Leave the northern return road clear where it cuts between plots.
@@ -582,7 +650,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   for (let i = 0, made = 0; i < 1400 && made < 92; i++) {
     const x = EDGE.x + (rand() * 2 - 1) * EDGE.rx;
     const z = EDGE.z + (rand() * 2 - 1) * EDGE.rz;
-    if (!clear(x, z) || solids.some((s) => Math.hypot(s.x - x, s.z - z) < 3.6 + s.r)) continue;
+    if (Math.abs(townEdge(x,z) - 1) < .025 || !clear(x, z) || solids.some((s) => Math.hypot(s.x - x, s.z - z) < 3.6 + s.r)) continue;
     tree(x, z, 0.8 + rand() * 0.6, made % 6 === 3);
     made++;
   }
@@ -593,25 +661,27 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     + (z - entrance.z) * Math.sin(entrance.heading)) + Math.max(0, Math.hypot(x, z - 21) - 9) > 2 &&
     toPath(x, z) > 2 && Math.hypot(x, z) > 9.8 && Math.hypot(x - WORK.x, z - WORK.z) > 11.5 &&
     !solids.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + 0.5) && !marks.some((m) => Math.hypot(m.sx - x, m.sz - z) < 3.4) && !marks.some(m => plots.contains(m, x, z));
-  window.TsukiGarden.borders(scene, height, entrance, PATHS, meadow);
+  const verge = window.TsukiStonework.fence(scene, town, townEdge, height);
+  window.TsukiGarden.borders(scene, height, entrance, PATHS, meadow, verge);
   const flowerSpots = [];
   {
     const scatter = (geo, material, count, test, lift, tall = 1, keep, cast = true) => {
-      const mesh = new T.InstancedMesh(geo, material, count);
+      const matrices = [];
       const m = new T.Matrix4();
       const q = new T.Quaternion();
-      let made = 0;
-      for (let i = 0; i < count * 40 && made < count; i++) {
+      for (let i = 0; i < count * 40 && matrices.length < count; i++) {
         const x = EDGE.x + (rand() * 2 - 1) * EDGE.rx;
         const z = EDGE.z + (rand() * 2 - 1) * EDGE.rz;
         if (edge(x, z) > 0.95 || !test(x, z)) continue;
         const s = 0.7 + rand() * 0.6;
         q.setFromEuler(new T.Euler(0, rand() * 6, 0));
         m.compose(new T.Vector3(x, height(x, z) + lift * s, z), q, new T.Vector3(s, s * tall, s));
-        mesh.setMatrixAt(made++, m);
+        matrices.push(m.clone());
         if (keep) keep.push({ x, z });
       }
-      mesh.count = made;
+      if (count > 500) return window.TsukiGarden.plantPatches(scene, geo, material, matrices, 'Meadow');
+      const mesh = new T.InstancedMesh(geo, material, matrices.length);
+      matrices.forEach((matrix,i) => mesh.setMatrixAt(i, matrix));
       mesh.castShadow = cast;
       mesh.receiveShadow = true;
       scene.add(mesh);
@@ -624,6 +694,62 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     scatter(new T.IcosahedronGeometry(0.5, 0), mat('#b9b2a6'), 30, (x, z) => meadow(x, z) && clear(x, z, -2), 0.2, 0.7);
     scatter(new T.IcosahedronGeometry(0.2, 1), mat('#e2433f'), 26, (x, z) => Math.hypot(x - OLD.x, z - OLD.z) < 12 && meadow(x, z), 0.2, 0.7);
   }
+  const signboards = [];
+  function signboard(label, x, z, rotY, destination, scale = 1) {
+    const [c, g] = canvasOf(480, 120);
+    g.scale(3, 3);
+    g.font = 'bold 21px Georgia, serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#fff2d5';
+    g.fillText(label, 80, 21, 148);
+    const tex = K.pixelTexture(c);
+    const sign = site(x, z, rotY);
+    const post = props.place(sign, 'Fingerpost');
+    post.scale.setScalar(scale);
+    post.material = K.cutaway(post.material.clone()); // Light only the sign under the pointer.
+    Object.assign(post.userData, destination);
+    signboards.push(post);
+    const face = K.cutaway(new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+    for (const side of [-1, 1]) {
+      const label = add(post, new T.PlaneGeometry(2.59, .65), face, -.07, 2.23, side * .155);
+      label.rotation.y = side > 0 ? 0 : Math.PI;
+      label.castShadow = false;
+    }
+    solids.push({ x, z, r: scale > 1 ? scale * .89 : .4 });
+    return post;
+  }
+  for (const side of [-1,1]) {
+    const workshop = side > 0;
+    const name = workshop ? ZONE_NAMES.work : ZONE_NAMES.old;
+    const x = workshop ? WORK.x : OLD.x;
+    const turn = {place: {x, z:workshop ? 23.5 : 20.5, yaw:0}};
+    if (workshop) signboard(name, 7, 23.7, -.24, turn);
+    else signboard(name, -12.2, 28.4, Math.PI + .18, turn);
+    // A tall, north-pointing arrow marks the turn even from the far
+    // end of the lane. Leave room for the path behind the last shop.
+    const post = signboard(name, x + side * 7.7, 21.35, Math.PI / 2, turn, 1.56);
+    window.crownJunction(post, workshop);
+    const inward = workshop ? Math.PI : 0;
+    signboard(name, side * 96, 28.5, inward, turn);
+    signboard(name, side * 96, -36, inward, {place: {x, z:-28, yaw:Math.PI}});
+  }
+  // Name every turn before the visitor reaches the perpendicular yard sign.
+  // The blade points along the branch from both approaches to the junction.
+  for (const mark of marks) {
+    const side = -mark.nx;
+    // Both choices should fit the phone's narrow view on arrival at the
+    // fork. The first pair on Main Street flank the fountain and benches.
+    const offset = mark.zone === 'lawn' && mark.z === 10 ? 6.75 : 4.05;
+    const post = signboard(mark.name, mark.street + side * offset, mark.z - 2.72,
+      side > 0 ? 0 : Math.PI, {project:mark.id});
+    // The same canvas can supply a texture, an atlas marker and the
+    // compass thumbnail without repainting anything while walking.
+    mark.picture = window.Paintings.painting(mark);
+    plots.shingle(post, mark);
+  }
+  signboard('Duck Pond', .5, 37.25, Math.PI, {place: {x:POND.x, z:POND.z + 4.5, yaw:0}});
+  signboard('Mill Bridge', -24, 28.5, Math.PI, {place: {x:-29, z:25.5, yaw:-2.07}});
   // Street lamps and planters along the lanes.
   for (const [ax, az, bx, bz] of PATHS) {
     const length = Math.hypot(bx - ax, bz - az);
@@ -631,42 +757,17 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const side = Math.round(d / 6.5) % 2 ? 1 : -1;
       const x = ax + ((bx - ax) * d) / length - ((bz - az) / length) * 2.5 * side;
       const z = az + ((bz - az) * d) / length + ((bx - ax) / length) * 2.5 * side;
-      if (brook.shore(x, z) < 3 || Math.hypot(x, z) < 15 || Math.hypot(x - WORK.x, z - WORK.z) < 19 || Math.hypot(x - OLD.x, z - OLD.z) < 11 || solids.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + 1)) continue;
+      if (townEdge(x,z) > .975 || toPath(x,z) < 2 || brook.shore(x, z) < 3 || Math.hypot(x, z) < 15 || Math.hypot(x - WORK.x, z - WORK.z) < 19 || Math.hypot(x - OLD.x, z - OLD.z) < 11 || solids.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + 1.6)) continue;
       // Keep posts out of the crossroads and the arrival camera's view through the gate.
-      if (Math.hypot(x, z - 25.5) < 8) continue;
+      if (Math.hypot(x, z - 25.5) < 8 || Math.hypot(x - OLD.x, z - 25.5) < 9) continue;
       if (Math.hypot(x - (entrance.x - 11 * Math.sin(entrance.heading)),
                      z - (entrance.z + 11 * Math.cos(entrance.heading))) < 3.5) continue;
       lamp(site(x, z), 0, 0, 2.8);
       solids.push({ x, z, r: 0.3 });
     }
   }
-  function signboard(label, x, z, rotY) {
-    const [c, g] = canvasOf(480, 120);
-    g.scale(3, 3);
-    const draw = () => {
-      g.font = 'bold 20px Georgia, serif';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillStyle = '#fff2d5';
-      g.fillText(label, 80, 21);
-    };
-    draw();
-    const tex = K.pixelTexture(c);
-    const sign = site(x, z, rotY);
-    const post = props.place(sign, 'Fingerpost');
-    const face = new T.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false });
-    for (const side of [-1, 1]) {
-      const label = add(post, new T.PlaneGeometry(2.59, .65), face, -.07, 2.23, side * .155);
-      label.rotation.y = side > 0 ? 0 : Math.PI;
-      label.castShadow = false;
-    }
-    solids.push({ x, z, r: 0.4 });
-
-  }
-  signboard('Workshop Row', 7, 23.7, -.24);
-  signboard('Lantern Quarter', -12.2, 28.4, Math.PI + .18);
+  const arch = site(entrance.x, entrance.z, -entrance.heading);
   {
-    const arch = site(entrance.x, entrance.z, -entrance.heading);
     window.buildGate(arch);
     for (const side of [-1, 1]) {
       solids.push({x: entrance.x + side * 3.7 * Math.cos(entrance.heading),
@@ -677,43 +778,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       }
     }
   }
-  // Butterflies over the flowers, and birds overhead.
-  {
-    const wing = new T.PlaneGeometry(0.16, 0.2);
-    wing.translate(0.08, 0, 0);
-    const bugs = [];
-    for (let i = 0; i < 16 && flowerSpots.length; i++) {
-      const home = flowerSpots[Math.floor(rand() * flowerSpots.length)];
-      const g = G(scene, home.x, 0, home.z);
-      const material = new T.MeshBasicMaterial({ color: ['#ffd15c', '#ff9bce', '#ffffff', '#79c0ff', '#ff9f3a'][i % 5], side: T.DoubleSide });
-      const a = new T.Mesh(wing, material);
-      const b = new T.Mesh(wing, material);
-      b.scale.x = -1;
-      g.add(a, b);
-      bugs.push({ g, a, b, home, seed: rand() * 10 });
-    }
-    anim((t) => bugs.forEach((bug) => {
-      const k = t * 0.5 + bug.seed;
-      const x = bug.home.x + Math.sin(k) * 1.6 + Math.sin(k * 2.3) * 0.6;
-      const z = bug.home.z + Math.cos(k * 0.8) * 1.6;
-      bug.g.position.set(x, height(x, z) + 0.9 + Math.sin(k * 3) * 0.3, z);
-      bug.g.rotation.y = k;
-      bug.a.rotation.z = Math.sin(t * 16 + bug.seed) * 1.0;
-      bug.b.rotation.z = -bug.a.rotation.z;
-    }));
-    const birds = [0, 1, 2, 3, 4].map((i) => {
-      const g = G(scene, 0, 0, 0);
-      S(g, '#3a3a52', 0.2, 0, 0, 0, 1, 0.7, 1.8);
-      const wings = [-1, 1].map((s) => { const w = G(g, 0, 0, 0); B(w, '#3a3a52', 0.7, 0.04, 0.3, s * 0.4, 0, 0); return w; });
-      return { g, wings, r: 16 + i * 5, y: 15 + i * 1.6, v: 0.16 + i * 0.02, cx: i % 2 ? WORK.x - 12 : -4 };
-    });
-    anim((t) => birds.forEach((bird, i) => {
-      const a = t * bird.v + i * 1.3;
-      bird.g.position.set(bird.cx + Math.cos(a) * bird.r, bird.y + Math.sin(a * 3) * 0.6, Math.sin(a) * bird.r * 0.7);
-      bird.g.rotation.y = -a;
-      bird.wings.forEach((w, s) => { w.rotation.z = (s ? 1 : -1) * Math.sin(t * 7 + i) * 0.7; });
-    }));
-  }
+  if (!reducedMotion) window.TsukiGarden.drift(scene, crowns, arch);
+  const greet = window.buildWildlife(scene, arch, flowerSpots, height, WORK.x);
+  let arrival = 0;
 
   // A lost tennis ball beside the fountain's southeast bench.
   const ballRadius = .19, benchEnd = 5.95, laneEnd = 14.35;
@@ -883,6 +950,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const keys = new Set();
   const state = { player, cam, camera, actor, marks, facts: FACTS, found, active: null, target: null, toy: null, solids, height };
   let target = null;
+  let arrivalYaw = null;
   let focusOnArrive = null;
   let active = null;
   let toast = null;
@@ -952,6 +1020,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
   const mail = window.airMail({scene, camera, balloon, hero, actor, marks, stage, reducedMotion, el, smooth,
     depart() {
+      K.sightTarget.set(0,0,0);
       keys.clear();
       mouse = null;
       endPress();
@@ -976,14 +1045,16 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     crash: 'See my AI-graded homework', bench: 'Test an AI’s judgment',
   };
   const atlas = $('#atlas');
-  const atlasCamera = new T.OrthographicCamera(-113, 113, 30, -30, 1, 350);
+  const atlasCamera = new T.OrthographicCamera(-120, 120, 43 + (-70 - north) * .58, -34, 1, 350);
   atlasCamera.position.set(0, 119, 165);
   atlasCamera.lookAt(0, 0, -5);
   function pin(x,z,y) {
     const point = new T.Vector3(x,y,z).project(atlasCamera);
     const dot = $('#pin');
     dot.hidden = Math.abs(point.x) > 1 || Math.abs(point.y) > 1;
-    dot.style.left = (1 + point.x) * 50 + '%';
+    // Turn the pin inward when the dog stands at the northern fence.
+    dot.classList.toggle('from-top', point.y > 0);
+    dot.style.left = 'clamp(15px, ' + (1 + point.x) * 50 + '%, 100% - 15px)';
     dot.style.top = (1 - point.y) * 50 + '%';
   }
   function locate() { pin(player.x, player.z, player.y); }
@@ -992,7 +1063,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   function drawAtlas() {
     if (!atlas.width) {
       atlas.width = 1808;
-      atlas.height = 480;
+      atlas.height = Math.round((atlasCamera.top - atlasCamera.bottom) * atlas.width / 240);
       const target = new T.WebGLRenderTarget(atlas.width, atlas.height);
       const pixels = new Uint8Array(atlas.width * atlas.height * 4);
       const far = scene.fog.far;
@@ -1001,6 +1072,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       scene.fog.far = 850;
       balloon.visible = hero.visible = false;
       for (const mark of marks) mark.group.visible = true;
+      K.sightTarget.set(0,0,0);
       renderer.setRenderTarget(target);
       renderer.render(scene, atlasCamera);
       renderer.readRenderTargetPixels(target, 0, 0, atlas.width, atlas.height, pixels);
@@ -1010,33 +1082,46 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       balloon.visible = hero.visible = true;
       const ink = atlas.getContext('2d');
       ink.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), atlas.width, atlas.height), 0, 0);
+      // Hang the junction paintings over the same projected footprints
+      // used by pointer picking. Keep them upright when the atlas flips.
+      for (const m of marks) {
+        const stop = new T.Vector3(m.x + 3 * m.nx, m.group.position.y + 2, m.z).project(atlasCamera);
+        const stamp = m.picture;
+        stamp.setAttribute('aria-hidden','true');
+        stamp.className = 'map-stop';
+        stamp.style.left = (1 + stop.x) * 50 + '%';
+        stamp.style.top = (1 - stop.y) * 50 + '%';
+        map.insertBefore(stamp, $('#pin'));
+        mapStops.set(m.id, stop);
+      }
+      mapStops.set('mill-bridge', new T.Vector3(-41,0,31).project(atlasCamera));
     }
     locate();
   }
   // The diagram is a pointer shortcut to the same destinations as the
   // keyboard links. Project actual footprints, including the front yards.
   const map = guide.querySelector('.map');
+  const mapStops = new Map();
   function mapLink(event) {
     const bounds = map.getBoundingClientRect();
     const u = (event.clientX - bounds.left) / bounds.width;
     const v = (event.clientY - bounds.top) / bounds.height;
-    const point = new T.Vector3();
     let best = 1, choice = null;
     for (const link of guide.querySelectorAll('[data-stop]')) {
-      const m = marks.find(item => item.id === link.dataset.stop);
-      if (m) point.set(m.x + 3 * m.nx, m.group.position.y + 2, m.z);
-      else point.set(-41, 0, 31);
-      point.project(atlasCamera);
+      const point = mapStops.get(link.dataset.stop);
       const distance = Math.hypot((u - (point.x + 1) / 2) * 18, (v - (1 - point.y) / 2) * 7.2);
       if (distance < best) { best = distance; choice = link; }
     }
     return choice;
   }
-  map.addEventListener('pointermove', event => {
-    const link = mapLink(event);
+  function highlightStop(link) {
+    guide.querySelector('.on-map')?.classList.remove('on-map');
+    link?.classList.add('on-map');
     map.style.cursor = link ? 'pointer' : '';
     map.title = link?.querySelector('strong')?.textContent || link?.textContent || '';
-  });
+  }
+  map.addEventListener('pointermove', event => highlightStop(mapLink(event)));
+  map.addEventListener('pointerleave', () => highlightStop(null));
   map.addEventListener('click', event => mapLink(event)?.click());
   const showMill = () => pin(-38,25.5,1);
   $('#mill').addEventListener('mouseenter', showMill);
@@ -1053,6 +1138,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     endPress();
     const pages = $('#districts');
     pages.replaceChildren();
+    highlightStop(null);
     drawAtlas();
     for (const {zone} of [...districts].sort((a,b) => a.x - b.x)) {
       const page = el('section', {}, [el('h3', {text: ZONE_NAMES[zone]})]);
@@ -1280,17 +1366,18 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   // ---------- getting about ----------
 
-  window.buildHighlands(scene, height, edge, EDGE);
-  const walkingPath = window.TsukiPaths(EDGE, edge, solids);
-  function setTarget(x, z, face) {
+  window.buildHighlands(scene, height, edge, EDGE,
+    (x,z) => toPath(x,z) < 2.5 || Math.abs(townEdge(x,z) - 1) < .04);
+  const walkingPath = window.TsukiPaths(town, townEdge, solids);
+  function setTarget(x, z, face, guided = false) {
     wantsToNoseBall = false;
     glance = null;
     cam.face = null;
     const path = walkingPath(player, {x, z});
-    target = path.length ? { x, z, path, face, stuck: 0 } : null;
+    target = path.length ? { x, z, path, face, guided, stuck: 0 } : null;
   }
   function goTo(mark, focusLinks) {
-    setTarget(mark.sx, mark.sz, mark.yaw);
+    setTarget(mark.sx, mark.sz, mark.yaw, true);
     if (target) target.landmarkId = mark.id;
     focusOnArrive = focusLinks && target ? mark.id : null;
   }
@@ -1305,10 +1392,20 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         player.z = s.z + (dz / d) * min;
       }
     }
-    const e = edge(player.x, player.z);
-    if (e > 0.955) {
-      player.x = EDGE.x + ((player.x - EDGE.x) * 0.955) / e;
-      player.z = EDGE.z + ((player.z - EDGE.z) * 0.955) / e;
+    const {x,z} = player;
+    const e = townEdge(x,z);
+    if (e > 1) {
+      // Project along the fence normal. Pushing radially toward the plaza
+      // made a straight walk into the south rail slide metres sideways.
+      const dx = (townEdge(x + .01,z) - townEdge(x - .01,z)) / .02;
+      const dz = (townEdge(x,z + .01) - townEdge(x,z - .01)) / .02;
+      const penetration = (e - 1) / (dx*dx + dz*dz);
+      player.x -= dx * penetration;
+      player.z -= dz * penetration;
+      // Round off any remainder at the junction with a diagonal fence.
+      const scale = Math.max(1, townEdge(player.x, player.z));
+      player.x /= scale;
+      player.z = town.z + (player.z - town.z) / scale;
     }
   }
 
@@ -1633,6 +1730,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     let az = 0;
     let pursuitSpeed = SPRINT_SPEED;
     const byHand = ix || iz;
+    if (byHand || target || !player.grounded) arrivalYaw = null;
     if ((byHand && glance?.started != null) || !player.grounded) glance = null;
     if (byHand) {
       cam.face = null;
@@ -1663,7 +1761,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         player.heading += angle(watch - player.heading) * (reducedMotion ? 1 : 1 - Math.exp(-8 * dt));
       } else if (atGoal) {
         if (target.face !== undefined) {
-          player.heading = target.face;
+          if (target.guided && !reducedMotion) arrivalYaw = target.face;
+          else player.heading = target.face;
           if (!cam.hold) cam.face = target.face;
         }
         if (target.ballChase || target.ballApproach) {
@@ -1678,7 +1777,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         az = dz / dist;
       }
     }
-    const top = target?.ballChase ? pursuitSpeed : (target?.ballApproach || keys.has('Shift')) ? SPRINT_SPEED : keys.has('c') ? 1.25 : SPEED;
+    let top = target?.ballChase ? pursuitSpeed : (target?.ballApproach || keys.has('Shift')) ? SPRINT_SPEED : keys.has('c') ? 1.25 : SPEED;
+    if (target?.guided && !keys.has('Shift') && !keys.has('c')) {
+      // Run the long stretches between districts, trot into the yard
+      // and walk the last steps. Use distance to the door, not each bend.
+      const d = Math.hypot(target.x - player.x, target.z - player.z);
+      const pace = 1.25 + (SPEED - 1.25)*smooth(.25,2,d) + (SPRINT_SPEED - SPEED)*smooth(5,15,d);
+      top = Math.min(pace, Math.max(.7, player.speed) + 18*dt);
+    }
     const planted = (ax || az) && actor?.plantForDirection(Math.atan2(ax, -az), player, dt);
     if (planted) {
       player.vx = player.vz = 0;
@@ -1716,7 +1822,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (target.stuck > 0.5) { target = null; focusOnArrive = null; }
     }
     state.target = target;
-    if (player.speed > 0.6) {
+    if (arrivalYaw !== null) {
+      const turn = angle(arrivalYaw - player.heading);
+      player.heading += turn * (1 - Math.exp(-12 * dt));
+      if (Math.abs(turn) < .01) arrivalYaw = null;
+    } else if (player.speed > 0.6) {
       const want = Math.atan2(player.vx, -player.vz);
       player.heading += angle(want - player.heading) * (1 - Math.exp(-12 * dt));
     }
@@ -1738,11 +1848,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     player.land = Math.max(0, player.land - dt);
 
-    const nearest = active && plots.contains(active, player.x, player.z, 0.18) ? active :
-      marks.find(m => plots.contains(m, player.x, player.z)) || null;
+    // A shortcut can cross other yards. Save their project cards and
+    // games for a deliberate visit instead of interrupting this trip.
+    const visiting = m => !target?.guided || m.id === target.landmarkId;
+    const nearest = active && visiting(active) && plots.contains(active, player.x, player.z, .18) ? active :
+      marks.find(m => visiting(m) && plots.contains(m, player.x, player.z)) || null;
     setActive(nearest, !!nearest && target?.landmarkId === nearest.id);
     noticeBall(byHand);
-    if (active?.exhibit.egg) {
+    if (active?.exhibit.egg && !target?.guided) {
       const egg = active.exhibit.egg;
       const {x, z} = local(active, egg);
       if (!egg.found && !run && Math.hypot(player.x - x, player.z - z) < 2.1) {
@@ -1808,7 +1921,20 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (Math.abs(diff) < .01 || reducedMotion) cam.face = null;
     } else if (walking && !cam.hold) {
       const diff = angle(player.heading - cam.yaw);
-      if (Math.abs(diff) < 2.4) cam.yaw += diff * (byHand ? 0.5 : 1.6) * dt;
+      // Backing up by hand must not spin the controls around. A selected
+      // project can be behind us, though, so follow the route all the way.
+      if (target?.guided || Math.abs(diff) < 2.4) cam.yaw += diff * (byHand ? 0.5 : 1.6) * dt;
+    }
+    // At the rail, Tsuki turns back to the pictured shop. Never rotate the
+    // camera or take a step for the visitor, even if they keep pressing up.
+    const outward = !target && !active && townEdge(player.x + 5*fx, player.z + 5*fz) > 1;
+    compass.classList.toggle('homeward', outward);
+    if (outward && suggested && !reducedMotion && !byHand && !press && player.grounded &&
+        ((player.idle > .8 && player.idle < 2.8) || actor?.current === 'turn')) {
+      const bearing = Math.atan2(suggested.x - player.x, player.z - suggested.z);
+      if (!actor?.plantForDirection(bearing, player, dt)) {
+        player.heading += angle(bearing - player.heading) * (1 - Math.exp(-6*dt));
+      }
     }
     $('#hud-where').textContent = Math.hypot(player.x + 38, player.z - 25.5) < 11 ? 'Mill Bridge' : ZONE_NAMES[zoneOf(player)];
   }
@@ -1816,12 +1942,26 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // ---------- drawing ----------
 
   const v = new T.Vector3();
+  const up = new T.Vector3(0,1,0), normal = new T.Vector3();
+  const slope = new T.Quaternion();
+  function floorTilt(x,z,y) {
+    // Fit a plane across a stride. Ignore drops beyond a bridge rail or
+    // riverbank where the sample lands in the stream below the walkway.
+    function sample(dx,dz) {
+      const offset = height(x + dx, z + dz) - y;
+      return Math.abs(offset) < .5 ? offset : 0;
+    }
+    normal.set(sample(-.5,0) - sample(.5,0), 1, sample(0,-.5) - sample(0,.5)).normalize();
+    slope.setFromUnitVectors(up, normal);
+  }
   function pose(dt) {
     hero.position.set(player.x, player.y, player.z);
     const floor = height(player.x, player.z);
     const lift = Math.max(0, player.y - floor);
+    floorTilt(player.x,player.z,floor);
     contactShadow.position.set(player.x, floor + 0.057, player.z);
-    contactShadow.rotation.z = player.heading;
+    contactShadow.rotation.set(-Math.PI / 2, 0, player.heading);
+    contactShadow.quaternion.premultiply(slope);
     contactShadow.scale.setScalar(1 + lift * 0.12);
     contactShadow.material.opacity = 1 / (1 + lift * 0.85);
     let gazeYaw = ballGazeYaw;
@@ -1833,7 +1973,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       gazeYaw = clamp(angle(player.heading - bearing), -.95, .95);
     }
     if (moved || !player.grounded || active || !talk.classList.contains('welcome')) greeting = false;
-    if (actor) actor.pose(player, dt, greeting ? -.31 : gazeYaw, greeting);
+    const butterfly = greet(reducedMotion ? 2.3 : clock - arrival);
+    // Level out in the air, then meet the landing slope paws first.
+    if (!player.grounded) slope.setFromUnitVectors(up, normal.lerp(up,smooth(0,.8,lift)).normalize());
+    if (actor) actor.pose(player, dt, {gazeYaw: greeting ? -.31 : gazeYaw, greeting, butterfly, normal});
     if (glance && glance.started !== null) {
       const t = clock - glance.started;
       const turn = angle(glance.toward - glance.from);
@@ -1842,13 +1985,15 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         + angle(glance.back - glance.toward) * smooth(1.04, 1.6, t);
       if (t >= 1.6) glance = null;
     }
-    hero.rotation.y = Math.PI - player.heading;
+    hero.rotation.set(0, Math.PI - player.heading, 0);
+    hero.quaternion.premultiply(slope);
     if (actor) {
       for (const {joint, pad} of paws) {
         joint.getWorldPosition(pad.position);
-        pad.material.opacity = 1 - smooth(.06, .22, pad.position.y - floor);
-        pad.position.y = floor + .056;
-        pad.rotation.z = player.heading;
+        const ground = height(pad.position.x, pad.position.z);
+        pad.material.opacity = 1 - smooth(.06, .22, pad.position.y - ground);
+        pad.position.y = ground + .056;
+        pad.quaternion.copy(contactShadow.quaternion);
       }
       return;
     }
@@ -1883,6 +2028,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // Cut away only the crowns between the lens and Tsuki, as in a third-person
   // game. This keeps looking around usable underneath the big foreground trees.
   function revealPlayer() {
+    K.sightTarget.set(player.x, player.y + .8, player.z).applyMatrix4(camera.matrixWorldInverse);
     sightline.set(player.x, player.y + 0.9, player.z).sub(camera.position);
     const lengthSq = sightline.lengthSq();
     for (const { node, center, radius } of crowns) {
@@ -1957,7 +2103,46 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     revealPlayer();
     bridge.reveal(camera.position, player);
   }
+  // Give an explorer a way back even with every shop behind the camera.
+  // The needle shows the bearing of the building, and the link takes the
+  // same shortcut to its doorstep as the project guide.
+  const compass = $('#compass');
+  const needle = compass.querySelector('g');
+  const destinationName = compass.querySelector('span');
+  const picture = compass.querySelector('canvas').getContext('2d');
+  compass.addEventListener('click', visitStop);
+  let suggested;
+  function pointToProject() {
+    const reading = active && !talk.classList.contains('welcome');
+    compass.hidden = reading || (!find.hidden && cssH <= 640) ||
+      (greeting && Math.abs(angle(cam.yaw - entrance.heading)) < .55);
+    if (compass.hidden) {
+      suggested = null;
+      return;
+    }
+    if (!compass.matches(':active, :focus-visible') || !suggested) {
+      let best = Infinity, choice;
+      for (const mark of marks) {
+        if (mark.id === (target?.landmarkId || active?.id)) { choice = mark; break; }
+        const dx = mark.x - player.x, dz = mark.z - player.z;
+        // Favor nearby roofs in the direction of travel. Keep the current
+        // suggestion through small changes of heading near a fork.
+        const facing = Math.cos(Math.atan2(dx, -dz) - cam.yaw);
+        const score = Math.hypot(dx, dz) - 16 * facing - (suggested === mark ? 3 : 0);
+        if (score < best) { best = score; choice = mark; }
+      }
+      if (suggested !== choice) {
+        suggested = choice;
+        compass.href = '#' + choice.id;
+        destinationName.textContent = 'Visit ' + choice.name;
+        picture.drawImage(choice.picture, 0, 0);
+      }
+    }
+    const bearing = Math.atan2(suggested.x - player.x, player.z - suggested.z);
+    needle.style.transform = 'rotate(' + (bearing - cam.yaw) + 'rad)';
+  }
   function placeButtons() {
+    pointToProject();
     for (const mark of marks) {
       const style = mark.button.style;
       v.set(mark.x, mark.group.position.y + mark.tall / 2, mark.z);
@@ -2126,18 +2311,57 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     return canThrowBall() && Math.hypot(player.x - ball.position.x, player.z - ball.position.z) < 6 &&
       ray.ray.distanceToPoint(ball.position) < .38;
   }
+  function pointedSign(roof) {
+    // A post cut away in front of the dog must not steal a click from
+    // the ground or the next junction. Use the midpoint of the fade.
+    const hit = ray.intersectObjects(signboards, true).find(({point}) => {
+      const eye = v.copy(point).applyMatrix4(camera.matrixWorldInverse);
+      const dog = K.sightTarget;
+      const gap = eye.z - dog.z;
+      if (gap < .49) return true;
+      const t = eye.z / dog.z;
+      return gap < 1.66 && Math.hypot(eye.x - dog.x*t, eye.y - dog.y*t) > 1.045;
+    });
+    if (!hit || hit.distance > 32) return null;
+    if (roof) {
+      // A distant roof's transparent button can overlap a nearer signpost.
+      const building = marks.find(mark => mark.button === roof);
+      if (hit.distance >= camera.position.distanceTo(building.group.position) - 3) return null;
+    }
+    let post = hit.object;
+    while (!post.userData.project && !post.userData.place) post = post.parent;
+    return post;
+  }
+  function followSign(post) {
+    const {project, place} = post.userData;
+    cam.hold = 0;
+    if (project) goTo(marks.find(mark => mark.id === project), false);
+    else {
+      focusOnArrive = null;
+      setTarget(place.x, place.z, place.yaw, true);
+    }
+  }
+  let hoveredSign = null;
   function updateWalkHover() {
-    if (!mouse && !canvas.classList.contains('can-select')) return;
-    let point = null;
-    let overBall = false;
+    if (!mouse && !hoveredSign && !canvas.classList.contains('can-select')) return;
+    let point = null, sign = null, ball = false;
     // Camera motion can bring a roof, a control or a different patch of ground under a stationary mouse.
-    if (mouse && !press?.orbit && document.elementFromPoint(mouse.x, mouse.y) === canvas) {
+    const under = mouse && !press?.orbit && document.elementFromPoint(mouse.x, mouse.y);
+    const roof = under && under.closest('.mark');
+    if (under === canvas || roof) {
       aimRay(mouse.x, mouse.y);
-      overBall = !press?.dragged && aimsAtBall();
-      if (!overBall) point = walkPoint();
+      ball = !roof && !press?.dragged && aimsAtBall();
+      if (!press?.dragged && !ball) sign = pointedSign(roof);
+      if (!roof && !ball && !sign) point = walkPoint();
+    }
+    if (hoveredSign !== sign) {
+      if (hoveredSign) hoveredSign.material.emissive.set(0);
+      if (sign) sign.material.emissive.set('#305329');
+      hoveredSign = sign;
+      stage.classList.toggle('over-sign', !!sign);
     }
     walkFeedback.hover(point);
-    canvas.classList.toggle('can-select', overBall || !!point);
+    canvas.classList.toggle('can-select', !!(ball || sign || point));
   }
   function endPress() {
     press = null;
@@ -2179,12 +2403,28 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const {dragged, orbit, surface} = press;
     suppressClick = dragged || orbit;
     endPress();
-    if (orbit || (dragged && !isMouse) || (surface !== canvas && !dragged)) return;
+    if (orbit || (dragged && !isMouse)) return;
+    if (surface !== canvas && !dragged) {
+      if (surface.matches('.mark')) {
+        aimRay(event.clientX, event.clientY);
+        const post = pointedSign(surface);
+        if (post) {
+          suppressClick = true;
+          followSign(post);
+        }
+      }
+      return;
+    }
     if (isMouse && document.elementFromPoint(event.clientX, event.clientY) !== canvas) return;
     aimRay(event.clientX, event.clientY);
     if (!dragged && aimsAtBall() && tossBall()) return;
-    const point = isMouse ? walkPoint() : pickTerrain(ray);
-    if (point && edge(point.x, point.z) < 1) {
+    const post = !dragged && pointedSign();
+    if (post) {
+      followSign(post);
+      return;
+    }
+    const point = walkPoint();
+    if (point) {
       setTarget(point.x, point.z);
       focusOnArrive = null;
       if (isMouse && target) walkFeedback.confirm(point);
@@ -2207,6 +2447,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (guide.open) guide.close();
     mail.close();
     greeting = !from && !mill;
+    arrival = clock;
+    arrivalYaw = null;
     glance = null;
     Object.assign(player, startPose);
     if (mill) Object.assign(player, {x:-29, z:25.5, heading:-2.07});

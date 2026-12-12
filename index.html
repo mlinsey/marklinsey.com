@@ -117,9 +117,35 @@
     /* The toy card and the discovery note share one column, so they stack rather than overlap. */
     .notes { position: absolute; top: clamp(64px,9vh,96px); left: clamp(12px,2vw,28px); z-index: 3; display: flex; flex-direction: column;
       align-items: flex-start; gap: 8px; width: min(380px, calc(100% - 24px)); pointer-events: none; }
+    .stage:not(.game-on) .notes { top: clamp(74px, calc(4vw + 41px), 97px); }
+    #compass {
+      display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 5px 14px 5px 6px;
+      background: #153e36f5; border: 1px solid #e4c47f; border-radius: 24px 8px 8px 24px;
+      color: #fff3d0; text-decoration: none; font: 700 16px/1.2 var(--ui); pointer-events: auto;
+    }
+    #compass:is(:hover,:focus-visible) { background: #20594c; outline: 2px solid #ffe1a1; }
+    #compass svg { width: 32px; height: 32px; }
+    #compass g { transform-origin: center; }
+    #compass canvas { display: none; }
+    #compass.homeward { background: #ffe1a1; color: #17382e; padding-right: 6px; }
+    #compass.homeward canvas { display: block; width: 40px; height: 30px; border-radius: 4px; }
+    #compass.homeward:is(:hover,:focus-visible) { background: #fff5cd; outline-color: #20594c; }
+    @media (max-width: 510px) {
+      .stage:not(.game-on) .notes { top: 87px; left: 8px; }
+      #compass { font-size: 14px; }
+    }
     .find { display: grid; gap: 3px; max-width: 320px; padding: 10px 14px; border: 1px solid #eed093; border-radius: 12px;
       background: #253e38ef; color: #fff5df; font: 400 14px/1.35 var(--ui); pointer-events: none; }
     .find strong { font: 600 18px/1.12 var(--pixel); color: #f8dc9e; }
+    /* Make room for the discovery until the compass returns. */
+    @media (max-height: 640px) {
+      .find { gap: 2px; padding: 8px 11px; }
+      .find strong { font-size: 16px; }
+    }
+    @media (orientation: landscape) and (max-height: 420px) {
+      .find { max-width: 100%; line-height: 1.2; }
+      .stage:has(.find:not([hidden])) .controls { visibility: hidden; }
+    }
     .toy { width: 100%; margin: 0; padding: 11px 14px 12px; pointer-events: auto; border: 2px solid #d7c59c; border-radius: 14px; background: #203936f2; color: #fff5df;
       box-shadow: 0 10px 30px rgb(0 0 0 / .3); font: 400 15px/1.35 var(--ui); animation: toy-in .3s cubic-bezier(.16,.86,.28,1) both; }
     .toy p { margin: 0; }
@@ -252,6 +278,19 @@
     <section id="talk" class="talk" aria-label="Project dialogue" hidden></section>
     <p id="town-announcement" class="visually-hidden" role="status"></p>
     <div class="notes">
+      <a id="compass" hidden>
+        <svg aria-hidden="true" viewBox="0 0 36 36">
+          <circle cx="18" cy="18" r="17" fill="#fff1c9" stroke="#edb458" stroke-width="2"/>
+          <path fill="#cea358" d="M18 2l2 6-4 0zM18 34l-2-6h4zM2 18l6-2v4zM34 18l-6 2v-4z"/>
+          <g>
+            <path fill="#bf4625" d="M18 3l7 21-7-4-7 4z"/>
+            <path fill="#f48139" d="M18 3v17l-7 4z"/>
+            <circle cx="18" cy="18" r="2" fill="#fff3cb"/>
+          </g>
+        </svg>
+        <span></span>
+        <canvas width="96" height="72" aria-hidden="true"></canvas>
+      </a>
       <section id="toy" class="toy" aria-labelledby="toy-heading" hidden>
         <h2 id="toy-heading" class="toy-heading"></h2>
         <p id="toy-line" class="toy-line"></p>
@@ -286,7 +325,7 @@
   <dialog id="guide" aria-labelledby="guide-title">
     <form method="dialog"><h2 id="guide-title">Tsuki’s town guide</h2><button autofocus>Close</button></form>
     <div class="map"><canvas id="atlas" width="0" aria-hidden="true"></canvas><span id="pin"></span></div>
-    <p>Choose a courtyard or <a id="mill" data-stop="mill-bridge" href="#mill-bridge">visit Mill Bridge</a>.</p>
+    <p>Pick a project on the map or in the list. <a id="mill" data-stop="mill-bridge" href="#mill-bridge">Visit Mill Bridge</a>.</p>
     <div id="districts"></div>
   </dialog>
   <script src="js/vendor/three.min.js"></script>
@@ -299,6 +338,7 @@
   <script src="js/tsuki-kit.js"></script>
   <script src="js/tsuki-garden.js"></script>
   <script src="js/tsuki-town.js"></script>
+  <script src="js/tsuki-wildlife.js"></script>
   <script src="js/tsuki-gate.js"></script>
   <script src="js/tsuki-actor.js"></script>
   <script src="js/tsuki-dog.js"></script>

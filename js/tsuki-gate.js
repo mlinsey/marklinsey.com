@@ -2,7 +2,7 @@
 // individual shingles from the model library, lifting the ridge over the moon.
 window.buildGate = function buildGate(arch) {
   'use strict';
-  const {T, add, mat, pixelTexture, batchScenery, anim, R} = window.Kit;
+  const {T, add, mat, pixelTexture, batchScenery, anim, G, R} = window.Kit;
   const {canvasOf, mulberry} = window.Play.kit;
   const rand = mulberry(31);
   const tau = Math.PI * 2;
@@ -142,12 +142,18 @@ window.buildGate = function buildGate(arch) {
   light.fillRect(0, 0, 128, 128);
   const lit = new T.SpriteMaterial({map: pixelTexture(halo), blending: T.AdditiveBlending, depthWrite: false});
   function lantern(x, y, z, size) {
-    window.TownModels.place(arch, 'StreetLantern', x, y - .86 * size, z, .2).scale.setScalar(size);
+    const pendant = G(arch,x,y,z);
+    window.TownModels.place(pendant, 'StreetLantern', 0, -.86 * size, 0, .2).scale.setScalar(size);
     R(arch, '#663820', .08, .02, x, y, z);
     const spark = new T.Sprite(lit);
-    spark.position.set(x, y - .51 * size, z + .226 * size);
+    spark.position.set(0, -.51 * size, .226 * size);
     spark.scale.setScalar(1.08 * size);
-    arch.add(spark);
+    pendant.add(spark);
+    anim(t => {
+      const sway = t * 2.3 / Math.sqrt(size) - x * .51;
+      pendant.rotation.z = .072 * Math.sin(sway) + .024 * Math.sin(t*3.1 - x);
+      pendant.rotation.x = .043 * Math.sin(sway + .83);
+    });
   }
   for (const x of [-1.8, 0, 1.8]) lantern(x, archY(x) - .07, 0, .71);
   const bud = new T.IcosahedronGeometry(1);
@@ -204,4 +210,111 @@ window.buildGate = function buildGate(arch) {
     }
     cloth.needsUpdate = true;
   });
+};
+
+// Crown the two turns off the cross-town lane. The arrow, clock and lamp
+// share the local coordinates of the carved fingerpost and turn with it.
+window.crownJunction = function (post, workshop) {
+  'use strict';
+  const {T, add, G, B, R, S, C, PL, anim, pixelTexture, batchScenery} = Kit;
+  const jade = '#204c45', brass = '#edae54', bright = '#ffe294', oak = '#744329', red = '#b93928';
+  const wood = workshop ? jade : red;
+  const frame = G(post);
+  for (const side of [-1,1]) {
+    const x = .71 * side;
+    C(frame, wood,.09,.115,1.97,x,.95,0);
+    C(frame, jade,.128,.17,.5,x,.23,0);
+    for (const y of [.08,.47,1.74,1.84]) C(frame, brass,.14,.14,.054,x,y,0);
+    B(frame,oak,.085,.79,.11,x * 1.38,1.62,0).rotation.z = -.74 * side;
+  }
+  B(frame, oak,1.96,.085,.25,0,1.855,0);
+
+  if (workshop) {
+    // The teeth carry a clock readable from either approach. Give each
+    // side its own hands so both faces run clockwise.
+    const hub = G(frame,0,3.69,0);
+    hub.name = 'Workshop clock';
+    C(hub,oak,.96,.96,.33,0,0,0,48).rotation.x = Math.PI / 2;
+    for (let i = 0; i < 20; i++) {
+      const a = i * Math.PI / 10;
+      B(hub,brass,.15,.19,.23,.975*Math.sin(a),.975*Math.cos(a),0).rotation.z = -a;
+    }
+    const [canvas, ink] = Play.kit.canvasOf(384,384);
+    ink.translate(192,192);
+    ink.beginPath(); ink.arc(0,0,192,0,2*Math.PI);
+    ink.fillStyle = '#ffe9b3'; ink.fill();
+    ink.fillStyle = jade;
+    for (let i = 0; i < 60; i++) {
+      const major = i % 5 === 0;
+      ink.fillRect(major ? -5 : -2, -178, major ? 10 : 4, major ? 25 : 10);
+      ink.rotate(Math.PI / 30);
+    }
+    ink.font = 'bold 56px Georgia, serif';
+    ink.textAlign = 'center';
+    ink.textBaseline = 'middle';
+    for (const [hour,x,y] of [[12,0,-113],[3,114,0],[6,0,118],[9,-114,0]]) ink.fillText(hour,x,y);
+    const dial = new T.MeshBasicMaterial({map:pixelTexture(canvas),alphaTest:.5});
+    const hands = [];
+    for (const side of [-1,1]) {
+      const face = G(hub,0,0,0,side === 1 ? 0 : Math.PI);
+      R(face,brass,.858,.081,0,0,.152);
+      R(face,jade,.795,.029,0,0,.18);
+      PL(face,dial,1.59,1.59,0,0,.173);
+      S(face,brass,.078,0,0,.269,1,1,.58);
+      for (const [period,length,w,z,tint] of [[43200,.455,.079,.201,jade],[3600,.644,.05,.224,jade],[60,.69,.018,.247,red]]) {
+        const hand = G(face,0,0,z);
+        B(hand,tint,w,length+.12,.017,0,(length-.12)/2,0);
+        S(hand,tint,w*.63,0,length,0,1,1.48,.38);
+        hands.push({hand,period});
+      }
+    }
+    // A seconds pendulum makes a full return trip every two seconds.
+    const pendulum = G(frame,0,1.84,0);
+    for (const side of [-1,1]) {
+      B(pendulum,brass,.042,1.01,.035,0,-.48,side*.24);
+      S(pendulum,brass,.23,0,-1.03,side*.24,1,1,.32);
+      R(pendulum,bright,.169,.019,0,-1.03,side*.293);
+    }
+    anim(t => {
+      const now = new Date();
+      const time = now.getHours()*3600 + now.getMinutes()*60 + now.getSeconds() + now.getMilliseconds()/1000;
+      for (const {hand,period} of hands) hand.rotation.z = -2*Math.PI * time / period;
+      pendulum.rotation.z = Math.sin(Math.PI*t) * .32;
+    });
+  } else {
+    const house = G(frame);
+    house.name = 'Lantern belfry';
+    for (const side of [-1,1]) {
+      const x = side * .91;
+      B(house,red,.116,1.79,.16,x,3.43,0);
+      for (const h of [2.66,4.07]) B(house,brass,.19,.09,.23,x,h,0);
+      B(house,red,.12,.81,.14,x*1.24,4.02,0).rotation.z = -side*.79;
+    }
+    // Lift the ends of each overlapping course of green tiles. The gilt
+    // drip edge describes the curve even in silhouette across the bridge.
+    for (let i = -9; i <= 9; i++) {
+      const t = i/9, y = 4.29 + .22*t**4;
+      const course = B(house, i%2 ? jade : '#28685d', .19,.133,1.48,1.46*t,y,0);
+      course.rotation.z = Math.atan(.60*t**3);
+      B(house,brass,.19,.052,1.49,1.46*t,y-.082,0).rotation.z = course.rotation.z;
+      for (const s of [-1,1]) {
+        const slope = B(house,jade,.176,.135,.77,1.24*t,y+.21,s*.32);
+        slope.rotation.set(s*.55,0,course.rotation.z,'ZXY');
+      }
+    }
+    B(house,oak,2.42,.125,.19,0,4.73,0);
+    S(house,brass,.15,0,4.89,0,1,1.43,1);
+    const paper = TsukiGarden.paperLantern();
+    const lamp = Kit.toon({vertexColors:true, color:'#fff6d6', emissive:'#693b08'});
+    const ember = Kit.toon({vertexColors:true, color:'#ff8f56', emissive:'#5b1a08'});
+    for (const side of [-1,0,1]) {
+      const shade = add(house, paper, side ? ember : lamp, side*1.36, side ? 4.3 : 4.18, side ? 0 : .29);
+      shade.scale.setScalar(side ? .79 : 1.4);
+      anim(t => {
+        shade.rotation.z = .09*Math.sin(t*2.59+side*.78) - .077;
+        shade.rotation.x = .065*Math.sin(t*1.85+side);
+      });
+    }
+  }
+  batchScenery(frame);
 };

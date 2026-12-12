@@ -20,7 +20,8 @@ window.Town = (() => {
 
   const BUILD = {
     // The Gazette: the town paper.
-    blog(g, mark) {
+    blog(lot, mark) {
+      const g = G(lot);
       block(g, 5, 3.1, 4.2, 'plaster', '#f6ecd2', '#8a5a3a');
       roof(g, 5, 4.2, 1.9, '#2f8f8a', 3.1);
       chimney(g, 1.6, 4.5, -2.6);
@@ -44,6 +45,7 @@ window.Town = (() => {
       for (const [x, z] of [[-0.35, -0.22], [0.35, -0.22], [-0.35, 0.22], [0.35, 0.22]]) B(g, DWOOD, 0.08, 0.7, 0.08, 2.3 + x, 0.35, 2.4 + z);
       B(g, INK, 0.6, 0.2, 0.4, 2.3, 0.84, 2.4);
       const carriage = B(g, '#5a5a6a', 0.7, 0.08, 0.1, 2.3, 0.98, 2.26);
+      carriage.name = 'TypewriterCarriage';
       const sheet = PL(g, paper, 0.36, 0.5, 2.3, 1.2, 2.24);
       anim((t) => {
         const k = (t * 0.5) % 1;
@@ -65,6 +67,7 @@ window.Town = (() => {
       B(post, GOLD, 0.04, 0.34, 0.1, 0, 0.17, 0);
       anim((t) => { post.rotation.x = Math.max(0, Math.sin(t * 0.8)) * -1.4; });
       planter(g, 0.9, 0.35, 1.5);
+      K.batchScenery(g);
       return 4.6;
     },
 
@@ -195,7 +198,8 @@ window.Town = (() => {
     },
 
     // ownthread: the tailor's.
-    ownthread(g, mark) {
+    ownthread(lot, mark) {
+      const g = G(lot);
       const oak = skin('plank', '#836548', '#614b39', 1, 2);
       block(g, 5, 3, 4.2, 'plaster', '#e5ccaa', '#ae9074');
       roof(g, 5, 4.2, 1.9, '#777b78', 3, 'z');
@@ -250,11 +254,13 @@ window.Town = (() => {
       ['#b48cff', GOLD, '#7ee787', '#ff9bce'].forEach((c, i) => tilt(C(g, c, 0.14, 0.14, 1.0, -2.75 + (i % 2) * 0.3, 0.16 + Math.floor(i / 2) * 0.28, 2.9, 8), Math.PI / 2, 0, 0));
       // Button stepping stones.
       [[-0.8, 2.6, RED], [0.75, 1.9, BLUE], [-0.7, 1.2, GOLD]].forEach(([x, z, c]) => C(g, c, 0.3, 0.3, 0.05, x, 0.03, z, 10));
+      K.batchScenery(g);
       return 4.9;
     },
 
     // BeanMap: a neighborhood espresso bar and city-by-city coffee directory.
-    beanmap(g, mark) {
+    beanmap(lot, mark) {
+      const g = G(lot);
       block(g, 5.0, 3.1, 4.2, 'brick', '#b86848', '#7c412c');
       roof(g, 5.0, 4.2, 1.7, '#3f524c', 3.1);
       chimney(g, -1.6, 4.3, -2.5);
@@ -310,11 +316,13 @@ window.Town = (() => {
         rect(c, '#a66242', 4, 22, 16, 2);
       }), 0.68, 0.9, 0, 0.54, 0.14), -0.18);
       planter(g, 0.95, 0.35, 1.5);
+      K.batchScenery(g);
       return 4.8;
     },
 
     // TsukiLand: the town studio and overlook pavilion for the homepage itself.
-    tsukiland(g, mark) {
+    tsukiland(lot, mark) {
+      const g = G(lot);
       block(g, 5.2, 3.2, 4.4, 'plaster', '#f1e7cf', '#9d8768');
       hip(g, 5.2, 4.4, 1.75, '#3b736c', 3.2);
       block(g, 5.26, 0.32, 4.46, 'stone', '#c4b89e', '#8f836d', 0, 0, 0.03);
@@ -356,6 +364,7 @@ window.Town = (() => {
       tilt(B(post, '#c9785d', 0.95, 0.22, 0.06, 0.28, 1.26, 0), 0, -0.2, 0);
       planter(g, -1.7, 0.35, 1.0);
       planter(g, 1.7, 0.35, 1.0);
+      K.batchScenery(g);
       return 6.4;
     },
 
@@ -497,7 +506,8 @@ window.Town = (() => {
     },
 
     // Crossboard: chess against shogi on nine by nine.
-    crossboard(g, mark) {
+    crossboard(lot, mark) {
+      const g = G(lot);
       B(g, DWOOD, 5.0, 0.24, 5.0, 0, 0.12, -2.7);
       const boardMat = art(9, 9, (c) => { for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) rect(c, (x + y) % 2 ? '#6fae5a' : '#f6ecd0', x, y); });
       tilt(PL(g, boardMat, 4.5, 4.5, 0, 0.25, -2.7), -Math.PI / 2);
@@ -563,11 +573,13 @@ window.Town = (() => {
       B(hour, DWOOD, 0.5, 0.06, 0.5, 0, 0.43, 0);
       B(hour, DWOOD, 0.5, 0.06, 0.5, 0, -0.43, 0);
       anim((t) => { hour.rotation.z = Math.floor(t / 4) * Math.PI + Math.min(1, (t % 4) * 2) * Math.PI; });
+      K.batchScenery(g);
       return 4.6;
     },
 
     // Commander: a field tent where orders are shouted.
-    commander(g, mark) {
+    commander(lot, mark) {
+      const g = G(lot);
       add(g, prism(4.6, 3.0, 4.2), skin('canvas', '#7f9a5a', '#5f7a42', 3, 3), 0, 0, -2.2);
       tilt(PL(g, mat('#2f3a24'), 1.3, 1.9, 0, 0.95, -0.08), 0, 0, 0);
       tilt(B(g, '#93ad6a', 0.9, 2.0, 0.05, -0.75, 1.0, 0.0), 0, 0, 0.28);
@@ -598,6 +610,7 @@ window.Town = (() => {
       for (const [x, z] of [[-0.6, -0.4], [0.6, -0.4], [-0.6, 0.4], [0.6, 0.4]]) B(table, DWOOD, 0.08, 0.7, 0.08, x, 0.35, z);
       tilt(PL(table, art(16, 12, (c) => { rect(c, '#9ac67e', 0, 0, 16, 12); rect(c, '#79c0ff', 0, 5, 16, 2); rect(c, '#e9dcae', 6, 0, 2, 12); disc(c, '#5f9a4a', 12, 3, 2); }), 1.3, 0.85, 0, 0.75, 0), -Math.PI / 2);
       const units = [0, 1, 2, 3, 4].map((i) => B(table, i < 3 ? BLUE : RED, 0.1, 0.12, 0.1, 0, 0.81, 0));
+      units.forEach((unit, i) => { unit.name = 'MapPiece' + i; });
       anim((t) => units.forEach((u, i) => {
         if (i < 3) u.position.set(-0.5 + ((t * 0.12 + i * 0.07) % 1) * 0.6, 0.81, -0.2 + i * 0.2 + (i === 2 ? Math.sin(t * 2) * 0.12 : 0));
         else u.position.set(0.45, 0.81 + Math.abs(Math.sin(t * 4 + i)) * 0.05, -0.15 + (i - 3) * 0.3);
@@ -626,11 +639,13 @@ window.Town = (() => {
       anim((t) => { head.rotation.y = t * 1.2; });
       for (let i = 0; i < 5; i++) S(g, '#d9c9a0', 0.26, -2.9 + (i % 3) * 0.48 + (i > 2 ? 0.24 : 0), 0.15 + (i > 2 ? 0.26 : 0), 0.2, 1.1, 0.6, 0.8);
       crate(g, 1.4, 2.8, 0.6, 0, '#7f9a5a');
+      K.batchScenery(g);
       return 4.9;
     },
 
     // Crash School: crash courses, graded by an LLM.
-    crash(g, mark) {
+    crash(lot, mark) {
+      const g = G(lot);
       block(g, 5.2, 3.1, 4.4, 'brick', '#d9534a', '#8a2f2f');
       roof(g, 5.2, 4.4, 1.8, '#3a3a52', 3.1);
       door(g, 0, '#fff6dc', 0.04, 1.15);
@@ -692,6 +707,7 @@ window.Town = (() => {
       B(g, INK, 0.5, 0.05, 0.5, 1.3, 1.1, 3.0, 0.4);
       B(g, INK, 0.24, 0.12, 0.24, 1.3, 1.03, 3.0);
       B(g, GOLD, 0.03, 0.26, 0.03, 1.5, 0.98, 3.1);
+      K.batchScenery(g);
       return 6.6;
     },
 

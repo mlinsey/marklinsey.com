@@ -28,6 +28,29 @@ window.Kit = (() => {
   ramp.minFilter = ramp.magFilter = T.LinearFilter;
   ramp.needsUpdate = true;
   const toon = (options) => new T.MeshToonMaterial({ ...options, gradientMap: ramp });
+  // Open a soft-edged sightline through foreground scenery without moving
+  // the visitor's camera. Screen-door coverage keeps depth and shadows intact.
+  const sightTarget = new T.Vector3();
+  function cutaway(material) {
+    material.onBeforeCompile = shader => {
+      shader.uniforms.dog = {value:sightTarget};
+      shader.vertexShader = 'varying vec3 sight;\n' + shader.vertexShader.replace(
+        '#include <project_vertex>', '#include <project_vertex>\n sight = mvPosition.xyz;');
+      shader.fragmentShader = 'uniform vec3 dog; varying vec3 sight;\n' + shader.fragmentShader.replace(
+        '#include <clipping_planes_fragment>', `
+          #include <clipping_planes_fragment>
+          float gap = sight.z - dog.z;
+          if (dog.z < 0. && gap > .20) {
+            float radius = length(sight.xy - dog.xy * (sight.z / dog.z));
+            float cut = smoothstep(.20,.78,gap) * (1. - smoothstep(.63,1.46,radius));
+            cut = max(cut, smoothstep(1.28,2.04,gap));
+            float grain = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+            if (grain < cut) discard;
+          }
+        `);
+    };
+    return material;
+  }
   const mat = (color) => memo('m' + color, () => toon({ color }));
   // The WebP art is embedded so this static scene also opens directly from disk.
   const images = {};
@@ -307,12 +330,27 @@ window.Kit = (() => {
     B(g, '#b0715a', 0.5, 1.2, 0.5, x, y, z);
     B(g, '#8a5a4a', 0.64, 0.14, 0.64, x, y + 0.62, z);
     if (!smokes) return;
-    const puffs = [0, 1, 2, 3].map(() => add(g, geo('puff', () => new T.IcosahedronGeometry(0.22, 1)), memo('smoke', () => new T.MeshLambertMaterial({ color: '#ffffff', flatShading: true, emissive: '#b8bfd0' })), x, y, z));
-    puffs.forEach((p) => { p.castShadow = false; });
-    anim((t) => puffs.forEach((p, i) => {
-      const k = (t * 0.28 + i / 4) % 1;
-      p.position.set(x + Math.sin(k * 5 + i) * 0.25 + k * 0.5, y + 0.8 + k * 2.4, z);
-      p.scale.setScalar(Math.sin(k * Math.PI) * 1.5 + 0.01);
+    const vapor = memo('smoke', () => {
+      const [canvas, ctx] = canvasOf(96,96);
+      const fade = ctx.createRadialGradient(48,48,0,48,48,48);
+      fade.addColorStop(0,'#fff9eb');
+      fade.addColorStop(.48,'#ffefdae0');
+      fade.addColorStop(1,'#ffeed900');
+      ctx.fillStyle = fade;
+      ctx.fillRect(0,0,96,96);
+      return pixelTexture(canvas);
+    });
+    const puffs = Array.from({length:7}, () => {
+      const puff = new T.Sprite(new T.SpriteMaterial({map:vapor, depthWrite:false}));
+      g.add(puff);
+      return puff;
+    });
+    anim(t => puffs.forEach((p,i) => {
+      const age = (t * .21 + i / puffs.length + Math.abs(x)) % 1;
+      const drift = age * (1.45 + .62*Math.sin(t*.96 - age*6));
+      p.position.set(x + drift, y + .72 + age * 3.26, z + age * Math.sin(t - age*5) * .45);
+      p.scale.setScalar(.44 + age * 1.55);
+      p.material.opacity = .69 * Math.min(1,age*13) * (1-age) ** 1.5;
     }));
   }
   // The project's painting in a frame: every building wears one as its sign.
@@ -436,13 +474,26 @@ window.Kit = (() => {
     const geoF = new T.BufferGeometry();
     geoF.setAttribute('position', new T.Float32BufferAttribute(verts, 3));
     geoF.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
+    // The free corners follow a wave down the string. Rotate around the
+    // sewn edge so the flags keep their length as they lift.
+    const cloth = geoF.attributes.position;
+    const heading = Math.atan2(z1-z0,x1-x0);
+    anim(t => {
+      for (let i = 2; i < cloth.count; i += 3) {
+        const wind = .28 + .38 * Math.sin(t*2.3 - i*.44 + x0) + .14 * Math.sin(t*5.7 - i*.6);
+        const sway = Math.sin(wind) * drop;
+        cloth.setXYZ(i,verts[i*3] - sway * Math.sin(heading),
+          verts[i*3+1] + drop * (1-Math.cos(wind)),verts[i*3+2] + sway * Math.cos(heading));
+      }
+      cloth.needsUpdate = true;
+    });
     g.add(new T.Mesh(geoF, memo('pennant', () => new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }))));
     g.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(pts), memo('string', () => new T.LineBasicMaterial({ color: '#5a3a2a' }))));
   };
 
   // Bake direct, solid-colour siblings into their pivot's local coordinates.
   // Named GLB instances retain their shared geometry and original vertex paint.
-  const batchPaint = toon({vertexColors: true});
+  const batchPaint = cutaway(toon({vertexColors: true}));
   function batchScenery(group) {
     const buckets = new Map();
     for (const m of group.children.slice()) {
@@ -542,5 +593,5 @@ window.Kit = (() => {
     };
     return sprite;
   }
-  return { T, bulbs, batchScenery, bubble, rand, ticks, anim, solids, mat, toon, artReady, paintedTexture, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
+  return { T, bulbs, batchScenery, bubble, rand, ticks, anim, solids, mat, toon, cutaway, sightTarget, artReady, paintedTexture, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
 })();

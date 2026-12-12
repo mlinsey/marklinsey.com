@@ -257,6 +257,206 @@ def check_welcome(browser, motion):
     assert page.locator("#talk h2").inner_text() == "BeanMap"
 
 
+def check_trails(browser, motion):
+    mobile = motion == "reduce"
+    page = browser.new_page(viewport={"width": 390 if mobile else 980, "height": 720},
+                            reduced_motion=motion, is_mobile=mobile, has_touch=mobile)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto((ROOT / "index.html").as_uri())
+    page.wait_for_function("window.__play?.actor && __play.fps > 0")
+    compass = page.locator("#compass")
+    assert compass.is_hidden()
+    page.evaluate("""() => {
+        const {actor, player, cam} = __play;
+        const scene = actor.hero.parent;
+        const insect = scene.getObjectByName('Gate swallowtail');
+        const head = actor.hero.getObjectByName('head');
+        const neck = actor.hero.getObjectByName('neck');
+        const jaw = actor.hero.getObjectByName('jaw');
+        window.greetingPose = () => {
+            const direction = jaw.getWorldPosition(new THREE.Vector3()).sub(neck.getWorldPosition(new THREE.Vector3()));
+            return [insect.position.x, ...head.quaternion.toArray(), ...direction.toArray()];
+        };
+        for (const name of ['Moon pin', 'Leash ring', 'Barn swallow', 'Orchard fence', 'Duck pond',
+                            'Paper lanterns', 'Lantern belfry', 'Workshop clock']) {
+            if (!scene.getObjectByName(name)) throw Error('Missing ' + name);
+        }
+        window.posts = new Map();
+        scene.traverse(node => {
+            if (node.userData.project) posts.set(node.userData.project, node);
+        });
+        for (const m of __play.marks) {
+            const post = posts.get(m.id);
+            const position = post.getWorldPosition(new THREE.Vector3());
+            const arrow = new THREE.Vector3(1,0,0).transformDirection(post.matrixWorld);
+            if ((m.x - position.x) * arrow.x <= 0) throw Error('Wrong direction at ' + m.id);
+        }
+        window.standAt = (x,z,yaw) => {
+            Object.assign(player,{x,z,heading:yaw,idle:0,vx:0,vz:0});
+            Object.assign(cam,{yaw,face:null,hold:20});
+        };
+    }""")
+    if mobile:
+        pose = page.evaluate("greetingPose()")
+        page.wait_for_function("__play.player.idle > 1.8")
+        assert page.evaluate("greetingPose()") == pose
+    else:
+        # The insect crosses above her nose. Track the yaw of the actual
+        # skeleton, not just the insect's position or a running action.
+        page.wait_for_function("__play.player.idle > 1.65")
+        left = page.evaluate("greetingPose()")
+        page.wait_for_function("__play.player.idle > 4.2")
+        right = page.evaluate("greetingPose()")
+        assert left[0] < -.4 and right[0] > .4
+        assert right[-1] - left[-1] > .09, (left, right)
+
+    # Orbit away from the welcome. Even without walking, an actionable
+    # bearing should appear. Then walk out to each side of the orchard.
+    for _ in range(5):
+        page.keyboard.press("e")
+    compass.wait_for()
+    page.keyboard.press("Escape")
+    page.wait_for_function("document.querySelector('#talk').hidden")
+    if mobile:
+        # Put a gate pillar between the camera and Tsuki. In the still
+        # scene, hiding her should change the pixels through the pillar.
+        page.evaluate("standAt(1.414,22.43,0)")
+        page.wait_for_function("__play.player.idle > .15 && __play.cam.dist < 3.3")
+
+        def behind_pillar(visible):
+            page.evaluate("""async visible => {
+                __play.actor.hero.visible = visible;
+                await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+            }""", visible)
+            return Image.open(BytesIO(page.screenshot(clip={"x": 179, "y": 350, "width": 32, "height": 95})))
+
+        change = ImageChops.difference(behind_pillar(False), behind_pillar(True)).convert("L")
+        assert sum(change.histogram()[16:]) > 1200
+    # At the windmill, the slope formerly buried the forefeet and left
+    # both hind paws in the air. Compare the toe joints to their own ground.
+    page.evaluate("standAt(-2,-56,0)")
+    page.wait_for_function("__play.actor.hero.position.z === -56 && __play.actor.current === 'idle'")
+    assert page.evaluate("""() => {
+        const {actor, height} = __play;
+        return ['foretoesL','foretoesR','hindtoesL','hindtoesR'].every(name => {
+            const p = actor.hero.getObjectByName(name).getWorldPosition(new THREE.Vector3());
+            const above = p.y - height(p.x,p.z);
+            return above > 0 && above < .12;
+        });
+    }""")
+    for x, z, yaw in [(55, 45.7, 3.14159), (-111.75, -12, -1.571),
+                      (111.75, -12, 1.571), (0, -69.75, 0)]:
+        page.evaluate("args => standAt(...args)", [x,z,yaw])
+        page.keyboard.down("ArrowUp")
+        page.wait_for_function("__play.player.idle > .15", timeout=3000)
+        page.keyboard.up("ArrowUp")
+        # Pushing squarely against the rail mustn't send her sliding along it.
+        assert abs(page.evaluate("__play.player.x") - x) < .4
+        assert page.evaluate("""() => {
+            const {player:p, cam, marks} = __play;
+            const link = document.querySelector('#compass');
+            const m = marks.find(m => link.hash === '#' + m.id);
+            const a = Math.atan2(m.x-p.x,p.z-m.z) - cam.yaw;
+            const needle = new DOMMatrix(getComputedStyle(link.querySelector('g')).transform);
+            return !link.hidden && link.classList.contains('homeward') && link.textContent.includes(m.name) &&
+                Math.abs(p.x) <= 112.001 && p.z >= -70.001 && p.z <= 46.001 &&
+                Math.abs(needle.a-Math.cos(a)) < .001 && Math.abs(needle.b-Math.sin(a)) < .001;
+        }""")
+    # At the north fence she can turn to show the way. The camera stays
+    # put and a reduced-motion visitor gets just the illustrated compass.
+    page.wait_for_function("__play.player.idle > 1.25")
+    assert page.evaluate("""mobile => {
+        const {player, cam, marks} = __play;
+        const m = marks.find(m => '#' + m.id === document.querySelector('#compass').hash);
+        const bearing = Math.atan2(m.x-player.x,player.z-m.z);
+        return Math.abs(cam.yaw) < .001 && Math.abs(player.z + 70) < .01 &&
+            (mobile ? Math.abs(player.heading) < .001 : Math.cos(bearing - player.heading) > .95);
+    }""", mobile)
+    page.locator("#guide-open").click()
+    assert page.locator("#pin").evaluate("""pin => {
+        const bounds = pin.parentElement.getBoundingClientRect(), p = pin.getBoundingClientRect();
+        return !pin.hidden && p.left >= bounds.left && p.right <= bounds.right &&
+            p.top >= bounds.top && p.bottom <= bounds.bottom;
+    }""")
+    page.keyboard.press("Escape")
+    dest = compass.get_attribute("href")[1:]
+    if mobile:
+        compass.tap()
+    else:
+        compass.click()
+    page.wait_for_function("id => __play.active?.id === id", arg=dest)
+    assert compass.is_hidden()
+    # Follow a district sign from the cross-town lane. Both choices should
+    # fit the view when she reaches the fork, even on a narrow phone.
+    page.evaluate("standAt(64,25.5,1.46)")
+    page.wait_for_function("!__play.active")
+    page.keyboard.press("Escape")
+    page.wait_for_function("__play.cam.lift < .1 && document.querySelector('#talk').hidden")
+    page.wait_for_function("Math.abs(__play.camera.fov - (innerWidth < innerHeight ? 62 : 50)) < .1")
+    x, y = page.evaluate("""() => {
+        const clock = __play.actor.hero.parent.getObjectByName('Workshop clock');
+        const v = clock.getWorldPosition(new THREE.Vector3()).project(__play.camera);
+        return [(1+v.x)*innerWidth/2,(1-v.y)*innerHeight/2];
+    }""")
+    if mobile:
+        page.touchscreen.tap(x, y)
+    else:
+        page.mouse.click(x, y)
+    page.wait_for_function("__play.target?.x === 74", timeout=3000)
+    page.wait_for_function("!__play.target && __play.cam.face === null")
+    assert page.evaluate("""() => ['crossboard','commander'].every(id => {
+        const v = posts.get(id).localToWorld(new THREE.Vector3(0,2.23,0)).project(__play.camera);
+        return Math.abs(v.x) < .85 && Math.abs(v.y) < .85 && v.z < 1;
+    })""")
+    # The near Crossboard sign can overlap Launchmas's distant roof button.
+    x, y = page.evaluate("""mobile => {
+        const spot = mobile ? new THREE.Vector3(-.83,1.30,0) : new THREE.Vector3(0,2.23,0);
+        const v = posts.get('crossboard').localToWorld(spot).project(__play.camera);
+        return [(1+v.x)*innerWidth/2,(1-v.y)*innerHeight/2];
+    }""", mobile)
+    if mobile:
+        page.touchscreen.tap(x, y)
+    else:
+        page.mouse.move(x, y)
+        page.wait_for_function("document.querySelector('#stage').classList.contains('over-sign')")
+        page.mouse.click(x, y)
+    page.wait_for_function("__play.target?.landmarkId === 'crossboard'", timeout=3000)
+    assert compass.get_attribute("href") == "#crossboard"
+    page.wait_for_function("__play.active?.id === 'crossboard' && !__play.target")
+    if mobile:
+        page.evaluate("standAt(-74,-5,Math.PI)")
+        page.wait_for_function("!__play.active && !document.querySelector('#find').hidden")
+        page.keyboard.press("Escape")
+        for width, height in [(320,568), (568,240)]:
+            page.set_viewport_size({"width": width, "height": height})
+            page.wait_for_function("""() => {
+                const note = document.querySelector('#find').getBoundingClientRect();
+                const bark = document.querySelector('.bark-fab').getBoundingClientRect();
+                return note.height && note.bottom < innerHeight && (note.bottom < bark.top || note.right < bark.left);
+            }""", timeout=2000)
+    else:
+        # This shortcut crosses Ownthread and passes a game marker.
+        # A keyboard visitor should reach the selected project uninterrupted.
+        page.locator('.mark[data-id="tsukiland"]').focus()
+        page.wait_for_function("__play.target?.landmarkId === 'tsukiland'")
+        trip = page.evaluate("""async () => {
+            const gaits = new Set(), stops = new Set();
+            const deadline = performance.now() + 25000;
+            while (__play.target && performance.now() < deadline) {
+                if (__play.active) stops.add(__play.active.id);
+                if (__play.toy) throw Error('An unrelated game started during the trip');
+                gaits.add(__play.actor.current);
+                await new Promise(requestAnimationFrame);
+            }
+            return [[...gaits], [...stops], !__play.target && __play.active?.id];
+        }""")
+        assert {"run", "trot", "walk"} <= set(trip[0]), trip
+        assert set(trip[1]) <= {"tsukiland"} and trip[2] == "tsukiland", trip
+    assert not errors, errors
+    page.close()
+
+
 def check_post(browser, motion):
     mobile = motion == "reduce"
     viewport = {"width": 360, "height": 780} if mobile else {"width": 1280, "height": 800}
@@ -370,6 +570,14 @@ def check_guide(browser):
     book.tap()
     assert guide.is_visible()
     assert guide.locator("a canvas").count() == page.locator(".mark").count()
+    assert guide.evaluate("""dialog => {
+        const map = dialog.querySelector('.map'), stops = map.querySelectorAll('.map-stop');
+        return stops.length === __play.marks.length && [...stops].every((stop,i) => {
+            const {x,y,width,height} = stop.getBoundingClientRect();
+            map.dispatchEvent(new PointerEvent('pointermove', {clientX:x + width/2, clientY:y + height/2}));
+            return dialog.querySelector('.on-map')?.dataset.stop === __play.marks[i].id;
+        });
+    }""")
     assert guide.evaluate("d => d.scrollWidth === d.clientWidth")
     # Simulate a long read in the guide. The welcome should retain its reading time.
     page.evaluate("""() => {
@@ -949,7 +1157,7 @@ def check_ball_sighting(browser, motion):
         const bark = actor.bark, pose = actor.pose;
         actor.bark = () => { woofs.push(player.speed); bark(); };
         actor.pose = (...args) => {
-            if (player.speed > .5 && Math.abs(args[2]) > .08) window.lookedWhileMoving = true;
+            if (player.speed > .5 && Math.abs(args[2].gazeYaw) > .08) window.lookedWhileMoving = true;
             pose(...args);
         };
         return ball.position.z;
@@ -1945,6 +2153,8 @@ if __name__ == "__main__":
                 check_welcome(browser, motion)
             with launch() as browser:
                 check_post(browser, motion)
+            with launch() as browser:
+                check_trails(browser, motion)
         with launch() as browser:
             check_guide(browser)
         with launch() as browser:

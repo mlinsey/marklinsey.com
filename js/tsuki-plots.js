@@ -255,9 +255,28 @@ window.TsukiPlots = (() => {
       const gate = K.G(group, x, 0, z);
       window.TownModels.place(gate, 'YardStandard');
       if (side > 0) {
-        window.TownModels.cloth(gate, 'YardPennon', mark.accent);
+        // Let the same breeze that crosses the flowers lift the cloth.
+        // The top seam, eyelets and brass rail stay on the standard.
+        const flag = window.TownModels.cloth(gate, 'YardPennon', mark.accent);
+        const {position, normal} = flag.geometry.attributes;
+        const hem = [];
+        for (let i = 0; i < position.count; i++) {
+          if (position.getY(i) < 1.8) hem.push({i, drop:1.86-position.getY(i), z:position.getZ(i),
+            ny:normal.getY(i), nz:normal.getZ(i), phase:position.getX(i)*4.3});
+        }
+        K.anim(t => {
+          if (!group.visible) return;
+          const gust = .22*Math.sin(.57*mark.x + .28*mark.z - 1.7*t);
+          for (const {i, drop, z, ny, nz, phase} of hem) {
+            const a = gust + .105*Math.sin(4.9*t - phase + mark.z);
+            const c = Math.cos(a), s = Math.sin(a);
+            position.setY(i,1.86-drop*c).setZ(i,z+drop*s);
+            normal.setY(i,ny*c+nz*s).setZ(i,nz*c-ny*s);
+          }
+          position.needsUpdate = normal.needsUpdate = true;
+        });
       } else {
-        K.B(gate, '#836c50', 3.22, 0.8, 0.12, -1.45, 1.63, 0);
+        K.B(gate, K.cutaway(K.mat('#836c50')), 3.22, 0.8, 0.12, -1.45, 1.63, 0);
         // The approach names the project. On the way out, read the courtyard's place name.
         for (const [outward, label] of [[1, mark.name], [-1, mark.area]]) {
           const plaque = K.art(512, 128, ink => {
@@ -266,7 +285,7 @@ window.TsukiPlots = (() => {
             ink.fillStyle = '#fff2d5'; ink.textAlign = 'center'; ink.textBaseline = 'middle';
             ink.font = 'bold 50px Georgia, serif'; ink.fillText(label, 256, 65, 472);
           }, false);
-          const lettering = K.add(gate, new T.PlaneGeometry(3.12, 0.74), plaque, -1.45, 1.63, outward * 0.066);
+          const lettering = K.add(gate, new T.PlaneGeometry(3.12, 0.74), K.cutaway(plaque), -1.45, 1.63, outward * 0.066);
           lettering.rotation.y = outward > 0 ? 0 : Math.PI;
           lettering.castShadow = false;
         }
@@ -276,5 +295,29 @@ window.TsukiPlots = (() => {
     surrounds(group, mark, block);
     window.TsukiStonework.court(group, mark, roll);
   }
-  return { entries, contains, ground, front };
+  // The same miniature hangs at the junction, on the shop and in the guide.
+  // Two short brass links suspend it from the tail of the wooden arrow.
+  function shingle(post, mark) {
+    const {T, G, B, R, add, anim, batchScenery, pixelTexture} = window.Kit;
+    const frame = G(post, -.83, 1.89, 0);
+    const gold = '#e7b660';
+    for (const side of [-1,1]) {
+      R(frame, gold, .092, .019, side * .37, -.059, 0).rotation.y = Math.PI / 2;
+    }
+    B(frame, '#623d2b', 1.22,.95,.105, 0,-.59,0);
+    B(frame, gold, 1.16,.89,.115, 0,-.59,0);
+    batchScenery(frame);
+    const face = Kit.cutaway(new T.MeshBasicMaterial({map: pixelTexture(mark.picture)}));
+    const art = new T.PlaneGeometry(1.06,.795);
+    for (const side of [-1,1]) {
+      const print = add(frame, art, face, 0,-.59,side * .06);
+      print.rotation.y = side > 0 ? 0 : Math.PI;
+      print.castShadow = false;
+    }
+    anim(t => {
+      const wind = t * 1.83 + mark.x * .16 + mark.z * .1;
+      frame.rotation.x = .09 * Math.sin(wind) + .041 * Math.cos(wind * 2.6);
+    });
+  }
+  return { entries, contains, ground, front, back, halfWidth, shingle };
 })();
