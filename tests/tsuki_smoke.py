@@ -311,11 +311,24 @@ def check_trails(browser, motion):
         assert left[0] < -.4 and right[0] > .4
         assert right[-1] - left[-1] > .09, (left, right)
 
-    # Orbit away from the welcome. Even without walking, an actionable
-    # bearing should appear. Then walk out to each side of the orchard.
-    for _ in range(5):
+    # A single turn reveals a project. On a phone, swipe around to face
+    # the fence mid-greeting. A low portrait lens used to land in a poppy.
+    if mobile:
+        touch = page.context.new_cdp_session(page)
+        for kind, x in [("touchStart", 352), ("touchMove", 25), ("touchEnd", None)]:
+            points = [] if x is None else [{"x": x, "y": 358}]
+            touch.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+    else:
         page.keyboard.press("e")
-    compass.wait_for()
+    compass.wait_for(timeout=3000)
+    if mobile:
+        assert page.locator("#talk.welcome").is_visible()
+        assert page.evaluate("!__play.target && __play.camera.position.y - __play.player.y > 2")
+        # The meadow just inside the southern fence is visible and tappable.
+        page.touchscreen.tap(195, 327)
+        page.wait_for_function("__play.target?.z > 40", timeout=3000)
+        page.wait_for_function("!__play.target && __play.player.z > 40")
+        assert page.locator("#compass.homeward").is_visible()
     page.keyboard.press("Escape")
     page.wait_for_function("document.querySelector('#talk').hidden")
     if mobile:

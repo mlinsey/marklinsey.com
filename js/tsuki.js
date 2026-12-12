@@ -1978,7 +1978,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (player.idle < 1.6) player.heading += angle(bearing - player.heading) * (reducedMotion ? 1 : 1 - Math.exp(-5 * dt));
       gazeYaw = clamp(angle(player.heading - bearing), -.95, .95);
     }
-    if (moved || !player.grounded || active || !talk.classList.contains('welcome')) greeting = false;
+    // Once the visitor looks past the arch, lift the camera out of the
+    // flower beds and show the walking view. Keep Mark's greeting open.
+    if (moved || !player.grounded || active || !talk.classList.contains('welcome') ||
+        Math.abs(angle(cam.yaw - entrance.heading)) >= .45) greeting = false;
     const butterfly = greet(reducedMotion ? 2.3 : clock - arrival);
     // Level out in the air, then meet the landing slope paws first.
     if (!player.grounded) slope.setFromUnitVectors(up, normal.lerp(up,smooth(0,.8,lift)).normalize());
@@ -2120,8 +2123,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   let suggested;
   function pointToProject() {
     const reading = active && !talk.classList.contains('welcome');
-    compass.hidden = reading || (!find.hidden && cssH <= 640) ||
-      (greeting && Math.abs(angle(cam.yaw - entrance.heading)) < .55);
+    compass.hidden = reading || (!find.hidden && cssH <= 640) || greeting;
     if (compass.hidden) {
       suggested = null;
       return;
