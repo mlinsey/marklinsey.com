@@ -2044,7 +2044,10 @@ def check_ball_and_pond_picks(browser):
                 throw Error('Stray post in the tailor’s yard');
         }
         // Ownthread's fingerpost is behind the heron from here.
-        world.traverse(o => { if (o.userData.project === 'ownthread') window.post = o; });
+        world.traverse(o => {
+            if (o.userData.project === 'ownthread') window.post = o;
+            if (o.userData.project === 'blog') window.gazette = o;
+        });
         stand(-3.375, -3.64);
         cam.yaw = player.heading = Math.atan2(3.375,-3.64);
     }""")
@@ -2057,6 +2060,18 @@ def check_ball_and_pond_picks(browser):
     page.wait_for_function("__play.target && destination.visible")
     assert page.evaluate("""!__play.target.landmarkId && Math.hypot(__play.target.x, __play.target.z) < 6 &&
         Math.hypot(__play.target.x-destination.position.x, __play.target.z-destination.position.z) < .12""")
+    page.keyboard.down("ArrowLeft")
+    page.wait_for_function("!__play.target")
+    page.keyboard.up("ArrowLeft")
+    # The elm's leaves frame a clear view of the Gazette arrow. A hit on
+    # the transparent part of a leaf card should reach the sign behind it.
+    page.evaluate("stand(-6.75,17.28)")
+    page.wait_for_function("__play.player.idle > .15")
+    x, y = page.evaluate("project(gazette.localToWorld(new THREE.Vector3(0,2.23,0)))")
+    page.mouse.move(x, y)
+    page.wait_for_function("stage.classList.contains('over-sign') && !hover.visible", timeout=3000)
+    page.mouse.click(x, y)
+    page.wait_for_function("__play.target?.landmarkId === 'blog'", timeout=3000)
     page.keyboard.down("ArrowLeft")
     page.wait_for_function("!__play.target")
     page.keyboard.up("ArrowLeft")

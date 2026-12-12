@@ -2311,12 +2311,29 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     return canThrowBall() && Math.hypot(player.x - ball.position.x, player.z - ball.position.z) < 6 &&
       ray.ray.distanceToPoint(ball.position) < .38;
   }
+  // Each leafy branch is painted on a rectangle. Cache the silhouette
+  // once at load time so a click through a gap can reach the sign beyond.
+  const foliage = K.paintedTexture('foliage');
+  const {width: leafWidth, height: leafHeight} = foliage.image;
+  const leafAlpha = new Uint8Array(leafWidth * leafHeight);
+  {
+    const [, ink] = canvasOf(leafWidth, leafHeight);
+    ink.drawImage(foliage.image, 0, 0);
+    const pixels = ink.getImageData(0, 0, leafWidth, leafHeight).data;
+    for (let i = 0; i < leafAlpha.length; i++) leafAlpha[i] = pixels[4*i + 3];
+  }
   // Match the midpoint of Kit.cutaway for both the sign and anything
   // in front of it. A faded trunk mustn't intercept a click through it.
-  function visibleHit({object, face, point, distance}) {
+  function visibleHit({object, face, point, distance, uv}) {
     if (distance < camera.near) return false;
     // A shop's walls, roof and front can share a mesh with separate paints.
     const paint = Array.isArray(object.material) ? object.material[face.materialIndex] : object.material;
+    if (paint.map === foliage) {
+      const {x, y} = foliage.transformUv(uv.clone());
+      const u = Math.min(leafWidth - 1, Math.floor(x * leafWidth));
+      const v = Math.min(leafHeight - 1, Math.floor(y * leafHeight));
+      return leafAlpha[v * leafWidth + u] >= 255 * paint.alphaTest;
+    }
     const dog = K.sightTarget;
     if (!paint.userData.cutaway || dog.z >= 0) return true;
     const eye = v.copy(point).applyMatrix4(camera.matrixWorldInverse);
