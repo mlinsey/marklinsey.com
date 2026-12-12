@@ -373,6 +373,7 @@ window.TsukiGarden = (() => {
     const spinners = [], hooks = [];
     // Fold the paper back into a pocket. The inner curl stays in shadow
     // as the bright face of each blade turns through the sun.
+    const paper = Kit.toon({vertexColors:true, side:T.DoubleSide});
     const vane = new T.BufferGeometry();
     vane.setAttribute('position', new T.Float32BufferAttribute([
       0,0,.04, -.14,.42,.055, -.32,.89,0, .18,.56,.02, .17,.37,.2, .08,.14,.12,
@@ -400,8 +401,7 @@ window.TsukiGarden = (() => {
           }
           S(wheel, green,.15,0,0,.08);
           S(wheel, gold,.082,0,0,.207);
-          batchScenery(wheel);
-          wheel.children.forEach(part => {part.material = part.material.clone(); part.material.side = T.DoubleSide;});
+          batchScenery(wheel, paper);
         }
         const [a,b] = points;
         if (x === 74) continue;

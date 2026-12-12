@@ -231,25 +231,6 @@ window.Town = (() => {
         window.TownModels.place(g, 'OchreForm', -1.7, 0, 2.3),
       ];
       anim((t) => { forms[0].rotation.y = t * 0.5; forms[1].rotation.y = Math.sin(t * 0.6) * 0.5; });
-      // A washing line of finished pieces.
-      B(g, DWOOD, 0.1, 2.2, 0.1, 1.5, 1.1, 2.6);
-      B(g, DWOOD, 0.1, 2.2, 0.1, 3.1, 1.1, 0.5);
-      const garments = [[RED, 0.2], ['#7ee787', 0.5], [BLUE, 0.8]].map(([c, k]) => {
-        const p = G(g, 1.5 + 1.6 * k, 2.05 - Math.sin(k * Math.PI) * 0.2, 2.6 - 2.1 * k, 0.92);
-        B(p, c, 0.5, 0.56, 0.04, 0, -0.3, 0);
-        B(p, c, 0.84, 0.2, 0.04, 0, -0.12, 0);
-        B(p, DWOOD, 0.04, 0.1, 0.06, -0.15, 0.02, 0);
-        B(p, DWOOD, 0.04, 0.1, 0.06, 0.15, 0.02, 0);
-        return p;
-      });
-      anim((t) => garments.forEach((p, i) => { p.rotation.x = Math.sin(t * 1.8 + i * 1.3) * 0.22; }));
-      pennants(g, 1.5, 2.2, 2.6, 3.1, 2.2, 0.5, 1, 0.05);
-      // A spool of thread with its needle.
-      const spool = G(g, 2.6, 0, 2.2);
-      C(spool, WOOD, 0.44, 0.44, 0.08, 0, 0.04, 0, 10);
-      C(spool, RED, 0.32, 0.32, 0.6, 0, 0.38, 0, 10);
-      C(spool, WOOD, 0.44, 0.44, 0.08, 0, 0.72, 0, 10);
-      tilt(C(spool, '#d9dbe6', 0.03, 0.005, 1.3, 0.1, 1.0, 0, 5), 0, 0, -0.5);
       // Bolts of cloth.
       ['#b48cff', GOLD, '#7ee787', '#ff9bce'].forEach((c, i) => tilt(C(g, c, 0.14, 0.14, 1.0, -2.75 + (i % 2) * 0.3, 0.16 + Math.floor(i / 2) * 0.28, 2.9, 8), Math.PI / 2, 0, 0));
       // Button stepping stones.

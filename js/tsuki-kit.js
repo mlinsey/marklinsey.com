@@ -32,6 +32,7 @@ window.Kit = (() => {
   // the visitor's camera. Screen-door coverage keeps depth and shadows intact.
   const sightTarget = new T.Vector3();
   function cutaway(material) {
+    material.userData.cutaway = true;
     material.onBeforeCompile = shader => {
       shader.uniforms.dog = {value:sightTarget};
       shader.vertexShader = 'varying vec3 sight;\n' + shader.vertexShader.replace(
@@ -494,10 +495,10 @@ window.Kit = (() => {
   // Bake direct, solid-colour siblings into their pivot's local coordinates.
   // Named GLB instances retain their shared geometry and original vertex paint.
   const batchPaint = cutaway(toon({vertexColors: true}));
-  function batchScenery(group) {
+  function batchScenery(group, paint = batchPaint) {
     const buckets = new Map();
     for (const m of group.children.slice()) {
-      if (m.isGroup) { batchScenery(m); continue; }
+      if (m.isGroup) { batchScenery(m, paint); continue; }
       if (!m.isMesh || m.children.length || m.name) continue;
       const geo = m.geometry;
       if (!geo.boundingBox) geo.computeBoundingBox();
@@ -534,7 +535,7 @@ window.Kit = (() => {
         geo.setAttribute(key, new T.Float32BufferAttribute(data, 3));
       }
       geo.setIndex(indices);
-      add(group, geo, batchPaint).castShadow = shadow;
+      add(group, geo, paint).castShadow = shadow;
     }
   }
   // A billboard speech bubble for the toys: a few bold words that read from

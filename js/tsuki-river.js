@@ -58,7 +58,9 @@ window.MillBrook = (() => {
     for (const z of [22.2, 28.8]) {
       for (let x = -42; x <= -34; x += 2) solids.push({x, z, r: 1.05});
     }
-    batchScenery(bridge);
+    // The deck is walkable ground, including the planks nearest the lens.
+    // Only reveal() below can hide the railing that crosses the sightline.
+    batchScenery(bridge, Kit.toon({vertexColors:true}));
 
     // A strip with vertex-painted shallows and a drifting pencil texture.
     const points = [], colors = [], uvs = [], faces = [];

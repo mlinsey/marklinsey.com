@@ -23,7 +23,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
   // are linear, so translate them once before sharing the town's cel-light ramp.
   const materials = new Map();
   const colors = new Set();
-  const eyes = new T.Vector2();
+  const eyes = new T.Vector2(), fixation = new T.Vector2();
   // The short coat needs softer transitions than the four-value masonry ramp.
   // Broad light bands preserve the muzzle wrinkles as the head turns.
   const furBands = [48, 59, 76, 89, 92, 106, 137, 155, 158, 170, 194, 213, 216, 228, 240, 249];
@@ -303,8 +303,10 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     const interest = greeting && butterfly && !reducedMotion ? smooth(t,.72,1.66) * (1 - smooth(t,4.44,5.64)) : 0;
     // Her eyes find the butterfly just before her head follows.
     const track = greeting && butterfly && !reducedMotion ? smooth(t,.58,1.14) * (1 - smooth(t,4.48,5.23)) : 0;
-    eyes.set(track ? .009 * Math.tanh(butterfly.x * 1.86) : 0,
-      track ? .005 * Math.tanh((butterfly.y - 1.13) * 3) : 0);
+    if (track) fixation.set(.009 * Math.tanh(butterfly.x * 1.86),
+      .005 * Math.tanh((butterfly.y - 1.13) * 3)).multiplyScalar(track);
+    else fixation.set(0,0);
+    eyes.lerp(fixation, 1 - Math.exp(-28*dt));
     const tilt = reducedMotion ? .21 : .18 + .09*Math.cos(t*1.6);
     wanted.set(0, greeting ? tilt - .21 * interest : 0, greeting ? gazeYaw : 0);
     if (interest) {

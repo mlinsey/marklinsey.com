@@ -91,7 +91,7 @@
     const index=Kit.solids.findIndex(s=>s.r===radius && Math.hypot(s.x-world.x,s.z-world.z)<.001);
     if(index>=0) Kit.solids.splice(index,1);
   }
-  function clearCourt(g, left, right, back, front, top=Infinity) {
+  function clearCourt(g, left, right, back, front) {
     g.updateWorldMatrix(true,true);
     const local=g.matrixWorld.clone().invert(), transform=new T.Matrix4(), bounds=new T.Box3();
     const remove=[];
@@ -100,7 +100,7 @@
       const geo=mesh.geometry;
       if(!geo.boundingBox) geo.computeBoundingBox();
       bounds.copy(geo.boundingBox).applyMatrix4(transform.multiplyMatrices(local,mesh.matrixWorld));
-      if(bounds.max.y<=top && bounds.min.x>=left && bounds.max.x<=right && bounds.min.z>=back && bounds.max.z<=front)
+      if(bounds.min.x>=left && bounds.max.x<=right && bounds.min.z>=back && bounds.max.z<=front)
         remove.push(mesh);
     });
     for(const mesh of remove) mesh.removeFromParent();
@@ -453,8 +453,6 @@
   }
 
   function tailor(g,block) {
-    // The washing line ends at 2.20 m, below the storefront scissors sign.
-    clearCourt(g,1.0,5.6,.3,6.65,2.24);
     const x=3.34,z=3.91,p=G(g,x,0,z,-.25);
     const booth=G(p,0,0,-.25); booth.scale.set(1.17,1.27,1.03);
     TownModels.place(booth,'MarketFrame');

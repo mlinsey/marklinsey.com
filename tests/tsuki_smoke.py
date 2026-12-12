@@ -333,6 +333,14 @@ def check_trails(browser, motion):
 
         change = ImageChops.difference(behind_pillar(False), behind_pillar(True)).convert("L")
         assert sum(change.histogram()[16:]) > 1200
+        # The same effect must leave the foreground bridge deck intact.
+        # On the lower planks we should see warm wood, not the blue river.
+        page.evaluate("standAt(-38,25.5,-Math.PI/2)")
+        page.wait_for_function("__play.player.idle > .15")
+        deck = page.screenshot(clip={"x": 160, "y": 625, "width": 70, "height": 20})
+        with Image.open(BytesIO(deck)) as image:
+            r, _, b = image.convert("RGB").resize((1, 1)).getpixel((0, 0))
+            assert r > b + 40, (r, b)
     # At the windmill, the slope formerly buried the forefeet and left
     # both hind paws in the air. Compare the toe joints to their own ground.
     page.evaluate("standAt(-2,-56,0)")
@@ -409,7 +417,8 @@ def check_trails(browser, motion):
         const v = posts.get(id).localToWorld(new THREE.Vector3(0,2.23,0)).project(__play.camera);
         return Math.abs(v.x) < .85 && Math.abs(v.y) < .85 && v.z < 1;
     })""")
-    # The near Crossboard sign can overlap Launchmas's distant roof button.
+    # Leave the mouse over the sign during the walk. Several buildings
+    # pass under the pointer as the camera swings into the side street.
     x, y = page.evaluate("""mobile => {
         const spot = mobile ? new THREE.Vector3(-.83,1.30,0) : new THREE.Vector3(0,2.23,0);
         const v = posts.get('crossboard').localToWorld(spot).project(__play.camera);
@@ -2023,8 +2032,35 @@ def check_ball_and_pond_picks(browser):
             const p = pos.clone().project(camera);
             return [(1 + p.x)*innerWidth/2, (1 - p.y)*innerHeight/2];
         };
-        stand(-12, 44);
+        // A ray through the old washing line must be clear above the loom.
+        // A batched post used to remain even after its solid was removed.
+        const tailor = __play.marks.find(m => m.id === 'ownthread').group;
+        const ray = new THREE.Raycaster();
+        ray.camera = camera;
+        ray.far = 2.25;
+        for (const [x,z] of [[1.5,2.6], [3.1,.5]]) {
+            ray.set(tailor.localToWorld(new THREE.Vector3(x,2.45,z)), new THREE.Vector3(0,-1,0));
+            if (ray.intersectObject(tailor, true).some(h => h.object.isMesh))
+                throw Error('Stray post in the tailor’s yard');
+        }
+        // Ownthread's fingerpost is behind the heron from here.
+        world.traverse(o => { if (o.userData.project === 'ownthread') window.post = o; });
+        stand(-3.375, -3.64);
+        cam.yaw = player.heading = Math.atan2(3.375,-3.64);
     }""")
+    page.wait_for_function("__play.player.idle > .15")
+    x, y = page.evaluate("project(post.localToWorld(new THREE.Vector3(0,2.23,0)))")
+    page.mouse.move(x, y)
+    page.wait_for_function("hover.visible && !stage.classList.contains('over-sign')")
+    assert page.evaluate("Math.hypot(hover.position.x, hover.position.z) < 6")
+    page.mouse.click(x, y)
+    page.wait_for_function("__play.target && destination.visible")
+    assert page.evaluate("""!__play.target.landmarkId && Math.hypot(__play.target.x, __play.target.z) < 6 &&
+        Math.hypot(__play.target.x-destination.position.x, __play.target.z-destination.position.z) < .12""")
+    page.keyboard.down("ArrowLeft")
+    page.wait_for_function("!__play.target")
+    page.keyboard.up("ArrowLeft")
+    page.evaluate("stand(-12,44)")
     page.wait_for_function("__play.actor.hero.position.z === __play.player.z")
     x, y = page.evaluate("project(new THREE.Vector3(-12, .05, 35))")
     page.mouse.move(x, y)
@@ -2121,6 +2157,27 @@ def check_pointer_focus(browser):
         const mark = __play.marks.find(m => m.button === document.activeElement);
         return __play.target?.x === mark.sx && __play.target.z === mark.sz;
     }""")
+    # A nearby arrow overlaps a distant roof button from this side of
+    # the junction. Follow the arrow and clear the previously focused link.
+    page.keyboard.down("ArrowLeft")
+    page.wait_for_function("!__play.target")
+    page.keyboard.up("ArrowLeft")
+    page.evaluate("""() => {
+        Object.assign(__play.player, {x:77.5,z:23.5,heading:0,idle:0,vx:0,vz:0});
+        Object.assign(__play.cam, {yaw:0,hold:20,face:null});
+    }""")
+    page.wait_for_function("__play.player.idle > .25")
+    page.get_by_role("link", name="CV", exact=True).focus()
+    x, y = page.evaluate("""() => {
+        let post;
+        __play.actor.hero.parent.traverse(o => { if (o.userData.project === 'crossboard') post = o; });
+        const v = post.localToWorld(new THREE.Vector3(0,2.23,0)).project(__play.camera);
+        return [(1+v.x)*innerWidth/2,(1-v.y)*innerHeight/2];
+    }""")
+    assert page.evaluate("([x,y]) => document.elementFromPoint(x,y).closest('.mark')?.dataset.id", [x,y]) == "launchmas"
+    page.mouse.click(x, y)
+    page.wait_for_function("__play.target?.landmarkId === 'crossboard'", timeout=3000)
+    assert page.evaluate("document.activeElement === document.body")
 
 
 def check_no_script(browser):

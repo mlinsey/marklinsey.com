@@ -100,7 +100,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   sun.shadow.bias = -0.00035;
   sun.shadow.normalBias = 0.026;
   scene.add(sun);
-  const site = (x, z, rotY = 0) => G(scene, x, height(x, z), z, rotY);
+  // Only the street scenery can stand between a visitor and a sign.
+  // Keep the sky, mountain ranges and distant forest out of pointer tests.
+  const streets = G(scene);
+  const site = (x, z, rotY = 0) => G(streets, x, height(x, z), z, rotY);
 
   // Latitude maps the illustrated valley onto a dome. The horizon lies just
   // below the nearby rooftops; mirrored azimuth closes the panorama at its seam.
@@ -192,7 +195,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     return best;
   };
   let pickTerrain;
-  const bridge = brook.build(scene);
+  const bridge = brook.build(streets);
   {
     const geo = new T.PlaneGeometry(350, EDGE.rz * 2.42, 280, Math.ceil(EDGE.rz * 1.94));
     geo.rotateX(-Math.PI / 2);
@@ -437,10 +440,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     block(-1.35, -2.3, 2, true);
     block(1.35, -2.3, 2, true);
-    // These builders leave the paving to the left of the door open.
-    // Their playable exhibits register their own footprints farther forward.
+    // Where a builder leaves one side open the playable exhibit
+    // registers its own footprint farther forward.
     if (!['lens', 'lanternos', 'bench', 'ebb', 'launchmas'].includes(mark.id)) block(-2.5, 1.7, 0.9);
-    block(2.5, 1.7, 0.9);
+    if (mark.id !== 'ownthread') block(2.5, 1.7, 0.9);
     mark.exhibit = Object.hasOwn(window.TsukiExhibits, mark.id)
       ? window.TsukiExhibits[mark.id](g, block) : {tick() {}};
     mark.exhibit.tick(0, 0);
@@ -491,11 +494,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     solids.push({ x: 0, z: 0, r: 2.7, tall: true });
     for (let i = 0; i < 4; i++) {
       const a = i * 1.571 + 0.785;
-      squareBenches.push(bench(scene, Math.cos(a) * 7.2, Math.sin(a) * 7.2, Math.atan2(-Math.cos(a), -Math.sin(a))));
+      squareBenches.push(bench(streets, Math.cos(a) * 7.2, Math.sin(a) * 7.2, Math.atan2(-Math.cos(a), -Math.sin(a))));
       solids.push({ x: Math.cos(a) * 7.2, z: Math.sin(a) * 7.2, r: 0.7 });
       if (i > 1) continue;
       const b = i * 1.92 + 0.61;
-      lamp(scene, Math.cos(b) * 8.8, Math.sin(b) * 8.8, 3.0);
+      lamp(streets, Math.cos(b) * 8.8, Math.sin(b) * 8.8, 3.0);
       solids.push({ x: Math.cos(b) * 8.8, z: Math.sin(b) * 8.8, r: 0.3 });
     }
   }
@@ -611,8 +614,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     solids.push({ x: -2, z: windmillZ, r: 2.1, tall: true });
   }
 
-  window.buildMill(scene, reducedMotion);
-  window.TsukiGarden.festival(scene, height);
+  window.buildMill(streets, reducedMotion);
+  window.TsukiGarden.festival(streets, height);
   const clear = (x, z, pad = 0) =>
     edge(x, z) < 0.93 && brook.shore(x,z) > 2 && !(x > -33 && x < -18 && z > 25 && z < 37) &&
     Math.hypot(x, z) > 24.5 + pad && Math.hypot(x - WORK.x, z - WORK.z) > 22.5 + pad && Math.hypot(x - OLD.x, z - OLD.z) > 12.5 + pad &&
@@ -1048,14 +1051,17 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const atlasCamera = new T.OrthographicCamera(-120, 120, 43 + (-70 - north) * .58, -34, 1, 350);
   atlasCamera.position.set(0, 119, 165);
   atlasCamera.lookAt(0, 0, -5);
+  const dot = $('#pin');
+  function fitPin() {
+    // Only turn the pin inward when its rotated head would be clipped.
+    dot.classList.toggle('from-top', dot.offsetTop < 30);
+  }
   function pin(x,z,y) {
     const point = new T.Vector3(x,y,z).project(atlasCamera);
-    const dot = $('#pin');
     dot.hidden = Math.abs(point.x) > 1 || Math.abs(point.y) > 1;
-    // Turn the pin inward when the dog stands at the northern fence.
-    dot.classList.toggle('from-top', point.y > 0);
     dot.style.left = 'clamp(15px, ' + (1 + point.x) * 50 + '%, 100% - 15px)';
     dot.style.top = (1 - point.y) * 50 + '%';
+    fitPin();
   }
   function locate() { pin(player.x, player.z, player.y); }
   // Print a single bird’s-eye view from the real town. Reuse it as a map
@@ -1096,7 +1102,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       }
       mapStops.set('mill-bridge', new T.Vector3(-41,0,31).project(atlasCamera));
     }
-    locate();
   }
   // The diagram is a pointer shortcut to the same destinations as the
   // keyboard links. Project actual footprints, including the front yards.
@@ -1162,6 +1167,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     guide.showModal();
     guide.scrollTop = 0;
+    locate();
   });
 
   // Speech follows the game clock so browsing the guide costs no reading time.
@@ -2214,6 +2220,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     renderer.render(scene, camera);
   }
   function resize() {
+    if (guide.open) fitPin();
     const size = stage.getBoundingClientRect();
     if (!size.width || !size.height) return;
     cssW = size.width;
@@ -2300,39 +2307,67 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const size = canvas.getBoundingClientRect();
     ray.setFromCamera({x: (x - size.left) / size.width * 2 - 1, y: 1 - (y - size.top) / size.height * 2}, camera);
   }
-  function walkPoint() {
-    const point = pickTerrain(ray);
-    if (!point) return null;
-    const destination = walkingPath.destinationFor(point);
-    if (!destination || destination === point) return destination;
-    return point.set(destination.x, height(destination.x, destination.z), destination.z);
-  }
   function aimsAtBall() {
     return canThrowBall() && Math.hypot(player.x - ball.position.x, player.z - ball.position.z) < 6 &&
       ray.ray.distanceToPoint(ball.position) < .38;
   }
-  function pointedSign(roof) {
-    // A post cut away in front of the dog must not steal a click from
-    // the ground or the next junction. Use the midpoint of the fade.
-    const hit = ray.intersectObjects(signboards, true).find(({point}) => {
-      const eye = v.copy(point).applyMatrix4(camera.matrixWorldInverse);
-      const dog = K.sightTarget;
-      const gap = eye.z - dog.z;
-      if (gap < .49) return true;
-      const t = eye.z / dog.z;
-      return gap < 1.66 && Math.hypot(eye.x - dog.x*t, eye.y - dog.y*t) > 1.045;
-    });
-    if (!hit || hit.distance > 32) return null;
+  // Match the midpoint of Kit.cutaway for both the sign and anything
+  // in front of it. A faded trunk mustn't intercept a click through it.
+  function visibleHit({object, face, point, distance}) {
+    if (distance < camera.near) return false;
+    // A shop's walls, roof and front can share a mesh with separate paints.
+    const paint = Array.isArray(object.material) ? object.material[face.materialIndex] : object.material;
+    const dog = K.sightTarget;
+    if (!paint.userData.cutaway || dog.z >= 0) return true;
+    const eye = v.copy(point).applyMatrix4(camera.matrixWorldInverse);
+    const gap = eye.z - dog.z;
+    if (gap < .49) return true;
+    const t = eye.z / dog.z;
+    return gap < 1.66 && Math.hypot(eye.x - dog.x*t, eye.y - dog.y*t) > 1.045;
+  }
+  // The hover ring, a click and a tap all use the same frontmost surface.
+  // A click on the fountain should go to its bank, even when there's a
+  // sign or a piece of distant ground directly behind the heron.
+  function pickStreet(roof, dragged = false) {
+    const hit = !dragged && ray.intersectObjects(signboards, true).find(h => h.distance <= 32 && visibleHit(h));
     if (roof) {
       // A distant roof's transparent button can overlap a nearer signpost.
+      if (!hit) return {};
       const building = marks.find(mark => mark.button === roof);
-      if (hit.distance >= camera.position.distanceTo(building.group.position) - 3) return null;
+      if (hit.distance >= camera.position.distanceTo(building.group.position) - 3) return {};
     }
-    let post = hit.object;
-    while (!post.userData.project && !post.userData.place) post = post.parent;
-    return post;
+    let point = pickTerrain(ray);
+    if (!point && !hit) return {};
+    const depth = point ? camera.position.distanceTo(point) : Infinity;
+    let sign = hit && hit.distance < depth ? hit.object : null;
+    // Leave a small allowance for the painted paving on top of the terrain.
+    let nearest = sign ? hit.distance - .01 : depth - .35;
+    const hits = [];
+    streets.traverseVisible(mesh => {
+      if (!mesh.isMesh || mesh.isInstancedMesh || mesh.material.transparent || mesh === sign) return;
+      hits.length = 0;
+      mesh.raycast(ray, hits);
+      for (const h of hits) {
+        if (h.distance >= nearest || !visibleHit(h)) continue;
+        nearest = h.distance;
+        point = h.point;
+        sign = null;
+      }
+    });
+    if (sign) {
+      while (!sign.userData.project && !sign.userData.place) sign = sign.parent;
+      return {sign};
+    }
+    if (roof) return {};
+    const destination = walkingPath.destinationFor(point);
+    if (!destination) return {};
+    const {x,z} = destination;
+    return {point:point.set(x, height(x,z), z)};
   }
   function followSign(post) {
+    // Pointer capture on a roof button suppresses the native focus change.
+    // Enter should never follow the link that was focused before the click.
+    document.activeElement?.blur();
     const {project, place} = post.userData;
     cam.hold = 0;
     if (project) goTo(marks.find(mark => mark.id === project), false);
@@ -2351,8 +2386,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (under === canvas || roof) {
       aimRay(mouse.x, mouse.y);
       ball = !roof && !press?.dragged && aimsAtBall();
-      if (!press?.dragged && !ball) sign = pointedSign(roof);
-      if (!roof && !ball && !sign) point = walkPoint();
+      if (!ball) ({sign, point} = pickStreet(roof, press?.dragged));
     }
     if (hoveredSign !== sign) {
       if (hoveredSign) hoveredSign.material.emissive.set(0);
@@ -2407,10 +2441,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (surface !== canvas && !dragged) {
       if (surface.matches('.mark')) {
         aimRay(event.clientX, event.clientY);
-        const post = pointedSign(surface);
-        if (post) {
+        const {sign} = pickStreet(surface);
+        if (sign) {
           suppressClick = true;
-          followSign(post);
+          followSign(sign);
         }
       }
       return;
@@ -2418,12 +2452,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (isMouse && document.elementFromPoint(event.clientX, event.clientY) !== canvas) return;
     aimRay(event.clientX, event.clientY);
     if (!dragged && aimsAtBall() && tossBall()) return;
-    const post = !dragged && pointedSign();
-    if (post) {
-      followSign(post);
+    const {sign, point} = pickStreet(null, dragged);
+    if (sign) {
+      followSign(sign);
       return;
     }
-    const point = walkPoint();
     if (point) {
       setTarget(point.x, point.z);
       focusOnArrive = null;
