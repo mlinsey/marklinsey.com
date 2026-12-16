@@ -1,5 +1,5 @@
 // The fox flies the balloon. Tsuki must work out the addresses from the letters.
-// The return flight visits the other courtyard in each pair. Launchmas is a bonus stop.
+// The return flight visits the other courtyard in each pair (plus a bonus stop if odd).
 window.airMail = function ({scene, camera, balloon, hero, actor, marks, stage, reducedMotion, el, smooth, depart, land}) {
   const {T, G, B, C, batchScenery} = Kit;
   const dialog = document.querySelector('#flight');
@@ -23,15 +23,24 @@ window.airMail = function ({scene, camera, balloon, hero, actor, marks, stage, r
     crash: ['I have twelve weeks to learn fashion design. Where do I hand in my homework?', 'The design course accepted your sketch. Next lesson, sleeves for four legs.'],
     bench: ['Please test this AI on work I already shipped. I hid one awful tip in the code review.', 'The judges caught the bad advice. The owls never even saw the model names.'],
   };
-  const pairs = [
+  const hasFull = marks.some(m => m.id === 'ownthread');
+  const pairIds = hasFull ? [
     ['ownthread', 'blog'], ['beanmap', 'tsukiland'], ['github', 'ebb'],
     ['lens', 'lanternos'], ['lantern-reader', 'lantern-podcasts'],
     ['commander', 'crossboard'], ['crash', 'bench'],
-  ].map(pair => pair.map(id => marks.find(m => m.id === id))).filter(pair => pair.every(Boolean));
-  // Fifteen addresses. The outbound flight has a bonus parcel, with an
-  // already visited courtyard as its decoy, so no delivery repeats.
-  const holidayStop = ['launchmas', 'ownthread'].map(id => marks.find(m => m.id === id));
-  const routes = [holidayStop.every(Boolean) ? [...pairs, holidayStop] : pairs, pairs];
+  ] : [
+    ['beanmap', 'ebb'], ['lantern-reader', 'lantern-podcasts'], ['crossboard', 'launchmas'],
+  ];
+  const pairs = pairIds
+    .map(pair => pair.map(id => marks.find(m => m.id === id)))
+    .filter(pair => pair.every(Boolean));
+  const paired = new Set(pairs.flat());
+  const extras = marks.filter(m => !paired.has(m) && Object.hasOwn(letters, m.id));
+  while (extras.length >= 2) pairs.push([extras.shift(), extras.shift()]);
+  // When an odd number of courtyards are open, pair the extra stop on the
+  // outbound flight with an already visited courtyard as its decoy, so no delivery repeats.
+  const holidayStop = extras.length === 1 && pairs.length ? [extras[0], pairs[0][0]] : null;
+  const routes = [holidayStop ? [...pairs, holidayStop] : pairs, pairs];
   const launch = document.querySelector('#mail-open');
   if (!pairs.length) {
     launch.style.display = 'none';

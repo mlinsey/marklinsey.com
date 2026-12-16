@@ -709,9 +709,9 @@
     inlay(g,markerX,[[[-.16,-.15],[-.16,.1],[.16,.1],[.16,-.15],[-.16,-.15]],[[0,-.15],[0,.19]]]);
     // A sampler, independent of the real release calendar.
     const gifts=[
-      {id:'ownthread', label:'Left', color:berry, hint:'A coat with biscuit pockets.'},
+      {id:'lantern-reader', label:'Left', color:berry, hint:'A newspaper ruled in plain English.'},
       {id:'beanmap', label:'Middle', color:'#288881', hint:'Espresso beans from across town.'},
-      {id:'commander', label:'Right', color:'#c8792c', hint:'A squad of toy robots, ready for orders.'},
+      {id:'crossboard', label:'Right', color:'#c8792c', hint:'A chess knight ready to swap sides.'},
     ];
     B(p,fir,4.02,2.46,1.05,0,1.42,-.12);
     B(p,brass,4.16,.26,1.22,0,.17,-.1);
@@ -771,14 +771,15 @@
     const note=Kit.bubble(p,0,4.08,.32,2.43);
     function unwrap(i) {
       const gift=gifts[i], project=SITE.landmarks.find(m=>m.id===gift.id);
+      const name=project ? project.name : (window.TsukiPlots.entries[gift.id]?.[0] || gift.id);
       if (opened.has(i)) {
-        api.say(project.name+' is open. Try another parcel.');
+        api.say(name+' is open. Try another parcel.');
         return;
       }
       opened.add(i);
       api.sound('ding');
-      note.userData.say(project.name.toUpperCase());
-      const line=project.name+'! '+gift.hint;
+      note.userData.say(name.toUpperCase());
+      const line=name+'! '+gift.hint;
       if (opened.size===gifts.length) api.win(line+' All three are open!');
       else api.say(line+' Pick another or bark.');
     }

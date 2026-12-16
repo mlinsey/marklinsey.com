@@ -4,6 +4,7 @@
 # ///
 """Render the standalone town in Chrome: uv run tests/tsuki_smoke.py."""
 from io import BytesIO
+import json
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -13,11 +14,32 @@ from playwright.sync_api import sync_playwright
 
 
 ROOT = Path(__file__).resolve().parents[1]
+PUBLIC_TOYS = (
+    "beanmap", "ebb",
+    "lantern-reader", "lantern-podcasts",
+    "crossboard", "launchmas",
+)
 TOYS = (
     "ownthread", "beanmap", "tsukiland", "blog", "ebb", "launchmas",
     "lantern-reader", "lantern-podcasts", "lanternos", "lens",
     "crossboard", "commander", "crash", "bench",
 )
+
+
+def full_catalog_data_js():
+    """Test-only js/data.js with hidden landmarks unhidden so preserved toys stay covered."""
+    site = json.loads((ROOT / "data" / "projects.json").read_text())
+    for mark in site["landmarks"]:
+        mark.pop("hidden", None)
+    site["posts"] = [
+        {
+            "title": "Hello from TsukiLand",
+            "date": "2026-11-10",
+            "summary": "A placeholder first entry: how TsukiLand works and how to get around it.",
+            "url": "blog/hello-from-the-shallows.html",
+        }
+    ]
+    return f"window.SITE = {json.dumps(site, ensure_ascii=False)};\n"
 
 
 def check_fonts(page, fonts):
@@ -55,14 +77,13 @@ def check_list(browser):
     page.goto((ROOT / "list.html").as_uri())
     check_fonts(page, ["400 16px Figtree", "700 16px Figtree", "500 16px Spectral", "600 16px Spectral", "italic 500 16px Spectral"])
     names = page.evaluate("[...document.querySelectorAll('h3')].map(h => h.firstChild.textContent.trim())")
-    assert names[0] == "Ownthread", names
-    for expected in (
-        "Ownthread", "Espresso Map", "TsukiLand", "Ebb", "The Source Well", "Launchmas",
-        "Lantern Reader", "Lantern Podcasts", "LanternOS", "Lens",
-        "Crossboard", "Commander", "Crash School", "Ownbench",
-    ):
-        assert expected in names, (expected, names)
-    assert "Superfast Jellyfish" not in names
+    assert names == [
+        "Espresso Map", "Ebb",
+        "Lantern Reader", "Lantern Podcasts",
+        "Crossboard", "Launchmas",
+    ], names
+    for hidden in ("Ownthread", "TsukiLand", "The Gazette", "The Source Well", "LanternOS", "Lens", "Commander", "Crash School", "Ownbench", "Superfast Jellyfish"):
+        assert hidden not in names, (hidden, names)
     # Legacy #list links redirect cleanly to list.html.
     page.goto((ROOT / "index.html").as_uri() + "#list")
     page.wait_for_url("**/list.html")
@@ -112,7 +133,7 @@ def check_profile(browser):
         })""", width <= 650), width
     page.get_by_role("link", name="Projects", exact=True).click()
     assert page.url.endswith("cv.html#projects")
-    assert page.locator(".cv-projects li").count() == 14
+    assert page.locator(".cv-projects li").count() == len(PUBLIC_TOYS)
     for area in ("ebb", "launchmas"):
         assert page.locator(f'.cv-projects a[href="index.html#{area}"]').count() == 1
     page.get_by_role("navigation").get_by_text("Contact Mark").click()
@@ -230,18 +251,18 @@ def check_welcome(browser, motion):
         assert card.is_visible()
         page.wait_for_function("!__play.target")
         page.evaluate("""() => {
-            const plot = __play.marks.find(mark => mark.id === 'ownthread');
+            const plot = __play.marks.find(mark => mark.id === 'beanmap');
             const marker = plot.exhibit.egg;
             const x = plot.x + plot.nz * marker.x + plot.nx * marker.z;
             const z = plot.z - plot.nx * marker.x + plot.nz * marker.z;
             Object.assign(__play.player, {x, z, vx: 0, vz: 0});
         }""")
-        page.wait_for_function("__play.active?.id === 'ownthread'")
+        page.wait_for_function("__play.active?.id === 'beanmap'")
         assert card.evaluate("node => getComputedStyle(node).opacity === '1' && !__play.toy")
         page.wait_for_function("!document.querySelector('#talk').classList.contains('welcome')")
-        assert page.locator("#talk h2").inner_text() == "Ownthread"
+        assert page.locator("#talk h2").inner_text() == "Espresso Map"
         check_first_game(page, motion)
-        assert page.locator("#town-announcement").text_content().startswith("Ownthread.")
+        assert page.locator("#town-announcement").text_content().startswith("Espresso Map.")
     else:
         # Letters within the same word arrive separately, in reading order.
         letters = page.wait_for_function("""() => {
@@ -276,16 +297,20 @@ def check_welcome(browser, motion):
         finished = page.evaluate("performance.now()")
         page.locator("#talk").wait_for(state="hidden")
         assert 1700 < page.evaluate("performance.now()") - finished < 4000
-    page.goto((ROOT / "index.html").as_uri() + "?landmark#ownthread")
-    page.wait_for_function("window.__play?.active?.id === 'ownthread'")
-    assert page.locator("#talk h2").inner_text() == "Ownthread"
+    # Hidden hashes fall back cleanly to the town entrance without exposing hidden projects.
+    page.goto((ROOT / "index.html").as_uri() + "?hidden#ownthread")
+    card.wait_for()
+    assert page.evaluate("!__play.active")
+    page.goto((ROOT / "index.html").as_uri() + "?landmark#beanmap")
+    page.wait_for_function("window.__play?.active?.id === 'beanmap'")
+    assert page.locator("#talk h2").inner_text() == "Espresso Map"
     assert card.count() == 0
     page.evaluate("Object.assign(__play.player, {x: 0, z: 21, vx: 0, vz: 0})")
     page.wait_for_function("!__play.active")
-    assert page.locator("#talk h2").inner_text() == "Ownthread"
-    page.evaluate("location.hash = 'beanmap'")
-    page.wait_for_function("__play.active?.id === 'beanmap'")
     assert page.locator("#talk h2").inner_text() == "Espresso Map"
+    page.evaluate("location.hash = 'crossboard'")
+    page.wait_for_function("__play.active?.id === 'crossboard'")
+    assert page.locator("#talk h2").inner_text() == "Crossboard"
 
 
 def check_trails(browser, motion):
@@ -457,7 +482,7 @@ def check_trails(browser, motion):
         page.mouse.click(x, y)
     page.wait_for_function("__play.target?.x === 74", timeout=3000)
     page.wait_for_function("!__play.target && __play.cam.face === null")
-    assert page.evaluate("""() => ['crossboard','commander'].every(id => {
+    assert page.evaluate("""() => ['crossboard','launchmas'].every(id => {
         const v = posts.get(id).localToWorld(new THREE.Vector3(0,2.23,0)).project(__play.camera);
         return Math.abs(v.x) < .85 && Math.abs(v.y) < .85 && v.z < 1;
     })""")
@@ -489,10 +514,10 @@ def check_trails(browser, motion):
                 return note.height && note.bottom < innerHeight && (note.bottom < bark.top || note.right < bark.left);
             }""", timeout=2000)
     else:
-        # This shortcut crosses Ownthread and passes a game marker.
+        # This shortcut crosses Main Street from Workshop Row and passes other plots.
         # A keyboard visitor should reach the selected project uninterrupted.
-        page.locator('.mark[data-id="tsukiland"]').focus()
-        page.wait_for_function("__play.target?.landmarkId === 'tsukiland'")
+        page.locator('.mark[data-id="ebb"]').focus()
+        page.wait_for_function("__play.target?.landmarkId === 'ebb'")
         trip = page.evaluate("""async () => {
             const gaits = new Set(), stops = new Set();
             const deadline = performance.now() + 25000;
@@ -505,7 +530,7 @@ def check_trails(browser, motion):
             return [[...gaits], [...stops], !__play.target && __play.active?.id];
         }""")
         assert {"run", "trot", "walk"} <= set(trip[0]), trip
-        assert set(trip[1]) <= {"tsukiland"} and trip[2] == "tsukiland", trip
+        assert set(trip[1]) <= {"crossboard", "ebb"} and trip[2] == "ebb", trip
     assert not errors, errors
     page.close()
 
@@ -528,10 +553,10 @@ def check_post(browser, motion):
         return balloon.getObjectByName('Fox pilot') && actor.hero.position.distanceTo(balloon.position) < .01;
     }""")
     page.keyboard.press("ArrowUp")
-    flight.get_by_text("The Gazette", exact=True).click()
+    flight.get_by_text("Ebb", exact=True).click()
     assert flight.locator("#delivery").inner_text() == "Return to sender"
     page.keyboard.press("Enter")
-    assert flight.locator("#delivery").inner_text() == "Delivered to Ownthread"
+    assert flight.locator("#delivery").inner_text() == "Delivered to Espresso Map"
     assert page.evaluate("[__play.player.x,__play.player.z]") == before
     if not mobile:
         page.wait_for_function("__play.actor.hero.parent.getObjectByName('Air mail').visible")
@@ -539,8 +564,8 @@ def check_post(browser, motion):
         assert not flight.is_visible()
         page.wait_for_function("__play.camera.position.y < 4")
         launch.click()
-        flight.get_by_text("Land at Ownthread").click()
-        page.wait_for_function("__play.active?.id === 'ownthread'")
+        flight.get_by_text("Land at Espresso Map").click()
+        page.wait_for_function("__play.active?.id === 'beanmap'")
         page.locator(".visit").click()
         check_first_game(page, motion)
         assert not launch.is_visible()
@@ -550,18 +575,18 @@ def check_post(browser, motion):
         page.wait_for_function("__play.camera.position.y > 21")
         page.evaluate("""() => {
             const buttons = document.querySelector('#addresses');
-            buttons.firstChild.click(); // Espresso Map
-            buttons.lastChild.click();  // Advance before arriving
+            buttons.lastChild.click(); // Lantern Reader
+            buttons.lastChild.click(); // Advance before arriving
         }""")
         assert flight.get_by_text("Delivering…").is_visible()
         page.wait_for_function("__play.actor.hero.parent.getObjectByName('Air mail').visible")
-        assert flight.get_by_text("Land at Espresso Map").is_visible()
-        flight.get_by_text("The Source Well", exact=True).wait_for()
+        assert flight.get_by_text("Land at Lantern Reader").is_visible()
+        flight.get_by_text("Crossboard", exact=True).wait_for()
     else:
         assert page.evaluate("!__play.actor.hero.parent.getObjectByName('Air mail').visible")
         for circuit, names in enumerate((
-            ["Espresso Map", "The Source Well", "Lens", "Lantern Reader", "Commander", "Crash School", "Launchmas"],
-            ["The Gazette", "TsukiLand", "Ebb", "LanternOS", "Lantern Podcasts", "Crossboard", "Ownbench"],
+            ["Lantern Reader", "Crossboard"],
+            ["Ebb", "Lantern Podcasts", "Launchmas"],
         )):
             for i, name in enumerate(names):
                 flight.get_by_text("Fly the return route" if circuit and not i else "Next letter").tap()
@@ -569,14 +594,14 @@ def check_post(browser, motion):
                 flight.get_by_text(name, exact=True).tap()
                 assert flight.get_by_text("Land at " + name).is_visible()
             assert flight.locator("#delivery").inner_text() == "All letters delivered!"
-        flight.get_by_text("Land at Ownbench").tap()
-        page.wait_for_function("__play.active?.id === 'bench'")
+        flight.get_by_text("Land at Launchmas").tap()
+        page.wait_for_function("__play.active?.id === 'launchmas'")
         page.locator("#guide-open").tap()
-        assert page.locator(".postmark").count() == 15
-        # The southeast courtyard on Main Street is Ownthread.
+        assert page.locator(".postmark").count() == len(PUBLIC_TOYS)
+        # The southeast courtyard on Main Street is Espresso Map.
         rect = page.locator("#atlas").bounding_box()
         page.touchscreen.tap(rect["x"] + rect["width"] * .606, rect["y"] + rect["height"] * .614)
-        page.wait_for_function("__play.active?.id === 'ownthread'")
+        page.wait_for_function("__play.active?.id === 'beanmap'")
         page.locator("#guide-open").tap()
         page.locator("#mill").tap()
         page.wait_for_function("document.querySelector('#hud-where').textContent === 'Mill Bridge'")
@@ -622,7 +647,7 @@ def check_guide(browser):
     book = page.get_by_role("button", name="Projects", exact=True)
     book.tap()
     assert guide.is_visible()
-    assert guide.locator("a canvas").count() == page.locator(".mark").count()
+    assert guide.locator("a canvas").count() == len(PUBLIC_TOYS) == page.locator(".mark").count()
     assert guide.evaluate("""dialog => {
         const map = dialog.querySelector('.map'), stops = map.querySelectorAll('.map-stop');
         return stops.length === __play.marks.length && [...stops].every((stop,i) => {
@@ -641,7 +666,7 @@ def check_guide(browser):
     assert not guide.is_visible()
     page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
     assert page.locator("#talk.welcome").is_visible()
-    for project in ("lens", "lens", "ownthread"):
+    for project in ("lantern-podcasts", "lantern-podcasts", "beanmap"):
         book.tap()
         guide.locator(f'a[href="#{project}"]').tap()
         page.wait_for_function("id => __play.active?.id === id && !__play.target", arg=project)
@@ -651,7 +676,7 @@ def check_guide(browser):
         assert page.locator("#hud-where").evaluate("n => n.scrollWidth <= n.clientWidth")
         page.evaluate("__play.player.z += .5")
     page.go_back()
-    page.wait_for_function("__play.active?.id === 'lens'")
+    page.wait_for_function("__play.active?.id === 'lantern-podcasts'")
     page.go_back()
     page.wait_for_function("!__play.active && __play.cam.portrait === 1")
     assert page.locator("#talk.welcome").is_visible()
@@ -695,7 +720,7 @@ def check_landscape_cards(browser):
     portrait = {"width": 390, "height": 844}
     page = browser.new_page(viewport=portrait, is_mobile=True, has_touch=True, reduced_motion="reduce")
     page.route("https://**/*", lambda route: route.abort())
-    for landmark in ("crossboard", "ownthread"):
+    for landmark in ("crossboard", "beanmap"):
         page.set_viewport_size(portrait)
         page.goto((ROOT / "index.html").as_uri() + "#" + landmark)
         link = page.locator("#talk .talk-links a").first
@@ -795,27 +820,38 @@ def check_town(browser, width, height, density, motion):
     page.wait_for_function("document.querySelector('#talk').hidden && __play.cam.lift < .1")
     if (width, height) == (1280, 800):
 
-        # Recompute the overlap in screen space when an artist moves a building or changes the lens.
-        page.evaluate("""() => {
-          const marks = __play.marks.filter(m => m.button.style.left !== '-9999px');
-          for (let i = 0; i < marks.length; i++) for (let j = i+1; j < marks.length; j++) {
-            const a = marks[i].button.getBoundingClientRect(), b = marks[j].button.getBoundingClientRect();
-            const left = Math.max(0,a.left,b.left), top = Math.max(0,a.top,b.top);
-            const right = Math.min(innerWidth,a.right,b.right), bottom = Math.min(innerHeight,a.bottom,b.bottom);
-            if (right-left < 2 || bottom-top < 2) continue;
-            const hits = document.elementsFromPoint((left+right)/2,(top+bottom)/2)
-                .filter(el => el.matches('.mark'));
-            if (hits.length < 2) continue;
-            const depth = el => {
-              const m = __play.marks.find(m => m.button === el), c = __play.cam;
-              return (m.x-__play.player.x)*Math.sin(c.yaw) - (m.z-__play.player.z)*Math.cos(c.yaw);
-            };
-            // Compare roofs with clearly separated depths. Pitch accounts for minor
-            // differences between ground centres and higher roof centres.
-            if (hits.some(el => depth(el) < depth(hits[0])-2)) throw Error('Far roof intercepts the near roof');
-            return;
+        # Stand west of Main Street's east shop looking down the row so near and far roofs overlap.
+        page.evaluate("""async () => {
+          const {player, cam} = __play;
+          const saved = {x: player.x, z: player.z, yaw: cam.yaw, hold: cam.hold, face: cam.face};
+          Object.assign(player, {x: 4, z: 10, vx: 0, vz: 0});
+          Object.assign(cam, {yaw: Math.PI / 2, hold: 10, face: null});
+          for (let f = 0; f < 3; f++) await new Promise(requestAnimationFrame);
+          try {
+            const marks = __play.marks.filter(m => m.button.style.left !== '-9999px');
+            for (let i = 0; i < marks.length; i++) for (let j = i+1; j < marks.length; j++) {
+              const a = marks[i].button.getBoundingClientRect(), b = marks[j].button.getBoundingClientRect();
+              const left = Math.max(0,a.left,b.left), top = Math.max(0,a.top,b.top);
+              const right = Math.min(innerWidth,a.right,b.right), bottom = Math.min(innerHeight,a.bottom,b.bottom);
+              if (right-left < 2 || bottom-top < 2) continue;
+              const hits = document.elementsFromPoint((left+right)/2,(top+bottom)/2)
+                  .filter(el => el.matches('.mark'));
+              if (hits.length < 2) continue;
+              const depth = el => {
+                const m = __play.marks.find(m => m.button === el), c = __play.cam;
+                return (m.x-__play.player.x)*Math.sin(c.yaw) - (m.z-__play.player.z)*Math.cos(c.yaw);
+              };
+              // Compare roofs with clearly separated depths. Pitch accounts for minor
+              // differences between ground centres and higher roof centres.
+              if (hits.some(el => depth(el) < depth(hits[0])-2)) throw Error('Far roof intercepts the near roof');
+              return;
+            }
+            throw Error('Expected two overlapping projected buildings');
+          } finally {
+            Object.assign(player, {x: saved.x, z: saved.z, vx: 0, vz: 0});
+            Object.assign(cam, {yaw: saved.yaw, hold: saved.hold, face: saved.face});
+            for (let f = 0; f < 2; f++) await new Promise(requestAnimationFrame);
           }
-          throw Error('Expected two overlapping projected buildings');
         }""")
         cdp = page.context.new_cdp_session(page)
         for scale in (2, 1):
@@ -845,12 +881,12 @@ def check_town(browser, width, height, density, motion):
     page.evaluate("""() => {
         const scene = __play.actor.hero.parent;
         for (const name of ['TownGateway', 'LanternHeron', 'WindmillSails', 'RibbonSpool',
-            'LaneElm', 'PondMallard', 'ReaderBeacon', 'JudgesScales']) {
+            'LaneElm', 'PondMallard', 'ReaderBeacon']) {
             if (!scene.getObjectByName(name)?.geometry?.attributes.color) throw Error('Missing ' + name);
         }
         if (!__play.marks.every(m => m.group.getObjectByName('YardPennon'))) throw Error('Yard standards');
         // Tsuki can cross the empty paving where the old left-hand props stood.
-        for (const id of ['lens', 'lanternos', 'bench', 'ebb', 'launchmas']) {
+        for (const id of ['ebb', 'launchmas']) {
             const {group} = __play.marks.find(m => m.id === id);
             const p = group.localToWorld(new THREE.Vector3(-2.5, 0, 1.1));
             if (__play.solids.some(s => Math.hypot(s.x-p.x, s.z-p.z) < s.r + .4))
@@ -1007,9 +1043,17 @@ def check_town(browser, width, height, density, motion):
         }
     }""")
     ids = page.evaluate("__play.marks.map(m => m.id)")
-    assert set(ids) == {*TOYS, "github"}
-    assert page.evaluate("__play.marks.find(m => m.id === 'github').group.getObjectByName('VillageWell') !== undefined")
-    assert page.evaluate("['lawn','work','old'].map(z=>__play.marks.filter(m=>m.zone===z).length)") == [6,5,4]
+    assert set(ids) == set(PUBLIC_TOYS)
+    assert page.evaluate("['lawn','work','old'].map(z=>__play.marks.filter(m=>m.zone===z).length)") == [2, 2, 2]
+    # Every visible marker and all eight biscuits stay reachable, and clues mention no hidden projects.
+    page.evaluate("""() => {
+        const forbidden = ['Ownthread', 'LanternOS', 'Crash School', 'Ownbench', 'Commander', 'The Gazette', 'Source Well'];
+        for (const fact of __play.facts) {
+            if (forbidden.some(name => fact.fact.includes(name))) throw Error('Hidden project in biscuit: ' + fact.fact);
+            if (__play.solids.some(s => Math.hypot(fact.x - s.x, fact.z - s.z) < s.r + .35))
+                throw Error('Blocked biscuit at ' + fact.x + ',' + fact.z);
+        }
+    }""")
     for landmark in ids:
         page.evaluate("id => location.hash = id", landmark)
         page.wait_for_function("id => __play.active?.id === id", arg=landmark)
@@ -1166,6 +1210,9 @@ def open_toy_page(browser, landmark, width=1280, height=800, motion="no-preferen
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("https://**/*", lambda route: route.abort())
+    if landmark not in PUBLIC_TOYS:
+        page.route("**/js/data.js", lambda route: route.fulfill(
+            content_type="application/javascript", body=full_catalog_data_js()))
     count_audio(page)
     page.goto((ROOT / "index.html").as_uri() + "#" + landmark)
     page.wait_for_function("id => window.__play?.active?.id === id && __play.fps > 0", arg=landmark)
@@ -1699,13 +1746,13 @@ def check_ebb(browser):
 def check_launchmas(browser):
     page, errors = open_toy_page(browser, "launchmas", 390, 844, motion="reduce", touch=True)
     stand_at_marker(page)
-    wrapped = """() => ['ownthread', 'beanmap', 'commander'].filter(id =>
+    wrapped = """() => ['lantern-reader', 'beanmap', 'crossboard'].filter(id =>
         __play.active.group.getObjectByName('Wrapped-' + id).visible)"""
     assert len(page.evaluate(wrapped)) == 3
     middle = page.get_by_role("button", name="Unwrap middle parcel")
     middle.tap()
     page.wait_for_function("__bubble() === 'ESPRESSO MAP'")
-    assert page.evaluate(wrapped) == ["ownthread", "commander"]
+    assert page.evaluate(wrapped) == ["lantern-reader", "crossboard"]
     middle.tap()
     assert "Espresso Map is open" in line(page)
     # Approach on foot from Espresso Map. Its shortcut must work even though
@@ -1720,7 +1767,7 @@ def check_launchmas(browser):
     assert page.url.endswith("#beanmap")
     stand_at_marker(page)
     assert len(page.evaluate(wrapped)) == 3
-    for title in ["OWNTHREAD", "ESPRESSO MAP", "COMMANDER"]:
+    for title in ["LANTERN READER", "ESPRESSO MAP", "CROSSBOARD"]:
         page.wait_for_function("!__play.actor.barking")
         page.locator(".toy-bark").tap()
         page.wait_for_function("title => __bubble() === title", arg=title)
@@ -1730,8 +1777,8 @@ def check_launchmas(browser):
     page.get_by_role("link", name="Visit Espresso Map").tap()
     page.wait_for_function("__play.active?.id==='beanmap'")
     page.evaluate("location.hash='launchmas'")
-    page.get_by_role("link", name="Visit Commander").tap()
-    page.wait_for_function("__play.active?.id==='commander'")
+    page.get_by_role("link", name="Visit Crossboard").tap()
+    page.wait_for_function("__play.active?.id==='crossboard'")
     assert not errors, errors
     page.close()
 
@@ -1825,6 +1872,18 @@ def check_podcast_jingle(browser):
 
 def check_pocket_fitting(browser):
     page, errors = open_toy_page(browser, "ownthread", 390, 844, motion="reduce", touch=True)
+    # A ray through the old washing line must be clear above the loom.
+    page.evaluate("""() => {
+        const tailor = __play.marks.find(m => m.id === 'ownthread').group;
+        const ray = new THREE.Raycaster();
+        ray.camera = __play.camera;
+        ray.far = 2.25;
+        for (const [x,z] of [[1.5,2.6], [3.1,.5]]) {
+            ray.set(tailor.localToWorld(new THREE.Vector3(x,2.45,z)), new THREE.Vector3(0,-1,0));
+            if (ray.intersectObject(tailor, true).some(h => h.object.isMesh))
+                throw Error('Stray post in the tailor’s yard');
+        }
+    }""")
     stand_at_marker(page)
     page.get_by_role("button", name="Walk to the green button").tap()
     page.wait_for_function("__bubble() === 'PIN HERE'")
@@ -1956,6 +2015,8 @@ def check_toy_edges(browser):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("https://**/*", lambda route: route.abort())
+    page.route("**/js/data.js", lambda route: route.fulfill(
+        content_type="application/javascript", body=full_catalog_data_js()))
     page.add_init_script("""
         window.__stopped = 0;
         const stream = { getTracks: () => [{ stop: () => { window.__stopped++; } }] };
@@ -2153,8 +2214,8 @@ def check_hosted(browser, town_glb_missing=False):
             route.fulfill(status=404, body="")
     page.route("http://tsuki.test/**", serve)
     page.route("https://**/*", lambda route: route.abort())
-    page.goto("http://tsuki.test/index.html#ownthread")
-    page.wait_for_function("window.__play?.active?.id === 'ownthread'")
+    page.goto("http://tsuki.test/index.html#beanmap")
+    page.wait_for_function("window.__play?.active?.id === 'beanmap'")
     assert page.locator("#loading").is_hidden() and page.locator(".controls").is_visible()
     assert page.evaluate("__progress.length > 0 && __progress.every(t => /^(\\d{1,2}%|\\d+\\.\\d MB)$/.test(t))"), page.evaluate("__progress")
     assert page.evaluate("!!__play.actor") and "tsuki.glb" in requested and "tsuki-file.js" not in requested
@@ -2184,21 +2245,10 @@ def check_ball_and_pond_picks(browser):
             const p = pos.clone().project(camera);
             return [(1 + p.x)*innerWidth/2, (1 - p.y)*innerHeight/2];
         };
-        // A ray through the old washing line must be clear above the loom.
-        // A batched post used to remain even after its solid was removed.
-        const tailor = __play.marks.find(m => m.id === 'ownthread').group;
-        const ray = new THREE.Raycaster();
-        ray.camera = camera;
-        ray.far = 2.25;
-        for (const [x,z] of [[1.5,2.6], [3.1,.5]]) {
-            ray.set(tailor.localToWorld(new THREE.Vector3(x,2.45,z)), new THREE.Vector3(0,-1,0));
-            if (ray.intersectObject(tailor, true).some(h => h.object.isMesh))
-                throw Error('Stray post in the tailor’s yard');
-        }
-        // Ownthread's fingerpost is behind the heron from here.
+        // Espresso Map's fingerpost is behind the heron from here.
         world.traverse(o => {
-            if (o.userData.project === 'ownthread') window.post = o;
-            if (o.userData.project === 'blog') window.gazette = o;
+            if (o.userData.project === 'beanmap') window.post = o;
+            if (o.userData.project === 'ebb') window.westPost = o;
         });
         stand(-3.375, -3.64);
         cam.yaw = player.heading = Math.atan2(3.375,-3.64);
@@ -2215,15 +2265,15 @@ def check_ball_and_pond_picks(browser):
     page.keyboard.down("ArrowLeft")
     page.wait_for_function("!__play.target")
     page.keyboard.up("ArrowLeft")
-    # The elm's leaves frame a clear view of the Gazette arrow. A hit on
+    # The elm's leaves frame a clear view of Ebb's arrow. A hit on
     # the transparent part of a leaf card should reach the sign behind it.
     page.evaluate("stand(-6.75,17.28)")
     page.wait_for_function("__play.player.idle > .15")
-    x, y = page.evaluate("project(gazette.localToWorld(new THREE.Vector3(0,2.23,0)))")
+    x, y = page.evaluate("project(westPost.localToWorld(new THREE.Vector3(0,2.23,0)))")
     page.mouse.move(x, y)
     page.wait_for_function("stage.classList.contains('over-sign') && !hover.visible", timeout=3000)
     page.mouse.click(x, y)
-    page.wait_for_function("__play.target?.landmarkId === 'blog'", timeout=3000)
+    page.wait_for_function("__play.target?.landmarkId === 'ebb'", timeout=3000)
     page.keyboard.down("ArrowLeft")
     page.wait_for_function("!__play.target")
     page.keyboard.up("ArrowLeft")
@@ -2330,8 +2380,8 @@ def check_pointer_focus(browser):
     page.wait_for_function("!__play.target")
     page.keyboard.up("ArrowLeft")
     page.evaluate("""() => {
-        Object.assign(__play.player, {x:77.5,z:23.5,heading:0,idle:0,vx:0,vz:0});
-        Object.assign(__play.cam, {yaw:0,hold:20,face:null});
+        Object.assign(__play.player, {x:60,z:8.2,heading:Math.PI/2,idle:0,vx:0,vz:0});
+        Object.assign(__play.cam, {yaw:Math.PI/2,hold:20,face:null});
     }""")
     page.wait_for_function("__play.player.idle > .25")
     page.get_by_role("link", name="CV", exact=True).focus()
@@ -2397,7 +2447,7 @@ if __name__ == "__main__":
             extra.route("https://**/*", lambda route: route.abort())
             extra.route("**/js/data.js", lambda route: route.fulfill(
                 content_type="application/javascript",
-                body=(ROOT / "js/data.js").read_text() + "\nSITE.landmarks.find(m => m.id === 'commander').district = 'main';\n"
+                body=full_catalog_data_js() + "\nSITE.landmarks.find(m => m.id === 'commander').district = 'main';\n"
                      + "SITE.landmarks.push({...SITE.landmarks[1], id:'guest', name:'Guest', blurb:'New project.'});",
             ))
             extra.goto((ROOT / "index.html").as_uri() + "#commander")
@@ -2470,8 +2520,8 @@ if __name__ == "__main__":
             missing_model.on("pageerror", lambda error: errors.append(str(error)))
             missing_model.route("**/assets/tsuki-file.js", lambda route: route.abort())
             missing_model.route("https://**/*", lambda route: route.abort())
-            missing_model.goto((ROOT / "index.html").as_uri() + "#ownthread")
-            missing_model.wait_for_function("window.__play?.active?.id === 'ownthread'")
+            missing_model.goto((ROOT / "index.html").as_uri() + "#beanmap")
+            missing_model.wait_for_function("window.__play?.active?.id === 'beanmap'")
             assert missing_model.evaluate("__play.actor === null && !document.querySelector('#scene').hidden")
             assert not errors, errors
         with launch() as browser:

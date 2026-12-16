@@ -5,6 +5,7 @@
       "name": "Ownthread",
       "district": "main",
       "status": "live",
+      "hidden": true,
       "summary": "Turn a photo or a few words into a made-to-order garment design.",
       "blurb": "What if you could ask for the coat you saw on the street, with a different cut and deeper pockets? Start with a photo or a description. Ownthread previews the design and, for supported garments, drafts a tech pack with measurements and sewing instructions for a technical designer to check.",
       "links": [
@@ -27,6 +28,7 @@
       "name": "TsukiLand",
       "district": "main",
       "status": "live",
+      "hidden": true,
       "summary": "Walk my French bulldog, Tsuki, through a town of playable projects.",
       "blurb": "I turned my homepage into a hilltop town. Each project gets a place you can visit as Tsuki, my French bulldog. Deliver letters by balloon, play the courtyard games and sniff out eight hidden biscuits.",
       "links": [
@@ -38,6 +40,7 @@
       "name": "The Gazette",
       "district": "main",
       "status": "log",
+      "hidden": true,
       "blurb": "A place for notes on how I build these projects, what breaks along the way and what I learn from it.",
       "links": [
         {"label": "All entries", "url": "blog/index.html"}
@@ -56,6 +59,7 @@
       "name": "The Source Well",
       "district": "main",
       "status": "live",
+      "hidden": true,
       "summary": "Browse my public code, including the source for this town.",
       "blurb": "You can open up TsukiLand on GitHub and see how the town works, from the windmill down to Tsuki’s walk. Most of my other repositories are private.",
       "links": [
@@ -89,6 +93,7 @@
       "name": "LanternOS",
       "district": "lantern",
       "status": "active",
+      "hidden": true,
       "summary": "Give distracting apps a time limit and save notifications for later.",
       "blurb": "I want to check the weather without losing half an hour to my phone. LanternOS is an Android launcher with a voice assistant, focus modes, timed app passes and a digest for notifications that can wait."
     },
@@ -97,6 +102,7 @@
       "name": "Lens",
       "district": "lantern",
       "status": "active",
+      "hidden": true,
       "summary": "Filter YouTube suggestions by what you came to learn or watch.",
       "blurb": "I want the sewing tutorial without the detour through dog videos. Tell Lens what you came to YouTube for in plain English. It hides suggestions that don’t fit your goal. The extension runs in Chrome on desktop and Vivaldi on desktop and Android."
     },
@@ -117,6 +123,7 @@
       "name": "Commander",
       "district": "workshop",
       "status": "live",
+      "hidden": true,
       "summary": "Lead toy robots by voice or text in a real-time strategy game.",
       "blurb": "I wanted to give orders out loud while watching the whole battlefield. In this 3D browser game, you can speak or type orders to gather scrap, build a base and take on a swarm of toy robots.",
       "links": [
@@ -128,6 +135,7 @@
       "name": "Crash School",
       "district": "workshop",
       "status": "active",
+      "hidden": true,
       "summary": "Courses I take in AI, robotics and fashion, with an AI grader.",
       "blurb": "I’m learning the work behind my projects by doing it myself. I build short courses, turn in my homework and have an AI grader mark it up. In fashion class, I can compare my work with Ownthread’s.",
       "items": [
@@ -142,6 +150,7 @@
       "name": "Ownbench",
       "district": "workshop",
       "status": "live",
+      "hidden": true,
       "summary": "Test coding agents with real pull requests and bad advice.",
       "blurb": "I wanted to know which coding agents would challenge a bad review. Replay a task from your own pull requests, slip in a misleading comment and see who pushes back. Two judges score the work without seeing the model names.",
       "links": [

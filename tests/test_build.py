@@ -84,8 +84,20 @@ def test_painted_art_is_only_webp_data():
     assert PAINTED_ART.fullmatch(art), 'assets/tsuki-art.js may hold only `name: "data:image/webp;base64,...",` lines'
 
 
-def test_ownthread_is_first_landmark(site):
-    assert site["landmarks"][0]["id"] == "ownthread"
+PUBLIC_LANDMARKS = [
+    "beanmap",
+    "ebb",
+    "lantern-reader",
+    "lantern-podcasts",
+    "crossboard",
+    "launchmas",
+]
+
+
+def test_visible_landmarks_match_public_lineup(site):
+    assert [mark["id"] for mark in build.visible_landmarks(site)] == PUBLIC_LANDMARKS
+    # Hidden projects remain in data/projects.json so their source and toys stay preserved.
+    assert len(site["landmarks"]) == 15
 
 
 @pytest.mark.parametrize(("project", "product_url"), [
@@ -117,30 +129,41 @@ def test_every_landmark_has_town_copy_and_building(site):
         assert token in town_src, f"Missing town builder for {landmark_id!r} in js/tsuki-town.js"
 
 
-def test_list_page_contains_all_projects_and_posts(site):
+def test_list_page_contains_visible_projects_only(site):
     list_html = (ROOT / "list.html").read_text()
     for mark in site["landmarks"]:
-        if mark["id"] == "blog":
+        if mark.get("hidden") or mark["id"] == "blog":
+            assert f'href="index.html#{mark["id"]}"' not in list_html
+            assert f"<h3>{mark['name']} " not in list_html
             continue
         assert mark["name"] in list_html
         for item in mark.get("items", []):
             assert item["name"] in list_html
     for post in build.load_posts():
-        assert post["title"] in list_html
-    assert list_html.index("Ownthread") < list_html.index("Espresso Map")
+        if post["placeholder"]:
+            assert post["title"] not in list_html
+        else:
+            assert post["title"] in list_html
+    assert list_html.index("Espresso Map") < list_html.index("Ebb")
 
 
 def test_cv_bullets_cover_the_directory(site):
     cv = build.render_cv(site)
     projects = cv.split('<ul class="cv-projects">')[1].split("</ul>")[0]
-    marks = [mark for mark in site["landmarks"] if mark["id"] != "blog"]
+    marks = [mark for mark in build.visible_landmarks(site) if mark["id"] != "blog"]
     assert projects.count("<li>") == len(marks)
     for mark in marks:
         url = mark["links"][0]["url"] if mark.get("links") else f"index.html#{mark['id']}"
         assert build.render_link(mark["name"], url) in projects
         for item in mark.get("items", []):
             assert item["name"] in projects
+    for mark in site["landmarks"]:
+        if mark.get("hidden"):
+            assert f">{mark['name']}" not in projects
+            assert f'index.html#{mark["id"]}' not in projects
     assert "The Gazette" not in projects
+    # Employment history stays separate from the filtered project list.
+    assert "Lantern &amp; Ownthread" in cv
 
 
 def test_blog_button_waits_for_a_real_post(tmp_path):
@@ -155,7 +178,9 @@ def test_blog_button_waits_for_a_real_post(tmp_path):
         post.write_text(text + flag + "---\n\nMy post.")
         pages = build.build_outputs(tmp_path)
         assert ('id="blog-link" hidden' not in pages[home]) is visible
-        assert 'href="blog/index.html"' in pages[tmp_path / "list.html"]
+        assert ('href="blog/index.html"' in pages[tmp_path / "list.html"]) is visible
+        assert ('"slug"' not in pages[tmp_path / "js" / "data.js"])
+        assert ("blog/entry.html" in pages[tmp_path / "js" / "data.js"]) is visible
         home.write_text(pages[home])
 
 
@@ -194,6 +219,7 @@ def test_generated_pages_escape_post_and_project_text():
         (lambda m: m.update(id="ownthread\n"), "lowercase-with-dashes"),
         (lambda m: m.update(links=[{"label": {"text": "x"}, "url": "https://example.com"}]), "link: missing label"),
         (lambda m: m.update(items=[{"name": " ", "blurb": "b"}]), "item: missing name"),
+        (lambda m: m.update(hidden="true"), "hidden must be true or false"),
         # In js/data.js "__proto__" sets the prototype, so values under it would skip validation.
         (lambda m: m.update({"__proto__": {"links": [{"label": "x", "url": "javascript:alert(1)"}]}}), "__proto__"),
         (lambda m: m.update(items=[{"name": "n", "blurb": "b", "__proto__": {"url": "javascript:alert(1)"}}]), "__proto__"),
@@ -307,35 +333,56 @@ def test_add_referrer_tags_project_links_only(raw, expected):
     assert build.add_referrer(expected) == expected
 
 
+def test_all_hidden_landmarks_are_rejected(site):
+    for mark in site["landmarks"]:
+        mark["hidden"] = True
+    with pytest.raises(build.SiteError, match="no visible landmarks"):
+        build.validate_site(site)
+
+
 def test_outbound_project_links_carry_referrer_and_policy(site):
-    project_urls = [
+    visible_urls = [
         link["url"]
-        for mark in site["landmarks"]
+        for mark in build.visible_landmarks(site)
         for link in mark.get("links", [])
         if link["url"].startswith("https://") and "github.com" not in link["url"]
     ]
-    assert len(project_urls) == 7
+    assert len(visible_urls) == 4
 
     data_js = (ROOT / "js" / "data.js").read_text()
     list_html = (ROOT / "list.html").read_text()
     cv_html = (ROOT / "cv.html").read_text()
-    for url in project_urls:
+    cv_projects = cv_html.split('<ul class="cv-projects">')[1].split("</ul>")[0]
+    for url in visible_urls:
         tagged = build.add_referrer(url)
         assert "utm_source=marklinsey.com" in tagged
         assert "utm_medium=referral" in tagged
         assert tagged in data_js
         assert tagged.replace("&", "&amp;") in list_html
-        assert tagged.replace("&", "&amp;") in cv_html
+        assert tagged.replace("&", "&amp;") in cv_projects
+
+    # Hidden landmarks do not leak into js/data.js, list.html or cv.html#projects.
+    for mark in site["landmarks"]:
+        if mark.get("hidden"):
+            assert f'"id": "{mark["id"]}"' not in data_js
+            assert f'href="index.html#{mark["id"]}"' not in list_html
+            assert f'index.html#{mark["id"]}' not in cv_projects
 
     # GitHub links stay untagged, and outbound links keep Referer intact (no noreferrer).
-    assert "github.com/mlinsey/marklinsey.com?" not in data_js
     assert "github.com/mlinsey/Fairy-Stockfish?" not in data_js
     assert "noreferrer" not in list_html
     assert "noreferrer" not in cv_html
 
-    # Prose project links in data/cv.html also carry the referrer params.
-    for prose_host in ("https://lanternreader.com/", "https://www.lanternpodcasts.com/", "https://www.ownthread.com/"):
-        assert f'{prose_host}?utm_source=marklinsey.com&amp;utm_medium=referral' in (ROOT / "data" / "cv.html").read_text()
+    # Prose project links in data/cv.html carry referrer params; third-party links stay untagged.
+    cv_source = (ROOT / "data" / "cv.html").read_text()
+    for prose_host in (
+        "https://lanternreader.com/",
+        "https://www.lanternpodcasts.com/",
+        "https://www.ownthread.com/",
+        "https://ownbench-app.onrender.com/",
+    ):
+        assert f'{prose_host}?utm_source=marklinsey.com&amp;utm_medium=referral' in cv_source
+    assert 'href="https://www.techforcampaigns.org/results/2020"' in cv_source
 
     pages = [*ROOT.glob("*.html"), *(ROOT / "blog").glob("*.html")]
     for page_path in pages:

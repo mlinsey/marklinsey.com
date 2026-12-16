@@ -2,20 +2,6 @@
 window.SITE = {
   "landmarks": [
     {
-      "id": "ownthread",
-      "name": "Ownthread",
-      "district": "main",
-      "status": "live",
-      "summary": "Turn a photo or a few words into a made-to-order garment design.",
-      "blurb": "What if you could ask for the coat you saw on the street, with a different cut and deeper pockets? Start with a photo or a description. Ownthread previews the design and, for supported garments, drafts a tech pack with measurements and sewing instructions for a technical designer to check.",
-      "links": [
-        {
-          "label": "ownthread.com",
-          "url": "https://www.ownthread.com/?utm_source=marklinsey.com&utm_medium=referral"
-        }
-      ]
-    },
-    {
       "id": "beanmap",
       "name": "Espresso Map",
       "district": "main",
@@ -30,53 +16,12 @@ window.SITE = {
       ]
     },
     {
-      "id": "tsukiland",
-      "name": "TsukiLand",
-      "district": "main",
-      "status": "live",
-      "summary": "Walk my French bulldog, Tsuki, through a town of playable projects.",
-      "blurb": "I turned my homepage into a hilltop town. Each project gets a place you can visit as Tsuki, my French bulldog. Deliver letters by balloon, play the courtyard games and sniff out eight hidden biscuits.",
-      "links": [
-        {
-          "label": "GitHub",
-          "url": "https://github.com/mlinsey/marklinsey.com"
-        }
-      ]
-    },
-    {
-      "id": "blog",
-      "name": "The Gazette",
-      "district": "main",
-      "status": "log",
-      "blurb": "A place for notes on how I build these projects, what breaks along the way and what I learn from it.",
-      "links": [
-        {
-          "label": "All entries",
-          "url": "blog/index.html"
-        }
-      ]
-    },
-    {
       "id": "ebb",
       "name": "Ebb",
       "district": "main",
       "status": "active",
       "summary": "A private iPhone weight journal that shows the trend behind daily fluctuations.",
       "blurb": "I wanted to keep my old Hacker’s Diet Online logs and make my morning weigh-in quick. I built Ebb for my iPhone. It plots each day’s reading against a smooth trend, like waves on a changing tide."
-    },
-    {
-      "id": "github",
-      "name": "The Source Well",
-      "district": "main",
-      "status": "live",
-      "summary": "Browse my public code, including the source for this town.",
-      "blurb": "You can open up TsukiLand on GitHub and see how the town works, from the windmill down to Tsuki’s walk. Most of my other repositories are private.",
-      "links": [
-        {
-          "label": "github.com/mlinsey",
-          "url": "https://github.com/mlinsey"
-        }
-      ]
     },
     {
       "id": "lantern-reader",
@@ -107,22 +52,6 @@ window.SITE = {
       ]
     },
     {
-      "id": "lanternos",
-      "name": "LanternOS",
-      "district": "lantern",
-      "status": "active",
-      "summary": "Give distracting apps a time limit and save notifications for later.",
-      "blurb": "I want to check the weather without losing half an hour to my phone. LanternOS is an Android launcher with a voice assistant, focus modes, timed app passes and a digest for notifications that can wait."
-    },
-    {
-      "id": "lens",
-      "name": "Lens",
-      "district": "lantern",
-      "status": "active",
-      "summary": "Filter YouTube suggestions by what you came to learn or watch.",
-      "blurb": "I want the sewing tutorial without the detour through dog videos. Tell Lens what you came to YouTube for in plain English. It hides suggestions that don’t fit your goal. The extension runs in Chrome on desktop and Vivaldi on desktop and Android."
-    },
-    {
       "id": "crossboard",
       "name": "Crossboard",
       "district": "workshop",
@@ -141,60 +70,6 @@ window.SITE = {
       ]
     },
     {
-      "id": "commander",
-      "name": "Commander",
-      "district": "workshop",
-      "status": "live",
-      "summary": "Lead toy robots by voice or text in a real-time strategy game.",
-      "blurb": "I wanted to give orders out loud while watching the whole battlefield. In this 3D browser game, you can speak or type orders to gather scrap, build a base and take on a swarm of toy robots.",
-      "links": [
-        {
-          "label": "Play Commander",
-          "url": "https://commander-aizh.onrender.com/?utm_source=marklinsey.com&utm_medium=referral"
-        }
-      ]
-    },
-    {
-      "id": "crash",
-      "name": "Crash School",
-      "district": "workshop",
-      "status": "active",
-      "summary": "Courses I take in AI, robotics and fashion, with an AI grader.",
-      "blurb": "I’m learning the work behind my projects by doing it myself. I build short courses, turn in my homework and have an AI grader mark it up. In fashion class, I can compare my work with Ownthread’s.",
-      "items": [
-        {
-          "name": "Crash Research",
-          "blurb": "Four 12-week courses in AI research and safety, with practical experiments."
-        },
-        {
-          "name": "Crash Robotics",
-          "blurb": "A robotics course focused on how robots pick up and move objects."
-        },
-        {
-          "name": "Crash Atelier",
-          "blurb": "Twelve weeks of fashion design in New York. I make a tech pack one page at a time, then compare it to Ownthread’s for the same garment."
-        },
-        {
-          "name": "Crash iOS",
-          "blurb": "A native iPhone app for studying offline and sending in homework for grading when I’m back online."
-        }
-      ]
-    },
-    {
-      "id": "bench",
-      "name": "Ownbench",
-      "district": "workshop",
-      "status": "live",
-      "summary": "Test coding agents with real pull requests and bad advice.",
-      "blurb": "I wanted to know which coding agents would challenge a bad review. Replay a task from your own pull requests, slip in a misleading comment and see who pushes back. Two judges score the work without seeing the model names.",
-      "links": [
-        {
-          "label": "Open Ownbench",
-          "url": "https://ownbench-app.onrender.com/?utm_source=marklinsey.com&utm_medium=referral"
-        }
-      ]
-    },
-    {
       "id": "launchmas",
       "name": "Launchmas",
       "district": "workshop",
@@ -203,12 +78,5 @@ window.SITE = {
       "blurb": "I call my series of project launches Launchmas. In TsukiLand, I’ve wrapped up a sample of my public projects. Open the windows to discover what’s inside, then follow a gift to its courtyard."
     }
   ],
-  "posts": [
-    {
-      "title": "Hello from TsukiLand",
-      "date": "2026-11-10",
-      "summary": "A placeholder first entry: how TsukiLand works and how to get around it.",
-      "url": "blog/hello-from-the-shallows.html"
-    }
-  ]
+  "posts": []
 };

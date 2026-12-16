@@ -38,10 +38,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const district = (zone, x, firstRow, spacing, marks) => ({
     zone, x, marks, rows: Array.from({ length: Math.ceil(marks.length / 2) }, (_, i) => firstRow - i * spacing),
   });
-  // Through the entry arch the first turn leads directly to Ownthread's red canopy.
-  const streetOrder = mark => mark.id === 'blog' ? -2 : mark.id === 'ownthread' ? -1 : 0;
+  const mainMarks = SITE.landmarks.filter(m => m.district === 'main');
+  const hasOwnthread = mainMarks.some(m => m.id === 'ownthread');
+  // Through the entry arch the first turn leads directly to the east Main Street flagship.
+  const streetOrder = hasOwnthread
+    ? (mark => mark.id === 'blog' ? -2 : mark.id === 'ownthread' ? -1 : 0)
+    : (mark => mark.id === 'ebb' ? -2 : mark.id === 'beanmap' ? -1 : 0);
   const districts = [
-    district('lawn', 0, 10, 26, SITE.landmarks.filter(m => m.district === 'main').sort((a, b) => streetOrder(a) - streetOrder(b))),
+    district('lawn', 0, 10, 26, mainMarks.sort((a, b) => streetOrder(a) - streetOrder(b))),
     district('work', WORK.x, 12, 27, SITE.landmarks.filter(m => m.district === 'workshop')),
     district('old', OLD.x, 8, 26, SITE.landmarks.filter(m => m.district === 'lantern')),
   ];
@@ -455,7 +459,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
   }
 
-  window.TsukiStonework.approach(scene, entrance, marks.find(mark => mark.id === 'ownthread'));
+  const approachYard = marks.find(mark => mark.id === 'ownthread')
+    || marks.find(mark => mark.zone === 'lawn' && mark.x > 0 && Math.abs(mark.z - 10) < .01);
+  window.TsukiStonework.approach(scene, entrance, approachYard);
 
   // ---------- the square, the yard and the bits between ----------
 
@@ -619,7 +625,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const clear = (x, z, pad = 0) =>
     edge(x, z) < 0.93 && brook.shore(x,z) > 2 && !(x > -33 && x < -18 && z > 25 && z < 37) &&
     Math.hypot(x, z) > 24.5 + pad && Math.hypot(x - WORK.x, z - WORK.z) > 22.5 + pad && Math.hypot(x - OLD.x, z - OLD.z) > 12.5 + pad &&
-    !marks.some(m => plots.contains(m, x, z, pad + 2.5)) && toPath(x, z) > 3 + pad && !(z > 13 && Math.abs(x) < 9);
+    !marks.some(m => plots.contains(m, x, z, pad + 2.5)) && toPath(x, z) > 3 + pad && !(z > 13 && Math.abs(x) < 9) &&
+    !(x > 0 && x < WORK.x && Math.abs(z - (25.5 + x * (WORK.z - 25.5) / WORK.x)) < 4.5 + pad);
   const crowns = [];
   function tree(x, z, s, amber) {
     const g = site(x, z, rand() * 6);
@@ -872,9 +879,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     [-5, -10.5, 'You two can help with this house rule. I like taking machinery out when I can. Tsuki, let’s start by putting that wrench down.'],
     [5, -30, 'Good nose, Tsuki. Espresso Map started with over a thousand Manhattan coffee permits, checking the house bean and espresso machine one counter at a time.'],
     [-50, 25.5, 'Hear that hum, you two? My Mac mini runs the checks for every project in town. Good ears, Tsuki.'],
-    [-74, -5, 'Quiet ears, Tsuki. LanternOS is aimed at a Pixel with focus modes, a voice agent bar, and calm digests — a phone that knows when to hush.'],
-    [74, 13.6, 'Good digging, Tsuki. Here’s the Crash School campus map: I compressed fashion school into twelve weeks and used New York as the classroom.'],
-    [85, -15, 'You found my Ownbench test notes. I give each new AI model a real task and sneak bad advice into the review. Tsuki, keep that part between us.'],
+    [-74, -5, 'Good ears, Tsuki. Lantern Podcasts grew out of Lantern Reader after beta testers asked to listen to their morning briefing — five stories and five reactions in ten minutes.'],
+    [74, 13.6, 'Good digging, Tsuki. Crossboard runs on a custom Fairy-Stockfish fork so chess, shogi and xiangqi armies can play by each other’s rules on one board.'],
+    [85, -15, 'You found a Launchmas shipping list. I built this series of launches to ship playable tools one after another instead of leaving them half-built on a shelf.'],
     [60, 25.5, 'Here’s my house rule for you both. Two different models review each change. By round five, Tsuki, I figure the review itself has a bug.'],
   ].map(([x, z, fact]) => ({ x, z, fact }));
   let found = new Set();
@@ -1146,8 +1153,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     highlightStop(null);
     drawAtlas();
     for (const {zone} of [...districts].sort((a,b) => a.x - b.x)) {
+      const zoneMarks = marks.filter(item => item.zone === zone);
+      if (!zoneMarks.length) continue;
       const page = el('section', {}, [el('h3', {text: ZONE_NAMES[zone]})]);
-      for (const mark of marks.filter(item => item.zone === zone)) {
+      for (const mark of zoneMarks) {
         const stamp = window.Paintings.painting(mark);
         stamp.setAttribute('aria-hidden', 'true');
         const found = mark.exhibit.egg?.found;

@@ -4,17 +4,19 @@
 
 Mark Linsey’s homepage. You are Tsuki the French bulldog, exploring a hilltop town grouped around Mark’s core projects:
 
-- **Main Street:** Ownthread, Espresso Map, TsukiLand, The Gazette (blog), Ebb, and The Source Well (GitHub)
-- **Lantern Quarter:** Lantern Reader, Lantern Podcasts, LanternOS, and Lens
-- **Workshop Row:** Crossboard, Commander, Crash School, Ownbench and Launchmas
+- **Main Street:** Espresso Map and Ebb
+- **Lantern Quarter:** Lantern Reader and Lantern Podcasts
+- **Workshop Row:** Crossboard and Launchmas
 
-Follow the stone path under the arch to Ownthread. Tap a wooden arrow or the picture hanging from it to follow the sign. The clock marks the turn into Workshop Row. The three hanging lanterns mark the turn into Lantern Quarter.
+Additional projects in `data/projects.json` can be hidden from public pages and the town with `"hidden": true` while keeping their source and toys intact.
+
+Follow the stone path under the arch to Espresso Map. Tap a wooden arrow or the picture hanging from it to follow the sign. The clock marks the turn into Workshop Row. The three hanging lanterns mark the turn into Lantern Quarter.
 
 The compass under the district name points toward a nearby project. Face the fence and it turns gold and shows you the project’s picture. Tap **Visit** to go straight to its doorstep.
 
-Choose **Projects** for a map of the town. Click a picture on the map or choose the project’s name below. **Play here** takes Tsuki to the game marker, and **Find the secret** leads to the Source Well. Each discovery changes the project’s caption for the rest of the visit.
+Choose **Projects** for a map of the town. Click a picture on the map or choose the project’s name below. **Play here** takes Tsuki to the game marker. Each discovery changes the project’s caption for the rest of the visit.
 
-Choose **Air mail** to ride with the fox pilot. Match a letter to one of two projects, then land in its courtyard or fly to the next address. The outbound route ends with a Launchmas parcel. The return route visits the other seven projects. The guide shows a postmark for each delivery until you reload. **Back to town** or Escape resumes the paused walk.
+Choose **Air mail** to ride with the fox pilot. Match a letter to one of two projects, then land in its courtyard or fly to the next address. The outbound and return routes visit every open project in town. The guide shows a postmark for each delivery until you reload. **Back to town** or Escape resumes the paused walk.
 
 Take the bridge west to Lantern Quarter, passing the mill and waterfall. The northern road loops back through Main Street and Workshop Row. Open `index.html#mill-bridge` to start by the brook.
 

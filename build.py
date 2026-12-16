@@ -28,9 +28,9 @@ import markdown
 
 ROOT = Path(__file__).parent
 DISTRICTS = (
-    ("main", "Main Street", "flagships and town"),
-    ("lantern", "Lantern Quarter", "Lantern and calm computing"),
-    ("workshop", "Workshop Row", "games, courses, and evals"),
+    ("main", "Main Street", "featured projects"),
+    ("lantern", "Lantern Quarter", "news and daily podcasts"),
+    ("workshop", "Workshop Row", "games and launches"),
 )
 DISTRICT_IDS = {key for key, _, _ in DISTRICTS}
 STATUSES = {"live", "active", "log"}
@@ -97,6 +97,14 @@ def reject_proto_keys(value: object) -> None:
             reject_proto_keys(child)
 
 
+def visible_landmarks(site: dict) -> list[dict]:
+    return [mark for mark in site.get("landmarks", []) if not mark.get("hidden")]
+
+
+def published_posts(posts: list[dict]) -> list[dict]:
+    return [post for post in posts if not post.get("placeholder")]
+
+
 def validate_site(site: dict, root: Path = ROOT, generated_pages: set[str] | None = None) -> None:
     reject_proto_keys(site)
     if generated_pages is None:
@@ -107,6 +115,8 @@ def validate_site(site: dict, root: Path = ROOT, generated_pages: set[str] | Non
         require_text(mark, ("id", "name", "blurb"), where)
         if "summary" in mark:
             require_text(mark, ("summary",), where)
+        if "hidden" in mark and not isinstance(mark["hidden"], bool):
+            raise SiteError(f"{where}: hidden must be true or false")
         if not SLUG.fullmatch(mark["id"]):
             raise SiteError(f"{where}: id must be lowercase-with-dashes")
         if mark["id"] in seen:
@@ -125,6 +135,8 @@ def validate_site(site: dict, root: Path = ROOT, generated_pages: set[str] | Non
                 check_url(item["url"], where, generated_pages)
     if not seen:
         raise SiteError("no landmarks")
+    if not visible_landmarks(site):
+        raise SiteError("no visible landmarks")
 
 
 def require_text(thing: dict, keys: tuple[str, ...], where: str) -> None:
@@ -248,10 +260,12 @@ def render_blog_index(posts: list[dict]) -> str:
 
 
 def render_list(site: dict, posts: list[dict]) -> str:
+    visible = visible_landmarks(site)
+    public_posts = published_posts(posts)
     sections: list[str] = []
     for district_id, heading, sub in DISTRICTS:
         rows: list[str] = []
-        for mark in site["landmarks"]:
+        for mark in visible:
             if mark["district"] != district_id or mark["id"] == "blog":
                 continue
             tag = f'<span class="tag tag-{mark["status"]}">{html.escape(STATUS_LABELS[mark["status"]])}</span>'
@@ -273,6 +287,8 @@ def render_list(site: dict, posts: list[dict]) -> str:
           <p class="entry-links">{links_html}</p>
         </li>"""
             )
+        if not rows:
+            continue
         sections.append(
             f"""    <section class="zone-list">
       <h2>{html.escape(heading)} <small>{html.escape(sub)}</small></h2>
@@ -282,35 +298,37 @@ def render_list(site: dict, posts: list[dict]) -> str:
     </section>"""
         )
 
-    post_rows = "\n".join(
-        f"""        <li class="entry">
+    if public_posts:
+        post_rows = "\n".join(
+            f"""        <li class="entry">
           <h3><a href="blog/{post['slug']}.html">{html.escape(post['title'])}</a></h3>
           <p><time datetime="{post['date']}">{post['date']}</time> · {html.escape(post['summary'])}</p>
         </li>"""
-        for post in posts
-    )
-    sections.append(
-        f"""    <section class="zone-list">
+            for post in public_posts
+        )
+        sections.append(
+            f"""    <section class="zone-list">
       <h2>The Gazette <small>notes and dispatches</small></h2>
       <ul class="entries">
 {post_rows}
       </ul>
     </section>"""
-    )
+        )
 
     body = f"""    <header class="paper-head">
       <p class="paper-kicker">Town directory</p>
       <h1>TsukiLand</h1>
-      <p class="paper-lede">Mark Linsey's core projects, without the walking. <a href="index.html">Explore the town with Tsuki</a></p>
+      <p class="paper-lede">Mark Linsey's projects, without the walking. <a href="index.html">Explore the town with Tsuki</a></p>
     </header>
 {chr(10).join(sections)}"""
     footer = (
         '<a href="index.html">Explore TsukiLand</a> · <a href="cv.html">CV</a>'
-        ' · <a href="contact.html">Contact Mark</a> · <a href="blog/index.html">The Gazette</a>'
+        ' · <a href="contact.html">Contact Mark</a>'
+        + (' · <a href="blog/index.html">The Gazette</a>' if public_posts else '')
     )
     return page(
         "Directory · TsukiLand",
-        "Plain list of Mark Linsey's core projects and blog posts in TsukiLand.",
+        "Plain list of Mark Linsey's projects in TsukiLand.",
         body,
         root_prefix="",
         footer=footer,
@@ -319,7 +337,7 @@ def render_list(site: dict, posts: list[dict]) -> str:
 
 def render_cv(site: dict, root: Path = ROOT) -> str:
     rows = []
-    for mark in site["landmarks"]:
+    for mark in visible_landmarks(site):
         if mark["id"] == "blog":
             continue
         town = f"index.html#{mark['id']}"
@@ -362,17 +380,21 @@ def build_outputs(root: Path = ROOT) -> dict[Path, str]:
                 item["url"] = add_referrer(item["url"])
     # Keep the handwritten homepage intact except for this one attribute.
     # The link must work before the game loads, including with JavaScript off.
-    hidden = "" if any(not post["placeholder"] for post in posts) else " hidden"
+    public_posts = published_posts(posts)
+    hidden = "" if public_posts else " hidden"
     homepage, matches = re.subn(
         r'id="blog-link"(?: hidden)?', f'id="blog-link"{hidden}', (root / "index.html").read_text()
     )
     if matches != 1:
         raise SiteError('index.html needs one id="blog-link"')
-    site["posts"] = [
-        {"title": p["title"], "date": p["date"], "summary": p["summary"], "url": f"blog/{p['slug']}.html"}
-        for p in posts
-    ]
-    data = json.dumps(site, indent=2, ensure_ascii=False)
+    public_site = {
+        "landmarks": visible_landmarks(site),
+        "posts": [
+            {"title": p["title"], "date": p["date"], "summary": p["summary"], "url": f"blog/{p['slug']}.html"}
+            for p in public_posts
+        ],
+    }
+    data = json.dumps(public_site, indent=2, ensure_ascii=False)
     outputs = {
         root / "js" / "data.js": f"// Generated by build.py from data/projects.json and posts/. Do not edit.\nwindow.SITE = {data};\n",
         root / "list.html": render_list(site, posts),
