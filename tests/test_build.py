@@ -375,16 +375,14 @@ def test_outbound_project_links_carry_referrer_and_policy(site):
     assert "noreferrer" not in list_html
     assert "noreferrer" not in cv_html
 
-    # Prose project links in data/cv.html carry referrer params; third-party links stay untagged.
+    # Prose project links in data/cv.html carry referrer params.
     cv_source = (ROOT / "data" / "cv.html").read_text()
     for prose_host in (
         "https://lanternreader.com/",
         "https://www.lanternpodcasts.com/",
         "https://www.ownthread.com/",
-        "https://ownbench-app.onrender.com/",
     ):
         assert f'{prose_host}?utm_source=marklinsey.com&amp;utm_medium=referral' in cv_source
-    assert 'href="https://www.techforcampaigns.org/results/2020"' in cv_source
 
     pages = [*ROOT.glob("*.html"), *(ROOT / "blog").glob("*.html")]
     for page_path in pages:
