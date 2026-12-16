@@ -239,7 +239,7 @@ window.Town = (() => {
       return 4.9;
     },
 
-    // BeanMap: a neighborhood espresso bar and city-by-city coffee directory.
+    // Espresso Map: a neighborhood espresso bar and city-by-city coffee directory.
     beanmap(lot, mark) {
       const g = G(lot);
       block(g, 5.0, 3.1, 4.2, 'brick', '#b86848', '#7c412c');
@@ -290,11 +290,17 @@ window.Town = (() => {
       const board = G(g, 1.45, 0, 2.85, -0.35);
       tilt(B(board, DWOOD, 0.78, 1.05, 0.06, 0, 0.52, -0.1), 0.18);
       tilt(B(board, DWOOD, 0.78, 1.05, 0.06, 0, 0.52, 0.1), -0.18);
-      tilt(PL(board, art(24, 28, (c) => {
-        rect(c, '#253532', 0, 0, 24, 28);
-        text(c, 'BEAN', 12, 8, '#f3d69b', 7);
-        text(c, 'MAP', 12, 16, '#fff6dc', 7);
-        rect(c, '#a66242', 4, 22, 16, 2);
+      tilt(PL(board, art(64, 74, (c) => {
+        rect(c, '#253532', 0, 0, 64, 74);
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.font = 'bold 11px monospace';
+        c.fillStyle = '#f3d69b';
+        c.fillText('ESPRESSO', 32, 24, 56);
+        c.font = 'bold 14px monospace';
+        c.fillStyle = '#fff6dc';
+        c.fillText('MAP', 32, 44, 56);
+        rect(c, '#a66242', 10, 58, 44, 5);
       }), 0.68, 0.9, 0, 0.54, 0.14), -0.18);
       planter(g, 0.95, 0.35, 1.5);
       K.batchScenery(g);

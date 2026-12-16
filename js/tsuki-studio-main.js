@@ -1006,7 +1006,7 @@
     const board=G(p,.62,1.17,-.12);
     B(board,oak,.08,1.24,.08,-.52,.62,0);
     B(board,oak,.08,1.24,.08,.52,.62,0);
-    print(board,'BEANMAP','MANHATTAN',1.02,.52,0,1.12,.04,true);
+    print(board,'ESPRESSO MAP','MANHATTAN',1.02,.52,0,1.12,.04,true);
     B(board,'#284644',1.02,.58,.08,0,.52,0);
     const streets = art(384, 208, c => {
       c.fillStyle = '#527f79';
@@ -1122,9 +1122,9 @@
     B(p,jade,.36,.08,.06,0,1.5,.72);
     // Three miniature district beacons: Main Street (Ownthread red roof), Lantern Quarter (tower), Workshop Row (school + windmill).
     const districts=[
-      {label:'Main Street', line:'Main Street: Ownthread, BeanMap, TsukiLand, The Gazette, Ebb and The Source Well.'},
-      {label:'Lantern Quarter', line:'Lantern Quarter: Lantern Reader, Podcasts, LanternOS, and Lens.'},
-      {label:'Workshop Row', line:'Workshop Row: Crossboard, Commander, Crash School, MyBench and Launchmas.'},
+      {label:'Main Street', line:'Main Street: Ownthread, Espresso Map, TsukiLand, The Gazette, Ebb and The Source Well.'},
+      {label:'Lantern Quarter', line:'Lantern Quarter: Lantern Reader, Lantern Podcasts, LanternOS, and Lens.'},
+      {label:'Workshop Row', line:'Workshop Row: Crossboard, Commander, Crash School, Ownbench and Launchmas.'},
     ];
     const beacons=[];
     const lit=glow('#ffe28a'), dim=mat('#80948c');

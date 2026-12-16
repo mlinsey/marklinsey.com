@@ -57,9 +57,9 @@ def check_list(browser):
     names = page.evaluate("[...document.querySelectorAll('h3')].map(h => h.firstChild.textContent.trim())")
     assert names[0] == "Ownthread", names
     for expected in (
-        "Ownthread", "BeanMap", "TsukiLand", "Ebb", "The Source Well", "Launchmas",
+        "Ownthread", "Espresso Map", "TsukiLand", "Ebb", "The Source Well", "Launchmas",
         "Lantern Reader", "Lantern Podcasts", "LanternOS", "Lens",
-        "Crossboard", "Commander", "Crash School", "MyBench",
+        "Crossboard", "Commander", "Crash School", "Ownbench",
     ):
         assert expected in names, (expected, names)
     assert "Superfast Jellyfish" not in names
@@ -285,7 +285,7 @@ def check_welcome(browser, motion):
     assert page.locator("#talk h2").inner_text() == "Ownthread"
     page.evaluate("location.hash = 'beanmap'")
     page.wait_for_function("__play.active?.id === 'beanmap'")
-    assert page.locator("#talk h2").inner_text() == "BeanMap"
+    assert page.locator("#talk h2").inner_text() == "Espresso Map"
 
 
 def check_trails(browser, motion):
@@ -550,18 +550,18 @@ def check_post(browser, motion):
         page.wait_for_function("__play.camera.position.y > 21")
         page.evaluate("""() => {
             const buttons = document.querySelector('#addresses');
-            buttons.firstChild.click(); // BeanMap
+            buttons.firstChild.click(); // Espresso Map
             buttons.lastChild.click();  // Advance before arriving
         }""")
         assert flight.get_by_text("Delivering…").is_visible()
         page.wait_for_function("__play.actor.hero.parent.getObjectByName('Air mail').visible")
-        assert flight.get_by_text("Land at BeanMap").is_visible()
+        assert flight.get_by_text("Land at Espresso Map").is_visible()
         flight.get_by_text("The Source Well", exact=True).wait_for()
     else:
         assert page.evaluate("!__play.actor.hero.parent.getObjectByName('Air mail').visible")
         for circuit, names in enumerate((
-            ["BeanMap", "The Source Well", "Lens", "Lantern Reader", "Commander", "Crash School", "Launchmas"],
-            ["The Gazette", "TsukiLand", "Ebb", "LanternOS", "Lantern Podcasts", "Crossboard", "MyBench"],
+            ["Espresso Map", "The Source Well", "Lens", "Lantern Reader", "Commander", "Crash School", "Launchmas"],
+            ["The Gazette", "TsukiLand", "Ebb", "LanternOS", "Lantern Podcasts", "Crossboard", "Ownbench"],
         )):
             for i, name in enumerate(names):
                 flight.get_by_text("Fly the return route" if circuit and not i else "Next letter").tap()
@@ -569,7 +569,7 @@ def check_post(browser, motion):
                 flight.get_by_text(name, exact=True).tap()
                 assert flight.get_by_text("Land at " + name).is_visible()
             assert flight.locator("#delivery").inner_text() == "All letters delivered!"
-        flight.get_by_text("Land at MyBench").tap()
+        flight.get_by_text("Land at Ownbench").tap()
         page.wait_for_function("__play.active?.id === 'bench'")
         page.locator("#guide-open").tap()
         assert page.locator(".postmark").count() == 15
@@ -665,6 +665,32 @@ def check_guide(browser):
     }""")
 
 
+BUTTON_TEXT_CENTERED = """link => {
+    const textBox = el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const rects = [...range.getClientRects()].filter(cr => cr.width > 0 && cr.height > 0);
+        return {
+            top: Math.min(...rects.map(cr => cr.top)),
+            bottom: Math.max(...rects.map(cr => cr.bottom)),
+        };
+    };
+    const r = link.getBoundingClientRect();
+    const box = textBox(link);
+    if (Math.abs((box.top - r.top) - (r.bottom - box.bottom)) > 3) return false;
+    const visit = link.parentElement?.querySelector('.visit');
+    if (visit) {
+        const vr = visit.getBoundingClientRect();
+        if (Math.abs(vr.top - r.top) <= 1) {
+            const vbox = textBox(visit);
+            const mid = b => (b.top + b.bottom) / 2;
+            if (Math.abs((mid(box) - r.top) - (mid(vbox) - vr.top)) > 1) return false;
+        }
+    }
+    return true;
+}"""
+
+
 def check_landscape_cards(browser):
     portrait = {"width": 390, "height": 844}
     page = browser.new_page(viewport=portrait, is_mobile=True, has_touch=True, reduced_motion="reduce")
@@ -674,6 +700,8 @@ def check_landscape_cards(browser):
         page.goto((ROOT / "index.html").as_uri() + "#" + landmark)
         link = page.locator("#talk .talk-links a").first
         link.wait_for()
+        page.evaluate("document.fonts.ready")
+        assert link.evaluate(BUTTON_TEXT_CENTERED), (landmark, "portrait")
         for width, height in ((667, 320), (750, 348)):
             page.set_viewport_size({"width": width, "height": height})
             assert page.locator("#stage").bounding_box() == {
@@ -681,6 +709,7 @@ def check_landscape_cards(browser):
             }, (landmark, width, height)
             # Allow a long card to scroll internally, then check the link can receive a tap.
             page.locator("#talk").evaluate("card => card.scrollTop = card.scrollHeight")
+            assert link.evaluate(BUTTON_TEXT_CENTERED), (landmark, width, height)
             assert link.evaluate("""link => {
                 const r = link.getBoundingClientRect();
                 return link.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
@@ -1052,7 +1081,9 @@ def check_town(browser, width, height, density, motion):
     page.wait_for_function("__play.active?.id === 'lantern-reader'")
     page.keyboard.up("ArrowUp")
     assert page.evaluate("Math.hypot(__play.player.x - __play.active.x, __play.player.z - __play.active.z) > 9")
-    assert page.locator("#talk a").first.get_attribute("href") == "https://lanternreader.com"
+    talk_link = page.locator("#talk a").first
+    assert talk_link.get_attribute("href") == "https://lanternreader.com/?utm_source=marklinsey.com&utm_medium=referral"
+    assert talk_link.evaluate(BUTTON_TEXT_CENTERED)
     if motion != "reduce":
         assert page.locator(".speech").evaluate("node => getComputedStyle(node).animationName") == "scroll-in"
         page.wait_for_function("document.querySelector('.spoken').textContent === __play.active.blurb")
@@ -1673,12 +1704,12 @@ def check_launchmas(browser):
     assert len(page.evaluate(wrapped)) == 3
     middle = page.get_by_role("button", name="Unwrap middle parcel")
     middle.tap()
-    page.wait_for_function("__bubble() === 'BEANMAP'")
+    page.wait_for_function("__bubble() === 'ESPRESSO MAP'")
     assert page.evaluate(wrapped) == ["ownthread", "commander"]
     middle.tap()
-    assert "BeanMap is open" in line(page)
-    # Approach on foot from BeanMap. Its shortcut must work even though
-    # this time the browser address already points to BeanMap.
+    assert "Espresso Map is open" in line(page)
+    # Approach on foot from Espresso Map. Its shortcut must work even though
+    # this time the browser address already points to Espresso Map.
     page.evaluate("location.hash='beanmap'")
     page.wait_for_function("__play.active?.id==='beanmap'")
     page.evaluate("""() => {
@@ -1689,14 +1720,14 @@ def check_launchmas(browser):
     assert page.url.endswith("#beanmap")
     stand_at_marker(page)
     assert len(page.evaluate(wrapped)) == 3
-    for title in ["OWNTHREAD", "BEANMAP", "COMMANDER"]:
+    for title in ["OWNTHREAD", "ESPRESSO MAP", "COMMANDER"]:
         page.wait_for_function("!__play.actor.barking")
         page.locator(".toy-bark").tap()
         page.wait_for_function("title => __bubble() === title", arg=title)
     page.wait_for_function("__play.active.exhibit.egg.found")
     assert not page.evaluate(wrapped)
     assert page.locator('#talk .talk-links a').count() == 3
-    page.get_by_role("link", name="Visit BeanMap").tap()
+    page.get_by_role("link", name="Visit Espresso Map").tap()
     page.wait_for_function("__play.active?.id==='beanmap'")
     page.evaluate("location.hash='launchmas'")
     page.get_by_role("link", name="Visit Commander").tap()

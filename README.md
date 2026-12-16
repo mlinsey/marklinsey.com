@@ -4,9 +4,9 @@
 
 Mark Linsey’s homepage. You are Tsuki the French bulldog, exploring a hilltop town grouped around Mark’s core projects:
 
-- **Main Street:** Ownthread, BeanMap, TsukiLand, The Gazette (blog), Ebb, and The Source Well (GitHub)
+- **Main Street:** Ownthread, Espresso Map, TsukiLand, The Gazette (blog), Ebb, and The Source Well (GitHub)
 - **Lantern Quarter:** Lantern Reader, Lantern Podcasts, LanternOS, and Lens
-- **Workshop Row:** Crossboard, Commander, Crash School, MyBench and Launchmas
+- **Workshop Row:** Crossboard, Commander, Crash School, Ownbench and Launchmas
 
 Follow the stone path under the arch to Ownthread. Tap a wooden arrow or the picture hanging from it to follow the sign. The clock marks the turn into Workshop Row. The three hanging lanterns mark the turn into Lantern Quarter.
 
@@ -54,9 +54,9 @@ Static HTML, CSS, and JavaScript. Open `index.html` in a browser; there is no se
 
 Fourteen plots have playable discoveries. The first time Mark introduces each project in a tab, its game waits for him to finish and leaves time to read. Choose **Play here** during the introduction and Tsuki will walk to the marker and wait there. Walk away and the game stays closed. On a return visit in the same tab, the game can start as soon as Tsuki reaches the marker.
 
-- **Main Street:** Ownthread, BeanMap, TsukiLand, The Gazette, Ebb
+- **Main Street:** Ownthread, Espresso Map, TsukiLand, The Gazette, Ebb
 - **Lantern Quarter:** Lantern Reader, Lantern Podcasts, LanternOS, Lens
-- **Workshop Row:** Crossboard, Commander, Crash School, MyBench, Launchmas
+- **Workshop Row:** Crossboard, Commander, Crash School, Ownbench, Launchmas
 
 Ebb’s tide chart uses an illustrative week of readings. Launchmas wraps a sample of three public projects and opens shortcuts to their courtyards.
 

@@ -94,8 +94,9 @@ a { color: inherit; }
 .talk-items strong, .talk-items a { color: var(--text); font-weight: 600; }
 .talk-links { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 2px; }
 .btn {
-  display: inline-block; padding: 8px 14px; text-decoration: none; border-radius: 999px;
-  font: 700 14px/1 var(--ui); background: var(--accent); color: var(--accent-ink);
+  display: inline-block; align-content: center; text-align: center;
+  padding: 8px 14px; text-decoration: none; border-radius: 999px;
+  font: 700 14px/1.2 var(--ui); background: var(--accent); color: var(--accent-ink);
 }
 .btn:hover, .btn:focus-visible { background: var(--text); outline: none; }
 @media (max-width: 599px), (orientation: landscape) and (max-height: 420px) {

@@ -22,6 +22,7 @@ import re
 import sys
 from datetime import date
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import markdown
 
@@ -35,6 +36,34 @@ DISTRICT_IDS = {key for key, _, _ in DISTRICTS}
 STATUSES = {"live", "active", "log"}
 STATUS_LABELS = {"live": "Live", "active": "Active", "log": "Blog"}
 SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+REFERRER_PARAMS = (
+    ("utm_source", "marklinsey.com"),
+    ("utm_medium", "referral"),
+)
+SKIP_REFERRER_HOSTS = {
+    "github.com",
+    "x.com",
+    "twitter.com",
+    "linkedin.com",
+    "marklinsey.com",
+}
+
+
+def add_referrer(url: str) -> str:
+    """Attach UTM referrer parameters to outbound project site links."""
+    if not url.startswith(("https://", "http://")):
+        return url
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if host in SKIP_REFERRER_HOSTS or any(host.endswith(f".{skip}") for skip in SKIP_REFERRER_HOSTS):
+        return url
+    existing = {key.lower() for key, _ in parse_qsl(parts.query, keep_blank_values=True)}
+    extra = urlencode([(key, value) for key, value in REFERRER_PARAMS if key not in existing])
+    if not extra:
+        return url
+    base_query = parts.query.rstrip("&")
+    query = f"{base_query}&{extra}" if base_query else extra
+    return urlunsplit((parts.scheme, parts.netloc, parts.path or "/", query, parts.fragment))
 
 
 class SiteError(Exception):
@@ -158,6 +187,7 @@ def page(title: str, description: str, body: str, *, root_prefix: str = "../", f
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{html.escape(title)}</title>
   <meta name="description" content="{html.escape(description, quote=True)}">
@@ -175,6 +205,7 @@ def page(title: str, description: str, body: str, *, root_prefix: str = "../", f
 
 
 def render_link(label: str, url: str) -> str:
+    url = add_referrer(url)
     external = url.startswith(("https://", "http://"))
     attrs = f'href="{html.escape(url, quote=True)}"'
     if external:
@@ -323,6 +354,12 @@ def build_outputs(root: Path = ROOT) -> dict[Path, str]:
     site = json.loads((root / "data" / "projects.json").read_text())
     posts = load_posts(root)
     validate_site(site, root, generated_page_urls(posts))
+    for mark in site["landmarks"]:
+        for link in mark.get("links", []):
+            link["url"] = add_referrer(link["url"])
+        for item in mark.get("items", []):
+            if "url" in item:
+                item["url"] = add_referrer(item["url"])
     # Keep the handwritten homepage intact except for this one attribute.
     # The link must work before the game loads, including with JavaScript off.
     hidden = "" if any(not post["placeholder"] for post in posts) else " hidden"

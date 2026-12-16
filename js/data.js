@@ -11,21 +11,21 @@ window.SITE = {
       "links": [
         {
           "label": "ownthread.com",
-          "url": "https://www.ownthread.com"
+          "url": "https://www.ownthread.com/?utm_source=marklinsey.com&utm_medium=referral"
         }
       ]
     },
     {
       "id": "beanmap",
-      "name": "BeanMap",
+      "name": "Espresso Map",
       "district": "main",
       "status": "live",
-      "summary": "Look up a café’s beans and machine on Espresso Map.",
-      "blurb": "When I find an espresso I love, I want to know who else serves those beans. I started Espresso Map in Manhattan. Now you can check the beans, machine and sources for cafés across the US and Canada. BeanMap is its café in TsukiLand.",
+      "summary": "Look up a café’s beans and machine across the US and Canada.",
+      "blurb": "When I find an espresso I love, I want to know who else serves those beans. I started Espresso Map in Manhattan. Now you can check the beans, machine and sources for cafés across the US and Canada.",
       "links": [
         {
           "label": "Visit Espresso Map",
-          "url": "https://espressomap.app/"
+          "url": "https://espressomap.app/?utm_source=marklinsey.com&utm_medium=referral"
         }
       ]
     },
@@ -88,7 +88,7 @@ window.SITE = {
       "links": [
         {
           "label": "lanternreader.com",
-          "url": "https://lanternreader.com"
+          "url": "https://lanternreader.com/?utm_source=marklinsey.com&utm_medium=referral"
         }
       ]
     },
@@ -102,7 +102,7 @@ window.SITE = {
       "links": [
         {
           "label": "lanternpodcasts.com",
-          "url": "https://www.lanternpodcasts.com"
+          "url": "https://www.lanternpodcasts.com/?utm_source=marklinsey.com&utm_medium=referral"
         }
       ]
     },
@@ -132,7 +132,7 @@ window.SITE = {
       "links": [
         {
           "label": "Play Crossboard",
-          "url": "https://crossboardgame.com/"
+          "url": "https://crossboardgame.com/?utm_source=marklinsey.com&utm_medium=referral"
         },
         {
           "label": "Engine fork on GitHub",
@@ -150,7 +150,7 @@ window.SITE = {
       "links": [
         {
           "label": "Play Commander",
-          "url": "https://commander-aizh.onrender.com/"
+          "url": "https://commander-aizh.onrender.com/?utm_source=marklinsey.com&utm_medium=referral"
         }
       ]
     },
@@ -182,15 +182,15 @@ window.SITE = {
     },
     {
       "id": "bench",
-      "name": "MyBench",
+      "name": "Ownbench",
       "district": "workshop",
       "status": "live",
-      "summary": "Now Ownbench. Test coding agents with real pull requests and bad advice.",
-      "blurb": "MyBench grew into Ownbench. I wanted to know which coding agents would challenge a bad review. Replay a task from your own pull requests, slip in a misleading comment and see who pushes back. Two judges score the work without seeing the model names.",
+      "summary": "Test coding agents with real pull requests and bad advice.",
+      "blurb": "I wanted to know which coding agents would challenge a bad review. Replay a task from your own pull requests, slip in a misleading comment and see who pushes back. Two judges score the work without seeing the model names.",
       "links": [
         {
           "label": "Open Ownbench",
-          "url": "https://ownbench-app.onrender.com/"
+          "url": "https://ownbench-app.onrender.com/?utm_source=marklinsey.com&utm_medium=referral"
         }
       ]
     },

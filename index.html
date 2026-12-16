@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mark Linsey · TsukiLand</title>
   <meta name="description" content="TsukiLand — Mark Linsey's homepage: a hilltop town with explorable project grounds, explored as Tsuki the French bulldog.">
@@ -113,7 +114,7 @@
     .speech .talk-note, .speech .talk-links { margin: 4px 0 0; }
     .speech details { font-size: .9em; margin: 6px 0; }
     .speech summary { color: #edd5a1; cursor: pointer; }
-    .speech .btn { padding: 9px 14px; border-radius: 6px; font-size: 16px; }
+    .speech .btn { min-height: 44px; padding: 9px 14px; border-radius: 6px; font-size: 16px; }
     /* The toy card and the discovery note share one column, so they stack rather than overlap. */
     .notes { position: absolute; top: clamp(64px,9vh,96px); left: clamp(12px,2vw,28px); z-index: 3; display: flex; flex-direction: column;
       align-items: flex-start; gap: 8px; width: min(380px, calc(100% - 24px)); pointer-events: none; }
@@ -209,7 +210,7 @@
       .speech-copy .talk-text { grid-column: 1 / -1; grid-row: 3; }
       .speech-copy .talk-body { grid-column: 2; grid-row: 1 / span 2; }
       .speech-copy .talk-links:has(.visit + a:only-of-type) { max-width: 45vw; }
-      .speech-copy .talk-links .btn { padding: 7px 9px; font-size: 14px; align-content: center; }
+      .speech-copy .talk-links .btn { padding: 7px 9px; font-size: 14px; }
 
     }
     @media (orientation: landscape) and (max-height: 320px) {

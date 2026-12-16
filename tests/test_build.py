@@ -101,11 +101,15 @@ def test_launched_project_links_to_its_public_product(site, project, product_url
 
 
 def test_every_landmark_has_town_copy_and_building(site):
-    script = "global.window = {}; require('./js/tsuki-plots.js'); console.log(JSON.stringify(Object.keys(window.TsukiPlots.entries)))"
+    script = "global.window = {}; require('./js/tsuki-plots.js'); console.log(JSON.stringify(window.TsukiPlots.entries))"
     entries = json.loads(subprocess.check_output(["node", "-e", script], cwd=ROOT))
     ids = {mark["id"] for mark in site["landmarks"]}
     missing = ids - set(entries)
     assert not missing, f"Missing town entries in js/tsuki-plots.js: {sorted(missing)}"
+    for mark in site["landmarks"]:
+        assert entries[mark["id"]][0] == mark["name"], (
+            f"Name mismatch for {mark['id']!r}: projects.json has {mark['name']!r}, tsuki-plots.js has {entries[mark['id']][0]!r}"
+        )
 
     town_src = (ROOT / "js" / "tsuki-town.js").read_text()
     for landmark_id in sorted(ids):
@@ -123,7 +127,7 @@ def test_list_page_contains_all_projects_and_posts(site):
             assert item["name"] in list_html
     for post in build.load_posts():
         assert post["title"] in list_html
-    assert list_html.index("Ownthread") < list_html.index("BeanMap")
+    assert list_html.index("Ownthread") < list_html.index("Espresso Map")
 
 
 def test_cv_bullets_cover_the_directory(site):
@@ -270,3 +274,69 @@ def test_posts_are_listed_newest_first(tmp_path):
     for slug, day in [("old", "2025-01-01"), ("new", "2026-06-01")]:
         (tmp_path / "posts" / f"{slug}.md").write_text(f"---\ntitle: {slug}\ndate: {day}\nsummary: s\n---\nbody")
     assert [p["slug"] for p in build.load_posts(tmp_path)] == ["new", "old"]
+
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("https://www.ownthread.com", "https://www.ownthread.com/?utm_source=marklinsey.com&utm_medium=referral"),
+        ("https://espressomap.app/", "https://espressomap.app/?utm_source=marklinsey.com&utm_medium=referral"),
+        (
+            "https://example.com/demo?tab=1#top",
+            "https://example.com/demo?tab=1&utm_source=marklinsey.com&utm_medium=referral#top",
+        ),
+        (
+            "https://example.com/?a=1&",
+            "https://example.com/?a=1&utm_source=marklinsey.com&utm_medium=referral",
+        ),
+        (
+            "https://example.com/?UTM_SOURCE=custom",
+            "https://example.com/?UTM_SOURCE=custom&utm_medium=referral",
+        ),
+        ("https://github.com/mlinsey/marklinsey.com", "https://github.com/mlinsey/marklinsey.com"),
+        ("https://gist.github.com/mlinsey", "https://gist.github.com/mlinsey"),
+        ("https://www.linkedin.com/in/mark-linsey-a38b773/", "https://www.linkedin.com/in/mark-linsey-a38b773/"),
+        ("https://x.com/mlinsey", "https://x.com/mlinsey"),
+        ("https://marklinsey.com/cv.html", "https://marklinsey.com/cv.html"),
+        ("blog/index.html", "blog/index.html"),
+        ("mailto:kurage@superfastjellyfish.org", "mailto:kurage@superfastjellyfish.org"),
+    ],
+)
+def test_add_referrer_tags_project_links_only(raw, expected):
+    assert build.add_referrer(raw) == expected
+    assert build.add_referrer(expected) == expected
+
+
+def test_outbound_project_links_carry_referrer_and_policy(site):
+    project_urls = [
+        link["url"]
+        for mark in site["landmarks"]
+        for link in mark.get("links", [])
+        if link["url"].startswith("https://") and "github.com" not in link["url"]
+    ]
+    assert len(project_urls) == 7
+
+    data_js = (ROOT / "js" / "data.js").read_text()
+    list_html = (ROOT / "list.html").read_text()
+    cv_html = (ROOT / "cv.html").read_text()
+    for url in project_urls:
+        tagged = build.add_referrer(url)
+        assert "utm_source=marklinsey.com" in tagged
+        assert "utm_medium=referral" in tagged
+        assert tagged in data_js
+        assert tagged.replace("&", "&amp;") in list_html
+        assert tagged.replace("&", "&amp;") in cv_html
+
+    # GitHub links stay untagged, and outbound links keep Referer intact (no noreferrer).
+    assert "github.com/mlinsey/marklinsey.com?" not in data_js
+    assert "github.com/mlinsey/Fairy-Stockfish?" not in data_js
+    assert "noreferrer" not in list_html
+    assert "noreferrer" not in cv_html
+
+    # Prose project links in data/cv.html also carry the referrer params.
+    for prose_host in ("https://lanternreader.com/", "https://www.lanternpodcasts.com/", "https://www.ownthread.com/"):
+        assert f'{prose_host}?utm_source=marklinsey.com&amp;utm_medium=referral' in (ROOT / "data" / "cv.html").read_text()
+
+    pages = [*ROOT.glob("*.html"), *(ROOT / "blog").glob("*.html")]
+    for page_path in pages:
+        assert '<meta name="referrer" content="strict-origin-when-cross-origin">' in page_path.read_text(), page_path.name

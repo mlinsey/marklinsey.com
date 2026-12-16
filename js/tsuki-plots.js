@@ -3,7 +3,7 @@
 window.TsukiPlots = (() => {
   const entries = {
     ownthread: ['Ownthread', 'Buttonwood Yard', '#bf7c87', '“That coat, in my size, with bigger pockets.” I built a studio where you can design clothes that way. Tsuki wants biscuit pockets.'],
-    beanmap: ['BeanMap', 'Roaster’s Row', '#a66242', 'What’s in the grinder? I like to know before I walk across town. So I started mapping espresso beans and machines in Manhattan.'],
+    beanmap: ['Espresso Map', 'Roaster’s Row', '#a66242', 'What’s in the grinder? I like to know before I walk across town. So I started mapping espresso beans and machines in Manhattan.'],
     tsukiland: ['TsukiLand', 'Overlook Square', '#4e8f84', 'I wanted you to meet my projects the way Tsuki meets a new neighborhood. On foot, nose down, stopping at every interesting door.'],
     blog: ['The Gazette', 'Press Garden', '#bb604f', 'This is where I write about making things, especially the bits that go sideways. Tsuki, can I quote you for the morning edition?'],
     ebb: ['Ebb', 'Tidewatch Pier', '#0e8fa3', 'A daily weigh-in bobs up and down like a buoy. I built Ebb, my private iPhone journal, to see which way the tide is going.'],
@@ -16,7 +16,7 @@ window.TsukiPlots = (() => {
     crossboard: ['Crossboard', 'Dropstone Court', '#aa785b', 'The bear plays chess, the fox plays shogi, and the panda’s waiting to play xiangqi. Watch whose side that knight ends up on, Tsuki.'],
     commander: ['Commander', 'Bugler’s Green', '#a76150', '“Squad, go collect that scrap!” I made a strategy game you can play by voice. Tsuki can get eight robots moving with one bark.'],
     crash: ['Crash School', 'Tinker Quad', '#ce925e', 'To understand what I’m asking Ownthread to do, I gave myself fashion homework. I take courses in AI and robotics too. AI grades me.'],
-    bench: ['MyBench', 'Judges’ Yard', '#8b9aa3', 'Will a coding agent push back if I give it lousy advice? I hide a bad suggestion in a review of real work and see who takes the bait.'],
+    bench: ['Ownbench', 'Judges’ Yard', '#8b9aa3', 'Will a coding agent push back if I give it lousy advice? I hide a bad suggestion in a review of real work and see who takes the bait.'],
   };
   const halfWidth = 10;
   const back = -7;

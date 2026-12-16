@@ -870,11 +870,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const FACTS = [
     [-4.8, 12.2, 'Tsuki dug up an old logbook. I made Ebb so I could bring my years of entries with me to a new app.'],
     [-5, -10.5, 'You two can help with this house rule. I like taking machinery out when I can. Tsuki, let’s start by putting that wrench down.'],
-    [5, -30, 'Good nose, Tsuki. BeanMap started with over a thousand Manhattan coffee permits, checking the house bean and espresso machine one counter at a time.'],
+    [5, -30, 'Good nose, Tsuki. Espresso Map started with over a thousand Manhattan coffee permits, checking the house bean and espresso machine one counter at a time.'],
     [-50, 25.5, 'Hear that hum, you two? My Mac mini runs the checks for every project in town. Good ears, Tsuki.'],
     [-74, -5, 'Quiet ears, Tsuki. LanternOS is aimed at a Pixel with focus modes, a voice agent bar, and calm digests — a phone that knows when to hush.'],
     [74, 13.6, 'Good digging, Tsuki. Here’s the Crash School campus map: I compressed fashion school into twelve weeks and used New York as the classroom.'],
-    [85, -15, 'You found my MyBench test notes. I give each new AI model a real task and sneak bad advice into the review. Tsuki, keep that part between us.'],
+    [85, -15, 'You found my Ownbench test notes. I give each new AI model a real task and sneak bad advice into the review. Tsuki, keep that part between us.'],
     [60, 25.5, 'Here’s my house rule for you both. Two different models review each change. By round five, Tsuki, I figure the review itself has a bug.'],
   ].map(([x, z, fact]) => ({ x, z, fact }));
   let found = new Set();
