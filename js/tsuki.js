@@ -2111,8 +2111,15 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const court = active?.id === 'crossboard' && !cam.hold;
     const extraRoom = talk.classList.contains('welcome') ? .04 : court && !portrait ? .11 : .25;
     const room = dialogOpen ? clamp(panelTop / cssH + extraRoom, portrait ? .72 : .58, 1) : 1;
+    const card = court && run?.state === 'playing' ? toyCard.getBoundingClientRect() : null;
+    // A short, wide screen leaves a column next to the controls. Square
+    // windows use the full-width phone card, so measure the available space.
+    const beside = card && cssH <= 540 && card.right < cssW * .55;
+    const viewWidth = beside ? cssW - card.right : cssW;
+    const below = card && !beside && card.right > cssW * .44 ? Math.max(0, card.bottom - cssH * .26) : 0;
     const halfField = Math.tan(baseField * Math.PI / 360) / room;
-    const walkingField = 2 * Math.atan(court ? Math.max(halfField, .35 / camera.aspect) : halfField) * 180 / Math.PI;
+    const walkingField = 2 * Math.atan(court
+      ? Math.max(halfField + below / cssH, .35 * cssH / viewWidth) : halfField) * 180 / Math.PI;
     // Fit the gate above her ears even when a short landscape viewport
     // gives the dialogue half the stage. Width constrains the sign on phones.
     const greetingRoom = dialogOpen ? Math.min(1, panelTop / cssH + .04) : 1;
@@ -2126,15 +2133,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     v.set(player.x, player.y, player.z).project(camera);
     const footY = (.5 - v.y*.5)*cssH + (camera.view?.enabled ? camera.view.offsetY : 0);
     const pawRoom = T.MathUtils.lerp(28, Math.min(28, cssH * .034) + cssH * .042, portraitMix);
-    let want = dialogOpen ? Math.max(0, footY - panelTop + pawRoom) : 0;
-    let shift = 0;
-    if (court && run?.state === 'playing') {
-      // Fit the match beside the controls in short landscape views, or
-      // below them when the card runs across the top of a phone.
-      const card = toyCard.getBoundingClientRect();
-      if (!portrait && cssH <= 540) shift = -card.right / 2;
-      else if (card.right > cssW * .44) want = Math.min(0, cssH * .26 - card.bottom);
-    }
+    const want = dialogOpen ? Math.max(0, footY - panelTop + pawRoom) : -below;
+    const shift = beside ? -card.right / 2 : 0;
     cam.lift += (want - cam.lift) * ease;
     cam.shift += (shift - cam.shift) * ease;
     camera.setViewOffset(cssW, cssH, cam.shift, cam.lift, cssW, cssH);

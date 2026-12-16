@@ -1847,7 +1847,7 @@ def check_knight_drop(browser):
     }""")
     ready = page.evaluate("[fox.rotation.z, panda.position.y]")
     # On small screens the game card must clear the faces and the king.
-    for width, height in ((750, 348), (568, 320), (320, 568), (1280, 800)):
+    for width, height in ((750, 348), (568, 320), (480, 480), (600, 540), (320, 568), (1280, 800)):
         page.set_viewport_size({"width": width, "height": height})
         page.wait_for_function("""() => {
             const {camera, active: {group}} = __play;
