@@ -2106,9 +2106,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const panelTop = talk.offsetTop;
     const dialogOpen = !talk.hidden && run?.state !== 'playing';
     const baseField = portrait ? 62 : 50;
-    const extraRoom = talk.classList.contains('welcome') ? .04 : .25;
+    // Leave headroom for the referee and fit both captains beside the board.
+    const court = active?.id === 'crossboard' && !cam.hold;
+    const extraRoom = talk.classList.contains('welcome') ? .04 : court && !portrait ? .11 : .25;
     const room = dialogOpen ? clamp(panelTop / cssH + extraRoom, portrait ? .72 : .58, 1) : 1;
-    const walkingField = 2 * Math.atan(Math.tan(baseField * Math.PI / 360) / room) * 180 / Math.PI;
+    const halfField = Math.tan(baseField * Math.PI / 360) / room;
+    const walkingField = 2 * Math.atan(court ? Math.max(halfField, .35 / camera.aspect) : halfField) * 180 / Math.PI;
     // Fit the gate above her ears even when a short landscape viewport
     // gives the dialogue half the stage. Width constrains the sign on phones.
     const greetingRoom = dialogOpen ? Math.min(1, panelTop / cssH + .04) : 1;

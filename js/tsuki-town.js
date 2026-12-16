@@ -486,76 +486,63 @@ window.Town = (() => {
       return 3.6;
     },
 
-    // Crossboard: chess against shogi on nine by nine.
-    crossboard(lot, mark) {
-      const g = G(lot);
-      B(g, DWOOD, 5.0, 0.24, 5.0, 0, 0.12, -2.7);
-      const boardMat = art(9, 9, (c) => { for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) rect(c, (x + y) % 2 ? '#6fae5a' : '#f6ecd0', x, y); });
-      tilt(PL(g, boardMat, 4.5, 4.5, 0, 0.25, -2.7), -Math.PI / 2);
-      const sq = (i, j) => [-2 + i * 0.5, -0.7 - j * 0.5];
-      const chess = (kind, i, j, c = '#fffaf0') => {
-        const [x, z] = sq(i, j);
-        const p = G(g, x, 0.25, z);
-        C(p, c, 0.13, 0.17, 0.12, 0, 0.06, 0);
-        if (kind === 'pawn') { C(p, c, 0.07, 0.12, 0.3, 0, 0.27, 0); S(p, c, 0.1, 0, 0.5, 0); }
-        if (kind === 'rook') { C(p, c, 0.12, 0.13, 0.5, 0, 0.37, 0); C(p, c, 0.16, 0.14, 0.12, 0, 0.66, 0); }
-        if (kind === 'knight') { C(p, c, 0.09, 0.13, 0.36, 0, 0.3, 0); tilt(B(p, c, 0.14, 0.34, 0.3, 0, 0.6, -0.04), -0.5); B(p, c, 0.05, 0.1, 0.05, 0, 0.8, 0.03); }
-        if (kind === 'king') { C(p, c, 0.09, 0.14, 0.6, 0, 0.42, 0); C(p, c, 0.15, 0.1, 0.1, 0, 0.75, 0); B(p, GOLD, 0.05, 0.22, 0.05, 0, 0.92, 0); B(p, GOLD, 0.16, 0.05, 0.05, 0, 0.94, 0); }
-        return p;
-      };
-      const shogi = (i, j) => {
-        const [x, z] = sq(i, j);
-        const p = G(g, x, 0.25, z);
-        const tile = add(p, new T.CylinderGeometry(0.2, 0.2, 0.08, 5), mat('#e9c98a'), 0, 0.24, 0);
-        tilt(tile, Math.PI / 2 - 0.25, 0, 0);
-        tile.scale.set(0.9, 1, 1.15);
-        B(p, RED, 0.1, 0.12, 0.02, 0, 0.26, 0.07).rotation.x = -0.25;
-        return p;
-      };
-      ['rook', 'knight', 'king', 'knight', 'rook'].forEach((k, i) => chess(k, 2 + i, 0));
-      for (let i = 0; i < 9; i += 2) chess('pawn', i, 1);
-      for (let i = 0; i < 9; i++) if (i !== 4) shogi(i, i % 3 === 1 ? 7 : 8).rotation.y = Math.PI;
-      // A knight that keeps trying its L, and a captured tile dropped back in.
-      const knight = chess('knight', 1, 0);
-      const drop = shogi(4, 4);
-      drop.rotation.y = Math.PI;
-      anim((t) => {
-        const k = (t * 0.25) % 1;
-        const leg = Math.min(1, k * 4);
-        const back = Math.max(0, Math.min(1, (k - 0.5) * 4));
-        const [x0, z0] = sq(1, 0);
-        const [x1, z1] = sq(2, 2);
-        const u = leg - back;
-        knight.position.set(x0 + (x1 - x0) * u, 0.25 + Math.sin((leg < 1 ? leg : back) * Math.PI) * 0.7, z0 + (z1 - z0) * u);
-        const d = (t * 0.2) % 1;
-        drop.position.y = 0.25 + Math.max(0, 1 - d * 5) * 3;
-        drop.scale.setScalar(d > 0.85 ? Math.max(0.01, (1 - d) * 6.6) : 1);
-      });
-      // The arch at the back, with a banner for each army.
-      B(g, '#e9e2d2', 0.4, 3.0, 0.4, -2.3, 1.5, -5.3);
-      B(g, '#e9e2d2', 0.4, 3.0, 0.4, 2.3, 1.5, -5.3);
-      B(g, '#d9cfba', 5.4, 0.4, 0.5, 0, 3.2, -5.3);
-      plaque(g, mark, 1.5, 0, 2.2, -5.2);
-      flag(g, -2.3, -5.3, 4.6, '#fffaf0', INK);
-      flag(g, 2.3, -5.3, 4.6, RED, '#fffaf0');
-      // Captured pieces: chess captures stay in the box, shogi ones wait in hand.
-      B(g, DWOOD, 0.9, 0.3, 0.6, -2.9, 0.15, 1.2);
-      for (let i = 0; i < 3; i++) C(g, '#fffaf0', 0.08, 0.1, 0.24, -3.15 + i * 0.25, 0.42, 1.2);
-      B(g, DWOOD, 0.9, 0.5, 0.5, 2.9, 0.25, 1.2);
-      for (let i = 0; i < 3; i++) tilt(B(g, '#e9c98a', 0.2, 0.26, 0.06, 2.65 + i * 0.25, 0.63, 1.2), -0.3);
-      bench(g, -2.9, 2.5, 0.4);
-      // A sand timer for slow thinkers.
-      const timer = G(g, 2.5, 0, 2.5);
-      B(timer, DWOOD, 0.5, 0.06, 0.5, 0, 0.03, 0);
-      const hour = G(timer, 0, 0.5, 0);
-      N(hour, glass('#bfe6ff', 0.6), 0.2, 0.4, 0, 0.2, 0, 8).rotation.x = Math.PI;
-      N(hour, glass('#bfe6ff', 0.6), 0.2, 0.4, 0, -0.2, 0, 8);
-      N(hour, GOLD, 0.12, 0.2, 0, -0.3, 0, 8);
-      B(hour, DWOOD, 0.5, 0.06, 0.5, 0, 0.43, 0);
-      B(hour, DWOOD, 0.5, 0.06, 0.5, 0, -0.43, 0);
-      anim((t) => { hour.rotation.z = Math.floor(t / 4) * Math.PI + Math.min(1, (t % 4) * 2) * Math.PI; });
+    // A lacquered tournament pavilion behind the playable board.
+    crossboard(lot, mark, reserve) {
+      const g = G(lot, 0, 0, -1.45);
+      const jade = '#17454a', oxblood = '#983b2b', gilt = '#ffc359';
+      block(g, 7.7, 4.8, 2.4, 'plank', '#6c3931', DWOOD);
+      B(g, jade, 7.8, 4.65, .1, 0, 2.5, .05);
+      B(g, DWOOD, 8.2, .46, 2.9, 0, .26, -.96);
+      // A sunburst behind the referee, with the players' colours on each wing.
+      PL(g, art(512,512,c => {
+        c.translate(256,256);
+        for (let i=0; i<32; i++) {
+          c.rotate(Math.PI/16);
+          c.fillStyle = '#34716b';
+          c.beginPath(); c.moveTo(0,0); c.lineTo(-11,-250); c.lineTo(11,-250); c.fill();
+        }
+        for (const [r, color] of [[202,gilt],[194,oxblood],[176,gilt],[173,'#cd4b2e']]) disc(c,color,0,0,r);
+      }), 4.5,4.5,0,3.3,.12);
+      for (const s of [-1, 1]) {
+        const x = s * 3.85;
+        reserve(x, -2.28, 1.45, true);
+        reserve(s*4.86, .67, 1.42);
+        bush(lot,s*4.8,.05,1.21,'#49795b');
+        bush(lot,s*5.66,.6,.76);
+        planter(lot,s*4.76,1.5,1.88).rotation.y=-s*.17;
+        C(g, oxblood, .19,.24,4.92,x,2.5,0,12);
+        for (const y of [.32, .75, 4.28, 4.65]) C(g,gilt,.27,.27,.12,x,y,0,12);
+        B(g, '#c29c73',.76,.52,.8,x,.26,0);
+        const silk = s < 0 ? '#23468a' : '#127568';
+        B(g, gilt, 1.45, 3.97, .08, s*2.72, 2.64, .17);
+        B(g, silk, 1.33, 3.91, .08, s*2.72, 2.66, .22);
+        PL(g, art(128,128,c => text(c, s < 0 ? '♞' : '歩',64,68,'#ffdc86',94),false),1.14,1.14,s*2.72,4.09,.27);
+        // Ribbed paper lanterns hanging beneath the swept tips of the roof.
+        const lamp = G(g, s*4.62,4.06,.32);
+        C(lamp, DWOOD,.035,.035,1.28,0,.52,0);
+        S(lamp,'#ff6d36',.35,0,0,0,1,1.43,1);
+        for (let i=-2; i<=2; i++) {
+          const r = .355*Math.sqrt(1-(i*.34)**2);
+          C(lamp,i%2 ? oxblood : gilt,r,r,.034,0,i*.17,0,20);
+        }
+        for (const y of [-.47,.47]) C(lamp,gilt,.19,.19,.11,0,y,0,16);
+        C(lamp,oxblood,.055,.115,.32,0,-.67,0);
+      }
+      for (const [y,w,h,d,col] of [[4.67,8.9,.24,1.1,oxblood],[4.86,9.2,.11,1.32,gilt],[5.04,9.28,.26,1.36,jade]]) {
+        B(g,col,w,h,d,0,y,.14);
+        for (const s of [-1,1]) B(g,col,1.04,h,d,s*(w/2+.44),y+.18,.14).rotation.z=s*.35;
+      }
+      const roof = new T.BoxGeometry(9.2,1.15,4.25);
+      const vertices = roof.attributes.position;
+      for (let i=0; i<vertices.count; i++) {
+        if (vertices.getY(i)>0) vertices.setXYZ(i,vertices.getX(i)*.58,vertices.getY(i),vertices.getZ(i)*.05);
+      }
+      roof.computeVertexNormals();
+      add(g,roof,skin('shingle',jade,null,6,1),0,5.69,-1.04);
+      B(g, gilt, 5.5,.14,.22,0,6.27,-.94);
+      plaque(g, mark, 1.65, 0, 2.85, -3.85, Math.PI, gilt);
       K.batchScenery(g);
-      return 4.6;
+      return 6.35;
     },
 
     // Commander: a field tent where orders are shouted.

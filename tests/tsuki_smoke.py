@@ -1807,9 +1807,40 @@ def check_pocket_fitting(browser):
     page.close()
 
 
+def check_crossboard_captains(browser):
+    page, errors = open_toy_page(browser, "crossboard", 390, 844, touch=True)
+    page.evaluate("""() => {
+        const group = __play.active.group;
+        window.visor = group.getObjectByName('Bear visor');
+        window.inFrame = () => ['Bear', 'Fox', 'Panda'].every(name => {
+            const head = group.getObjectByName(name + ' head');
+            const p = head.getWorldPosition(new THREE.Vector3()).project(__play.camera);
+            return Math.abs(p.x) < .8 && Math.abs(p.y) < .8 && p.z < 1;
+        });
+    }""")
+    # The bear loses sight of the board on capture, then gets ready for another turn.
+    page.wait_for_function("visor.rotation.x > -.05")
+    assert page.evaluate("inFrame()")
+    page.wait_for_function("visor.rotation.x < -.35")
+    page.locator("#talk .visit").tap()
+    page.wait_for_function("__play.toy?.state === 'playing' && !__play.target")
+    assert page.evaluate("inFrame()")
+    assert not errors, errors
+    page.close()
+
+
 def check_knight_drop(browser):
     page, errors = open_toy_page(browser, "crossboard", motion="reduce")
+    idle = page.evaluate("__snapshot(true)")
+    page.wait_for_timeout(400)
+    assert page.evaluate("__snapshot(true)") == idle
     stand_at_marker(page)
+    page.evaluate("""() => {
+        const group = __play.active.group;
+        window.fox = group.getObjectByName('Fox head');
+        window.panda = group.getObjectByName('Panda');
+    }""")
+    ready = page.evaluate("[fox.rotation.z, panda.position.y]")
     page.keyboard.press("Enter")
     assert page.get_by_role("link", name="Play Crossboard").evaluate("link => link === document.activeElement")
     page.keyboard.press("Tab")
@@ -1820,6 +1851,7 @@ def check_knight_drop(browser):
     right = page.get_by_role("button", name="Move the knight one file right")
     page.keyboard.press("b")
     page.wait_for_function("__bubble() === 'MISSED'")
+    assert page.evaluate("fox.rotation.z") != ready[0], "The fox should react to a miss"
     for _ in range(4):
         left.click()
     assert "file 5" in line(page)
@@ -1834,6 +1866,10 @@ def check_knight_drop(browser):
     page.keyboard.press("b")
     page.wait_for_function("__bubble() === 'CHECK!'")
     page.wait_for_function("__play.active.exhibit.egg.found")
+    assert page.evaluate("panda.position.y") > ready[1], "The panda celebrates check"
+    final = page.evaluate("__snapshot(true)")
+    page.wait_for_timeout(400)
+    assert page.evaluate("__snapshot(true)") == final
     assert not errors, errors
     page.close()
 
@@ -2336,6 +2372,8 @@ if __name__ == "__main__":
             check_podcast_jingle(browser)
         with launch() as browser:
             check_pocket_fitting(browser)
+        with launch() as browser:
+            check_crossboard_captains(browser)
         with launch() as browser:
             check_knight_drop(browser)
         with launch() as browser:

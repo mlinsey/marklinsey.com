@@ -6,7 +6,7 @@
   const ink = '#334344', wood = '#84523b', gold = '#d6a35d', ivory = '#fff0cf';
   const teal = '#36837d', red = '#b84d3a', stone = '#c4ae8e', blue = '#4c6984';
   const copy = {
-    crossboard: [1.55, 5.7, 'Capture, Hand, Drop', 'Only the shogi side can bring a captured piece back into play. Try it against a xiangqi army next. Tsuki, that’s what “drop it” means here.'],
+    crossboard: [0, 6.1, 'Capture, Hand, Drop', 'Only the shogi side can bring a captured piece back into play. Try it against a xiangqi army next. Tsuki, that’s what “drop it” means here.'],
     commander: [-1.5, 5.8, 'Wheel Into Formation', 'In Commander you can give orders by voice or text. On the Saltworks map you can even send a squad round the back. Don’t say “back door” too loudly around Tsuki.'],
     crash: [1.6, 5.7, 'A Page a Week', 'For Crash Atelier I build a tech pack for one garment, a page a week. Then I compare it with Ownthread’s version. Neither pattern calls for tooth marks.'],
     bench: [-1.55, 5.7, 'A Second Opinion', 'In Ownbench two judges grade the work without seeing the model names. Sometimes the right answer to a code review is “No, and here’s why.” Or one very firm bark.'],
@@ -21,7 +21,7 @@
   }
   // Bake rigid parts in the coordinates of their nearest moving joint.
   // r149's packaged glTF loader keeps BufferGeometryUtils inside its closure.
-  function batch(root) {
+  function batch(root, material = paint) {
     root.updateWorldMatrix(true, true);
     function bake(joint) {
       const inverse = joint.matrixWorld.clone().invert();
@@ -54,7 +54,7 @@
         for (const [name, data] of [['position', pos], ['normal', norm], ['color', rgb]]) {
           geo.setAttribute(name, new T.BufferAttribute(data, 3));
         }
-        add(joint, geo, paint).castShadow = !!shadow;
+        add(joint, geo, material).castShadow = !!shadow;
       });
     }
     bake(root);
@@ -95,9 +95,9 @@
     const p = Math.max(0,Math.min(1,(t-a)/(b-a)));
     return p*p*(3-2*p);
   };
-  function exhibit(id, build, side, look) {
+  function exhibit(id, build, side, look, z = 3.45) {
     return (g,block) => {
-      const x = side*3.15, z = 3.45;
+      const x = side*3.15;
       const root = G(g,x,0,z,side*-.34);
       const [ex,ez,title,line] = copy[id];
       const built = build(root);
@@ -109,7 +109,7 @@
       C(marker,ink,.275,.275,.005,0,.0115,0,24);
       const badge = {crossboard:'歩', commander:'♫', crash:'A+', bench:'II'};
       sign(marker,badge[id],0,.015,0,.34,.34,ink,gold).rotation.x=-Math.PI/2;
-      batch(marker); batch(root);
+      batch(marker); batch(root, built.material);
       let clock = -1;
       pose(-1,0);
       // A toy works in plot coordinates; root-local points are turned into them.
@@ -132,17 +132,27 @@
   function court(g) {
     for (const x of [-1.18,1.18]) {
       B(g,stone,.52,.28,1.15,x,.14,0);
-      B(g,wood,.29,2.75,.37,x,1.65,0);
+      B(g,wood,.29,2.75,.37,x,1.65,-.064);
       S(g,gold,.16,x,3.12,0);
     }
-    B(g,wood,2.64,2.64,.24,0,1.75,0);
+    B(g,'#592e24',2.64,2.64,.24,0,1.75,0);
+    B(g,gold,2.46,2.46,.012,0,1.75,.128);
+    for (const x of [-1.26,1.26]) {
+      B(g,gold,.024,2.72,.02,x,1.71,.197);
+      for (const y of [.45,2.98]) B(g,gold,.1,.1,.025,x,y,.21).rotation.z=Math.PI/4;
+    }
     const cell=.265;
     for(let row=-4;row<=4;row++) for(let col=-4;col<=4;col++) {
-      B(g,(row+col)%2 ? '#79a79a' : '#efd49c',cell,cell,.035,col*cell,1.75+row*cell,.136);
+      B(g,(row+col)%2 ? '#43847a' : '#efc98a',cell,cell,.035,col*cell,1.75+row*cell,.136);
     }
     for(const y of [1.75-cell*3.5,1.75+cell*2.5,1.75-cell*.5,1.75+cell*.5]) {
       B(g,gold,2.4,.027,.14,0,y,.19);
     }
+    // Keep the files readable while the knight hovers in front of the king.
+    K.PL(g,K.art(576,64,c => {
+      c.fillStyle = '#183c3b'; c.fillRect(0,0,576,64);
+      for (let i=0;i<9;i++) K.text(c,String(i+1),32+64*i,34,ivory,46);
+    },false),cell*9,cell,0,2.958,.22);
     function knight(p,x,y,k) {
       const horse=G(p,x,y,.16); horse.scale.setScalar(k);
       relief(horse,ivory,[[-.11,0],[.11,0],[.07,.18],[.12,.2],[.16,.16],[.19,.25],[.1,.36],[.055,.43],[.023,.36],[-.04,.39],[-.105,.25],[-.065,.1]],.085,0,0,0);
@@ -151,7 +161,8 @@
     function tile(p,x,y,k,glyph='歩',hue=red,face=gold) {
       const piece=G(p,x,y,.16); piece.scale.setScalar(k);
       relief(piece,gold,[[-.12,0],[.12,0],[.1,.24],[0,.31],[-.1,.24]],.085,0,0,0);
-      sign(piece,glyph,0,.143,.087,.198,.219,face,hue);
+      const label=sign(piece,glyph,0,.143,.087,.198,.219,face,hue);
+      label.material.emissive.set(face).multiplyScalar(.22);
     }
     for(const i of [-4,-2,0,2,4]) {
       if (Math.abs(i)===4) {
@@ -173,14 +184,30 @@
     sign(g,'IN HAND',1.54,1.64,.325,.56,.14);
     B(g,wood,1.94,.27,.17,0,.417,.035);
     sign(g,'DROPSTONE  •  IX',0,.417,.126,1.83,.21);
-    const pose=(t,idle) => {
-      const take=stage(t,.35,1.13), hand=stage(t,.04,1.31), drop=stage(t,1.86,2.85);
+    const captains = window.buildCaptains(g,pivot);
+    // On approach the bear plays an L, the fox takes the knight and the
+    // bear's visor drops. Rewind the capture before setting up the next turn.
+    const pose=(t,time,play) => {
+      const idle = t < 0, beat = time % 8;
+      const advance = idle ? stage(beat,.45,1.15)-stage(beat,6.3,7.12) : 1;
+      const capture = idle ? Math.min(beat-1.85,6-beat) : t;
+      const take=stage(capture,.35,1.13), hand=stage(capture,.04,1.31);
+      const drop=idle ? 0 : stage(t,1.86,2.85);
       pawn.position.set(0,1.629+cell*take,.17*Math.sin(Math.PI*take));
-      pawn.rotation.z=t<0 ? .06*Math.sin(idle*1.6) : 0;
-      captive.position.set(1.54*hand-(1.54-cell*2)*drop,1.629+cell*(1-hand+drop)+.096*hand*(1-drop)+.52*(Math.sin(Math.PI*hand)+Math.sin(Math.PI*drop)),.13*(hand-drop));
-      captive.rotation.z=t<0 ? 0 : -.12*(1-hand);
+      captive.position.set(
+        -2*cell*(1-advance) + 1.54*hand-(1.54-cell*2)*drop,
+        1.629+cell*(advance-hand+drop)+.096*hand*(1-drop)+
+          .4*Math.sin(Math.PI*advance)+.52*(Math.sin(Math.PI*hand)+Math.sin(Math.PI*drop)),
+        .28*Math.sin(Math.PI*advance)+.13*(hand-drop));
+      captive.rotation.z=-.18*Math.sin(Math.PI*advance);
+      captains({
+        time, move:idle ? stage(beat,.1,.55)-stage(beat,1.15,1.7) : 0,
+        take:hand, check:drop, miss:0, file:captive.position.x/1.54, ...play,
+      });
     };
-    return {pose, toy:(spec)=>crossToy(spec,{g,captive,king,cell,pose})};
+    // Fill the shadow under the pavilion roof.
+    const material = K.toon({vertexColors:true, color:new T.Color(1.85,1.9,2)});
+    return {pose, material, toy:(spec)=>crossToy(spec,{g,captive,king,cell,pose})};
   }
 
   // Crossboard's toy: the pawn captures, and Tsuki drops the captured knight
@@ -190,7 +217,7 @@
   const KING = 1, ANSWER = 2, START = 4;
   function crossToy({settle}, {g, captive, king, cell, pose}) {
     const ledgeY = (row) => 1.629 + cell*(row + .5);
-    const bubble = K.bubble(g, 0, 3.6, .3, 1.5);
+    const bubble = K.bubble(g, 0, 1.39, .43, 1.49);
     // Mark the forward destinations on the king's ledge.
     const rings = [-1,1].map(() => { const r = R(g, gold, .12, .02, 0, 0, .21); r.visible = false; return r; });
     const hits = (f) => [[f-1,2.5],[f+1,2.5]].filter(([x]) => Math.abs(x) <= 4);
@@ -272,19 +299,22 @@
         const still = api.reduced;
         // First the pawn takes and the knight goes to hand, as in the reveal.
         if (intro < 1.4) {
-          pose(intro = Math.min(1.4, intro + dt), 0);
+          pose(intro = Math.min(1.4, intro + dt), time);
           at.copy(captive.position);
           return;
         }
-        pose(1.4, 0);
         // Then it hovers before the board over a file, and drops onto the middle ledge;
         // an occupied square stops it short.
         const hover = !down;
         goal.set(f*cell, ledgeY(.5) + (hover ? .5 + (still ? 0 : .04*Math.sin(time*3)) : f === 0 ? .28 : 0), hover ? .32 : f === 0 ? .14 : 0);
         at.lerp(goal, still ? 1 : Math.min(1, dt*(hover ? 9 : 14)));
+        if (done && at.distanceTo(goal) < .02) check = still ? 1 : Math.min(1, check + dt*2.5);
+        pose(1.4, still ? 0 : time, {
+          file:at.x/1.54, check, take:still || down ? 0 : 1-stage(time,1.4,1.92),
+          miss:hold > 0 ? (still ? 1 : stage(hold,0,.3)*stage(1.6-hold,0,.23)) : 0,
+        });
         captive.position.copy(at);
         captive.rotation.z = hover && !still ? .1*Math.sin(time*2) : 0;
-        if (done && at.distanceTo(goal) < .02) check = still ? 1 : Math.min(1, check + dt*2.5);
         king.rotation.z = -.38*check;
         // The king chuckles at a miss.
         if (!still && hold > 0 && f !== 0) king.rotation.z = .07*Math.sin(time*16);
@@ -823,7 +853,7 @@
   }
 
   Object.assign(window.TsukiExhibits ||= {}, {
-    crossboard: exhibit('crossboard',court,1,1.9),
+    crossboard: exhibit('crossboard',court,0,2,1.7),
     commander: exhibit('commander',green,-1,1.8),
     crash: exhibit('crash',school,1,1.9),
     bench: exhibit('bench',inquest,-1,1.7),

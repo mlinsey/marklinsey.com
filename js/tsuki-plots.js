@@ -13,7 +13,7 @@ window.TsukiPlots = (() => {
     'lantern-podcasts': ['Lantern Podcasts', 'Listening Grove', '#6b91ab', 'I make daily podcasts for people who follow one subject closely. Five stories and five reactions before your coffee gets cold.'],
     lanternos: ['LanternOS', 'Quiet Garden', '#93a376', 'Ever unlock your phone to check the weather and forget why you picked it up? My Android launcher asks what you came to do.'],
     lens: ['Lens', 'Picture Palace', '#7b9c9f', 'I open YouTube to learn to sew a pocket. Ten dog videos later, I still have no pocket. I built Lens to hide clips that don’t help.'],
-    crossboard: ['Crossboard', 'Dropstone Court', '#aa785b', 'I put chess, shogi and xiangqi on one board. Pick two armies. Careful, Tsuki. A shogi player can turn your knight against you.'],
+    crossboard: ['Crossboard', 'Dropstone Court', '#aa785b', 'The bear plays chess, the fox plays shogi, and the panda’s waiting to play xiangqi. Watch whose side that knight ends up on, Tsuki.'],
     commander: ['Commander', 'Bugler’s Green', '#a76150', '“Squad, go collect that scrap!” I made a strategy game you can play by voice. Tsuki can get eight robots moving with one bark.'],
     crash: ['Crash School', 'Tinker Quad', '#ce925e', 'To understand what I’m asking Ownthread to do, I gave myself fashion homework. I take courses in AI and robotics too. AI grades me.'],
     bench: ['MyBench', 'Judges’ Yard', '#8b9aa3', 'Will a coding agent push back if I give it lousy advice? I hide a bad suggestion in a review of real work and see who takes the bait.'],
@@ -32,12 +32,12 @@ window.TsukiPlots = (() => {
   // A souvenir of each project on the side opposite its playable exhibit.
   // Other stops integrate their props directly into the building.
   function surrounds(group, mark, block) {
-    const { G, B, C, S, N, R, PL, art, rect, line, disc, anim, batchScenery } = window.Kit;
+    const { G, B, C, S, N, PL, art, rect, line, disc, anim, batchScenery } = window.Kit;
     const { place } = window.TownModels;
     const wood = '#80543e', brass = '#dcaa5c', jade = '#27756b', paper = '#fff1cd';
     const rust = '#c84a3c', ink = '#263e49', blue = '#416c89';
     const id = mark.id;
-    const side = ['ownthread', 'tsukiland', 'github', 'crossboard', 'crash'].includes(id) ? -1 : 1;
+    const side = ['ownthread', 'tsukiland', 'github', 'crash'].includes(id) ? -1 : 1;
     const x = side * 4.35, z = 1.35;
     const yard = G(group, x, .05, z, -side * .45);
     function table() {
@@ -153,17 +153,6 @@ window.TsukiPlots = (() => {
           for (let i = 0; i < 7; i++) rect(c, ['#ffe59b','#a8dead','#edaa95'][i%3], 6+i%3*6, 12+i*9, 34+i%2*10, 4);
         }, false), 1.8, 1.2, 0, 1.47, .09);
         for (let i = 0; i < 3; i++) B(yard, paper, 1.18, .07, .095, 0, .85, .21+i*.13);
-        break;
-      case 'crossboard':
-        // A chess knight, a pointed shogi tile and a red xiangqi disc.
-        table();
-        place(yard, 'CarvedKnight', -.35, .8, -.09, .78).scale.setScalar(.65);
-        B(yard, brass, .61, .82, .18, .56, 1.21, -.16);
-        B(yard, brass, .43, .43, .18, .56, 1.63, -.16).rotation.z = Math.PI/4;
-        PL(yard, art(64, 64, c => window.Kit.text(c, '歩', 32, 33, ink, 54)), .56, .56, .56, 1.46, -.05);
-        C(yard, rust, .34, .34, .12, .55, 1.13, .33, 24).rotation.x = Math.PI/2;
-        R(yard, brass, .27, .025, .55, 1.13, .4);
-        PL(yard, art(64, 64, c => window.Kit.text(c, '車', 32, 33, paper, 54)), .4, .4, .55, 1.13, .41);
         break;
       case 'commander':
         // Salvage for the squad to collect when the bugler calls.

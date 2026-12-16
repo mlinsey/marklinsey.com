@@ -44,6 +44,7 @@ Static HTML, CSS, and JavaScript. Open `index.html` in a browser; there is no se
 | Air mail and pilot | `js/tsuki-mail.js`, `js/tsuki-balloon.js` | nothing |
 | Mill, brook, bridge and mountains | `js/tsuki-mill.js`, `js/tsuki-river.js`, `js/tsuki-highlands.js` | nothing |
 | Town buildings | `js/tsuki-town.js` | nothing |
+| Crossboard’s bear, fox and panda | `js/tsuki-captains.js` | nothing |
 | Courtyard exhibits and toys | `js/tsuki-studio-*.js` | nothing |
 | Directory and blog styling | `css/site.css` | nothing |
 
