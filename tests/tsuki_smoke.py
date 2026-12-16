@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_TOYS = (
-    "beanmap", "ebb",
+    "beanmap", "tsukiland", "ebb",
     "lantern-reader", "lantern-podcasts",
     "crossboard", "launchmas",
 )
@@ -76,13 +76,13 @@ def check_list(browser):
     page.route("https://**/*", lambda route: route.abort())
     page.goto((ROOT / "list.html").as_uri())
     check_fonts(page, ["400 16px Figtree", "700 16px Figtree", "500 16px Spectral", "600 16px Spectral", "italic 500 16px Spectral"])
-    names = page.evaluate("[...document.querySelectorAll('h3')].map(h => h.firstChild.textContent.trim())")
+    names = page.evaluate("[...document.querySelectorAll('h3:has(.tag)')].map(h => h.firstChild.textContent.trim())")
     assert names == [
-        "Espresso Map", "Ebb",
+        "Espresso Map", "TsukiLand", "Ebb",
         "Lantern Reader", "Lantern Podcasts",
         "Crossboard", "Launchmas",
     ], names
-    for hidden in ("Ownthread", "TsukiLand", "The Gazette", "The Source Well", "LanternOS", "Lens", "Commander", "Crash School", "Ownbench", "Superfast Jellyfish"):
+    for hidden in ("Ownthread", "The Gazette", "The Source Well", "LanternOS", "Lens", "Commander", "Crash School", "Ownbench", "Superfast Jellyfish"):
         assert hidden not in names, (hidden, names)
     # Legacy #list links redirect cleanly to list.html.
     page.goto((ROOT / "index.html").as_uri() + "#list")
@@ -585,7 +585,7 @@ def check_post(browser, motion):
     else:
         assert page.evaluate("!__play.actor.hero.parent.getObjectByName('Air mail').visible")
         for circuit, names in enumerate((
-            ["Lantern Reader", "Crossboard"],
+            ["Lantern Reader", "Crossboard", "TsukiLand"],
             ["Ebb", "Lantern Podcasts", "Launchmas"],
         )):
             for i, name in enumerate(names):
@@ -1044,7 +1044,7 @@ def check_town(browser, width, height, density, motion):
     }""")
     ids = page.evaluate("__play.marks.map(m => m.id)")
     assert set(ids) == set(PUBLIC_TOYS)
-    assert page.evaluate("['lawn','work','old'].map(z=>__play.marks.filter(m=>m.zone===z).length)") == [2, 2, 2]
+    assert page.evaluate("['lawn','work','old'].map(z=>__play.marks.filter(m=>m.zone===z).length)") == [3, 2, 2]
     # Every visible marker and all eight biscuits stay reachable, and clues mention no hidden projects.
     page.evaluate("""() => {
         const forbidden = ['Ownthread', 'LanternOS', 'Crash School', 'Ownbench', 'Commander', 'The Gazette', 'Source Well'];
@@ -1710,8 +1710,13 @@ def check_tsukiland_diorama(browser):
     page, errors = open_toy_page(browser, "tsukiland", motion="reduce")
     stand_at_marker(page)
     assert page.evaluate("__bubble()") == "MAIN STREET"
+    assert "Main Street: Espresso Map, TsukiLand and Ebb." in line(page)
     page.get_by_role("button", name="Inspect Lantern Quarter").click()
     page.wait_for_function("__bubble() === 'LANTERN QUARTER'")
+    assert "Lantern Quarter: Lantern Reader and Lantern Podcasts." in line(page)
+    page.get_by_role("button", name="Inspect Workshop Row").click()
+    page.wait_for_function("__bubble() === 'WORKSHOP ROW'")
+    assert "Workshop Row: Crossboard and Launchmas." in line(page)
     page.keyboard.press("b")
     page.wait_for_function("__bubble() === 'TSUKILAND!'")
     page.wait_for_function("__play.active.exhibit.egg.found")

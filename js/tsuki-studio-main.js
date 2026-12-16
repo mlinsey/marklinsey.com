@@ -1121,11 +1121,16 @@
     // Tiny entrance arch.
     for(const dx of [-.14,.14]) B(p,oak,.05,.24,.05,dx,1.36,.72);
     B(p,jade,.36,.08,.06,0,1.5,.72);
-    // Three miniature district beacons: Main Street (Ownthread red roof), Lantern Quarter (tower), Workshop Row (school + windmill).
+    // Three miniature district beacons: Main Street, Lantern Quarter, and Workshop Row.
+    const listNames = (id) => {
+      const names = SITE.landmarks.filter(m => m.district === id).map(m => m.name);
+      if (names.length <= 1) return names[0] || '';
+      return names.slice(0, -1).join(', ') + ' and ' + names.at(-1);
+    };
     const districts=[
-      {label:'Main Street', line:'Main Street: Ownthread, Espresso Map, TsukiLand, The Gazette, Ebb and The Source Well.'},
-      {label:'Lantern Quarter', line:'Lantern Quarter: Lantern Reader, Lantern Podcasts, LanternOS, and Lens.'},
-      {label:'Workshop Row', line:'Workshop Row: Crossboard, Commander, Crash School, Ownbench and Launchmas.'},
+      {label:'Main Street', line:'Main Street: ' + listNames('main') + '.'},
+      {label:'Lantern Quarter', line:'Lantern Quarter: ' + listNames('lantern') + '.'},
+      {label:'Workshop Row', line:'Workshop Row: ' + listNames('workshop') + '.'},
     ];
     const beacons=[];
     const lit=glow('#ffe28a'), dim=mat('#80948c');

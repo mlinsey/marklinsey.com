@@ -16,6 +16,20 @@ window.SITE = {
       ]
     },
     {
+      "id": "tsukiland",
+      "name": "TsukiLand",
+      "district": "main",
+      "status": "live",
+      "summary": "Walk my French bulldog, Tsuki, through a town of playable projects.",
+      "blurb": "I turned my homepage into a hilltop town. Each project gets a place you can visit as Tsuki, my French bulldog. Deliver letters by balloon, play the courtyard games and sniff out eight hidden biscuits.",
+      "links": [
+        {
+          "label": "GitHub",
+          "url": "https://github.com/mlinsey/marklinsey.com"
+        }
+      ]
+    },
+    {
       "id": "ebb",
       "name": "Ebb",
       "district": "main",

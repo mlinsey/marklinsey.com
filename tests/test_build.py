@@ -86,6 +86,7 @@ def test_painted_art_is_only_webp_data():
 
 PUBLIC_LANDMARKS = [
     "beanmap",
+    "tsukiland",
     "ebb",
     "lantern-reader",
     "lantern-podcasts",
@@ -369,6 +370,7 @@ def test_outbound_project_links_carry_referrer_and_policy(site):
             assert f'index.html#{mark["id"]}' not in cv_projects
 
     # GitHub links stay untagged, and outbound links keep Referer intact (no noreferrer).
+    assert "github.com/mlinsey/marklinsey.com?" not in data_js
     assert "github.com/mlinsey/Fairy-Stockfish?" not in data_js
     assert "noreferrer" not in list_html
     assert "noreferrer" not in cv_html
