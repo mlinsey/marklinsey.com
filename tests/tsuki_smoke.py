@@ -845,8 +845,8 @@ def check_town(browser, width, height, density, motion):
                 exhibit.tick(-1, 1.4);
                 const animated = visibleScene(group);
                 if (still === animated) throw Error(id + ' has no visible animation');
-                exhibit.tick(6, 6);
-                visibleScene(group);
+                exhibit.tick(6, 1.4);
+                if (visibleScene(group) === animated) throw Error(id + ' did not change on arrival');
             }
         }""")
     pixels = page.locator("#scene").evaluate("c => [c.width, c.height]")
@@ -1027,6 +1027,15 @@ def check_courtyards(browser):
     page.wait_for_function("visor.rotation.x > -.05")
     assert page.evaluate("inFrame()")
     page.wait_for_function("visor.rotation.x < -.35")
+    # Launchmas opens its display on each visit, without a prompt or player input.
+    page.evaluate("window.parcel = __play.marks.find(m => m.id === 'launchmas').group.getObjectByName('Wrapped-beanmap')")
+    for _ in range(2):
+        assert page.evaluate("parcel.visible")
+        page.evaluate("location.hash = 'launchmas'")
+        page.wait_for_function("__play.active?.id === 'launchmas' && !parcel.visible")
+        assert page.locator("#talk a").count() == 3
+        page.evaluate("location.hash = 'crossboard'")
+        page.wait_for_function("__play.active?.id === 'crossboard' && parcel.visible")
     assert not errors, errors
 
 
@@ -1493,6 +1502,8 @@ if __name__ == "__main__":
         with launch() as browser:
             # Moving a project onto Main Street extends the street past six plots.
             extra = browser.new_page()
+            errors = []
+            extra.on("pageerror", lambda error: errors.append(str(error)))
             extra.route("https://**/*", lambda route: route.abort())
             extra.route("**/js/data.js", lambda route: route.fulfill(
                 content_type="application/javascript",
@@ -1502,10 +1513,15 @@ if __name__ == "__main__":
             extra.goto((ROOT / "index.html").as_uri() + "#commander")
             extra.wait_for_function("window.__play?.active?.id === 'commander'")
             assert extra.evaluate("__play.active.zone === 'lawn' && __play.marks.every(m => Number.isFinite(m.z))")
+            for landmark in extra.evaluate("__play.marks.map(m => m.id).filter(id => id !== 'guest')"):
+                extra.evaluate("id => location.hash = id", landmark)
+                extra.wait_for_function("id => __play.active?.id === id", arg=landmark)
+                assert extra.locator("#toy, #marker-cue, #talk button, .game-on").count() == 0
             extra.evaluate("location.hash = 'guest'")
             extra.wait_for_function("__play.active?.id === 'guest'")
             assert extra.locator("#talk h2").inner_text() == "Guest"
             assert extra.locator(".measure").text_content() == "New project."
+            assert not errors, errors
         with launch() as browser:
             check_courtyards(browser)
         with launch() as browser:

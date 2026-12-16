@@ -110,12 +110,7 @@
     }
     pipe(p,ivory,[[rack-.67,1.98,.42],[rack,1.94,.44],[rack+.67,1.98,.42]],.025);
     const page=G(p,rack,1.95,.48);
-    const editions = [
-      print(page,'THE GAZETTE','MORNING  ·  EDITION',1.22,.72,0,-.36,0,true),
-      print(page,'DOG SPEAKS','Exclusive interview: “Woof.”',1.22,.72,0,-.36,0,true),
-    ];
-    editions[1].name = 'GazetteInterview';
-    editions[1].visible = false;
+    print(page,'THE GAZETTE','MORNING  ·  EDITION',1.22,.72,0,-.36,0,true);
     for(const dx of [-.43,.43]) B(p,brass,.068,.13,.085,rack+dx,1.95,.48);
     const bottle=G(p,-.17,.34,1.35);
     const seaGreen=Kit.toon({color:'#75bca6',transparent:true,opacity:.63,depthWrite:false});
@@ -787,8 +782,8 @@
     block(x,z,1.42,true);
     batch(p,[sails,orbit,...beacons]);
     function pose(s,t) {
-      sails.rotation.z=s<0 ? t*.55 : s*3.4;
-      orbit.rotation.y=s<0 ? t*.4 : s*2.4;
+      sails.rotation.z=t*.55;
+      orbit.rotation.y=t*.4;
       for(let i=0;i<beacons.length;i++) {
         const on=s>=0;
         beacons[i].material=on ? lit : dim;

@@ -51,7 +51,7 @@ Static HTML, CSS, and JavaScript. Open `index.html` in a browser; there is no se
 
 ## Exploring the town
 
-Each courtyard shows a project description and its available links. Launchmas links directly to three other courtyards. The animated exhibits are scenery.
+Each courtyard shows a project description and its available links. Launchmas links directly to three other courtyards. The exhibits animate when Tsuki arrives. Ebb’s tide chart shows a week of sample readings.
 
 Sniff out eight bone-shaped biscuits to uncover notes about the projects. The browser saves progress locally when storage is available. Press **B** or tap **Bark** to make Tsuki bark.
 

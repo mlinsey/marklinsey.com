@@ -1301,7 +1301,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     if (links.length) bodyEl.append(el('p', { class: 'talk-links' }, links.map((l) => linkTo(l.label, l.url, 'btn'))));
     else if (!mark.items)
-      bodyEl.append(el('p', { class: 'talk-note', text: mark.id === 'ebb' ? 'Private iPhone app' : 'No public link yet.' }));
+      bodyEl.append(el('p', { class: 'talk-note', text: mark.id === 'ebb' ? 'Private app · Sample readings' : 'No public link yet.' }));
     return bodyEl;
   }
   function focusProjectLink() {
@@ -1319,13 +1319,16 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       return;
     }
     const welcoming = talk.classList.contains('welcome');
-    if (active) active.button.classList.remove('is-near');
+    if (active) {
+      active.button.classList.remove('is-near');
+      if (reducedMotion) active.exhibit.tick(-1, 0);
+    }
     active = mark;
     state.active = mark;
     if (mark) {
       mark.button.classList.add('is-near');
       // The exhibit moves on its own, without taking over the walk.
-      mark.enteredAt ??= clock;
+      mark.enteredAt = clock;
       if (reducedMotion) mark.exhibit.tick(6, 0);
       // Walking through a courtyard doesn't cut off Mark's introduction.
       if (requested || !welcoming) showTalk(mark);
@@ -1870,7 +1873,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const distance = Math.hypot(mark.x - player.x, mark.z - player.z);
       mark.group.visible = distance < scene.fog.far + 17;
       if (!reducedMotion && distance < 72) {
-        const elapsed = mark.enteredAt === undefined ? -1 : Math.min(6, clock - mark.enteredAt);
+        const elapsed = mark === active ? Math.min(6, clock - mark.enteredAt) : -1;
         mark.exhibit.tick(elapsed, clock);
       }
     }
