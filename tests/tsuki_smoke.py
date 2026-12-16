@@ -94,6 +94,19 @@ def check_profile(browser):
         }"""), width
     page.get_by_role("link", name="CV", exact=True).click()
     page.get_by_role("heading", name="Mark Linsey").wait_for()
+    page.evaluate("document.fonts.ready")
+    for width in (320, 650, 651, 1280):
+        page.set_viewport_size({"width": width, "height": 800})
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), width
+        # Date ranges sit above the employer on phones and in a separate column on desktop.
+        assert page.locator(".cv-section article h3").evaluate_all("""headings => headings.every(h => {
+            const dates = h.querySelector('small');
+            const range = document.createRange();
+            range.selectNodeContents(dates.nextSibling);
+            const employer = range.getBoundingClientRect();
+            const years = dates.getBoundingClientRect();
+            return years.bottom <= employer.y + 2 || years.right <= employer.x;
+        })"""), width
     page.get_by_role("link", name="Projects", exact=True).click()
     assert page.url.endswith("cv.html#projects")
     assert page.locator(".cv-projects li").count() == 14

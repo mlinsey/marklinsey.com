@@ -163,14 +163,13 @@ a { color: inherit; }
 
 .cv-section { scroll-margin-top: 24px; clear: both; margin-top: 40px; font: 400 18px/1.5 var(--ui); }
 .cv-section h2 {
-  display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 16px; padding-bottom: 6px;
+  margin: 0 0 16px; padding-bottom: 6px;
   border-bottom: 2px solid var(--ink); font: 600 32px/1.15 var(--display);
 }
-.cv-section h2 small { font: 600 14px/1.3 var(--ui); color: var(--ink-soft); }
-.cv-section article { position: relative; padding-left: 70px; }
+.cv-section article { position: relative; padding-left: 126px; }
 .cv-section article + article { padding-top: 20px; margin-top: 20px; border-top: 1px dashed var(--paper-edge); }
 .cv-section h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 12px; margin: 0; font: 600 24px/1.2 var(--display); }
-.cv-section time { position: absolute; left: 0; margin-top: 4px; color: var(--teal); font: 700 17px/1.3 var(--ui); }
+.cv-section h3 small { position: absolute; left: 0; margin-top: 4px; color: var(--teal); font: 700 16px/1.3 var(--ui); }
 .cv-section h3 span { color: var(--ink-soft); font: 600 16px/1.3 var(--ui); }
 .cv-section p { margin: 8px 0 0; text-wrap: pretty; }
 .cv-projects { margin: 0; padding-left: 1.2em; }
@@ -195,7 +194,7 @@ a { color: inherit; }
   #letter textarea { height: 7em; }
   .cv-section { font-size: 17px; }
   .cv-section article { padding-left: 0; }
-  .cv-section time { position: static; }
+  .cv-section h3 small { position: static; width: 100%; }
   .cv-section h3 span { width: 100%; }
 }
 @media (max-width: 385px) {
@@ -207,19 +206,23 @@ a { color: inherit; }
   .postage::after { right: 25%; }
 }
 @media print {
-  @page resume { margin: 16mm; }
+  @page resume { margin: 13mm; }
   html:has(.cv-section), body:has(.cv-section), .paper:has(.cv-section) { background: white; }
   .paper:has(.cv-section) { page: resume; padding: 0; min-height: auto; }
   .paper:has(.cv-section)::before, .paper:has(.cv-section) :is(.paper-nav, .postage, .paper-foot, .ext) { display: none; }
   .profile-head { padding: 0; }
   .profile-head h1 { font-size: 26pt; }
   .paper:has(.cv-section) .profile-head::after { content: 'marklinsey.com/contact.html'; font: 11pt var(--ui); }
-  .intro, .cv-section { font-size: 11pt; line-height: 1.35; }
+  .intro, .cv-section { font-size: 10.5pt; line-height: 1.26; }
   .cv-section { margin-top: 12pt; }
   .cv-section h2 { margin-bottom: 9pt; font-size: 17pt; break-after: avoid; }
   .cv-section h3 { font-size: 13pt; break-after: avoid; }
-  .cv-section h3 span, .cv-section time { font-size: 10pt; }
-  .cv-section article + article { padding-top: 8pt; margin-top: 8pt; }
+  .cv-section h3 span, .cv-section h3 small { font-size: 10pt; }
+  .cv-section article { padding-left: 0; }
+  .cv-section h3 small { position: static; margin: 0; }
+  .cv-section p { margin-top: 4pt; }
+  .cv-section article + article { padding-top: 6pt; margin-top: 6pt; }
   .cv-section article, .cv-projects li { break-inside: avoid; }
+  .cv-projects li { margin-bottom: 2pt; }
   .cv-section .cv-projects a { color: var(--ink); text-decoration: none; }
 }
