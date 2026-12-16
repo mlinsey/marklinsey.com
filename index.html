@@ -19,7 +19,7 @@
     .stage { --s: 2; }
     #scene { width: 100%; height: 100%; image-rendering: auto; touch-action: none; cursor: default; }
     #scene.can-select { cursor: pointer; }
-    .orbiting :is(#scene, .mark, #marker-cue) { cursor: grabbing; }
+    .orbiting :is(#scene, .mark) { cursor: grabbing; }
     .mark { touch-action: none; transition: none; }
     .hud { padding: clamp(12px, 2vw, 28px); gap: 6px; }
     .hud .hud-where {
@@ -49,27 +49,16 @@
     @media (max-width: 510px) {
       .hud { justify-content: flex-end; }
       .hud .hud-where:empty { display: none; }
-      .stage:not(.game-on) .hud-where { position: absolute; top: 100%; left: 8px; font-size: 17px; }
+      .stage .hud-where { position: absolute; top: 100%; left: 8px; font-size: 17px; }
       .hud .hud-found { margin-right: auto; }
-      .game-on .hud .hud-where { margin-right: 0; font-size: 14px; }
     }
     @media (max-width: 420px) {
-      .stage:not(.game-on) .hud:has(#blog-link:not([hidden])) .hud-found {
+      .stage .hud:has(#blog-link:not([hidden])) .hud-found {
         position: absolute; top: 100%; right: 8px; min-height: 24px;
       }
     }
     .controls { width: max-content; max-width: calc(100% - 24px); text-align: center; white-space: normal; }
     .touch-controls { display: none; }
-    .marker-cue {
-      position: absolute; z-index: 1; transform: translate(-50%, calc(-100% - 7px));
-      min-height: 44px; padding: 6px 13px; border: 1px solid #d7c59c; border-radius: 12px;
-      background: var(--accent-ink); color: #fff1cf; font: 600 14px/1.2 var(--ui);
-      white-space: nowrap; touch-action: none; cursor: pointer;
-    }
-    .marker-cue::after {
-      content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
-      border: 6px solid transparent; border-top-color: #d7c59c;
-    }
     .talk { --portrait-size: clamp(72px, 8vw, 106px); width: min(920px, calc(100% - 32px)); max-height: 48%; padding: 0; border: 0; background: none; box-shadow: none;
       backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; border-radius: 20px; }
     .speech { display: grid; grid-template-columns: var(--portrait-size) minmax(0, 1fr); gap: clamp(14px, 2vw, 26px); padding: 18px 24px;
@@ -115,10 +104,8 @@
     .speech details { font-size: .9em; margin: 6px 0; }
     .speech summary { color: #edd5a1; cursor: pointer; }
     .speech .btn { min-height: 44px; padding: 9px 14px; border-radius: 6px; font-size: 16px; }
-    /* The toy card and the discovery note share one column, so they stack rather than overlap. */
-    .notes { position: absolute; top: clamp(64px,9vh,96px); left: clamp(12px,2vw,28px); z-index: 3; display: flex; flex-direction: column;
+    .notes { position: absolute; top: clamp(74px, calc(4vw + 41px), 97px); left: clamp(12px,2vw,28px); z-index: 3; display: flex; flex-direction: column;
       align-items: flex-start; gap: 8px; width: min(380px, calc(100% - 24px)); pointer-events: none; }
-    .stage:not(.game-on) .notes { top: clamp(74px, calc(4vw + 41px), 97px); }
     #compass {
       display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 5px 14px 5px 6px;
       background: #153e36f5; border: 1px solid #e4c47f; border-radius: 24px 8px 8px 24px;
@@ -132,7 +119,7 @@
     #compass.homeward canvas { display: block; width: 40px; height: 30px; border-radius: 4px; }
     #compass.homeward:is(:hover,:focus-visible) { background: #fff5cd; outline-color: #20594c; }
     @media (max-width: 510px) {
-      .stage:not(.game-on) .notes { top: 87px; left: 8px; }
+      .stage .notes { top: 87px; left: 8px; }
       #compass { font-size: 14px; }
     }
     .find { display: grid; gap: 3px; max-width: 320px; padding: 10px 14px; border: 1px solid #eed093; border-radius: 12px;
@@ -147,41 +134,16 @@
       .find { max-width: 100%; line-height: 1.2; }
       .stage:has(.find:not([hidden])) .controls { visibility: hidden; }
     }
-    .toy { width: 100%; margin: 0; padding: 11px 14px 12px; pointer-events: auto; border: 2px solid #d7c59c; border-radius: 14px; background: #203936f2; color: #fff5df;
-      box-shadow: 0 10px 30px rgb(0 0 0 / .3); font: 400 15px/1.35 var(--ui); animation: toy-in .3s cubic-bezier(.16,.86,.28,1) both; }
-    .toy p { margin: 0; }
-    .toy-heading { margin: 0; color: #fff1cf; font: 600 clamp(17px,2vw,20px)/1.2 var(--pixel); }
-    /* One status line with room for three lines, so the buttons never jump. */
-    .toy-line { min-height: calc(3 * 1.35em); margin-top: 5px !important; color: #f4efe3; }
-    .toy-meter { height: 12px; margin-top: 6px; border-radius: 6px; background: #ffffff26; overflow: hidden; }
-    .toy-meter span { display: block; width: 0; height: 100%; background: linear-gradient(90deg, #f0a64e, #f6cf6e); }
-    .toy-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 9px; }
-    .toy-choices { display: contents; }
-    .toy-btn { min-height: 36px; padding: 6px 12px; border: 1px solid #f3d69b; border-radius: 999px; background: none; color: #fff5df;
-      font: 600 14px/1 var(--ui); cursor: pointer; touch-action: manipulation; }
-    .toy-btn kbd { margin-left: 3px; padding: 1px 5px; border-radius: 4px; background: #ffffff1f; font: 600 11px/1.3 var(--ui); }
-    .toy-bark { background: #f3d69b; color: #24372e; }
-    .toy-bark kbd { background: #24372e22; }
-    .toy-skip { margin-left: auto; border-color: #ffffff55; color: #e4d5ae; }
-    .toy-btn:hover, .toy-btn:focus-visible { background: #fff5df; color: #24372e; outline: none; }
     .bark-fab { display: none; position: absolute; right: 12px; top: 50%; z-index: 3; width: 64px; height: 64px; border: 2px solid #d7c59c;
       border-radius: 50%; background: #f3d69b; color: #24372e; font: 700 15px/1 var(--ui); box-shadow: 0 6px 18px rgb(0 0 0 / .3);
       cursor: pointer; touch-action: manipulation; }
-    .bark-fab:active, .toy-btn:where(:not([aria-disabled="true"])):active { transform: scale(.94); }
-    .toy-btn[aria-disabled="true"] { opacity: .65; border-style: dashed; cursor: default; background: none; color: #fff5df; }
-    .toy-btn[aria-disabled="true"]:focus-visible { outline: 2px solid #fff5df; }
+    .bark-fab:active { transform: scale(.94); }
     @media (hover: none) and (pointer: coarse) {
       .bark-fab { display: block; }
-      .toy-btn kbd { display: none; }
       .controls { width: max-content; }
       .keyboard-controls { display: none; }
       .touch-controls { display: inline; }
     }
-    .game-on .bark-fab, .game-on .mark.is-near:not(:focus-visible) .mark-name { display: none; }
-    /* The project card steps aside during a toy but stays in the Tab order; focusing a link brings it back. */
-    .game-on .talk:not(:focus-within) { opacity: 0; pointer-events: none; }
-    .game-on .notes { z-index: 5; }
-    @keyframes toy-in { from { opacity: 0; transform: translateY(-10px); } }
     @keyframes scroll-in { from { opacity: 0; transform: translateY(80%) rotate(1deg); } 76% { transform: translateY(-3px); } }
     /* On a phone the portrait and name share a header, leaving the entire line for speech. */
     @media (max-width: 599px) and (orientation: portrait) {
@@ -209,7 +171,6 @@
       .speech-copy .speech-area, .speech-copy h2 { grid-column: 1; }
       .speech-copy .talk-text { grid-column: 1 / -1; grid-row: 3; }
       .speech-copy .talk-body { grid-column: 2; grid-row: 1 / span 2; }
-      .speech-copy .talk-links:has(.visit + a:only-of-type) { max-width: 45vw; }
       .speech-copy .talk-links .btn { padding: 7px 9px; font-size: 14px; }
 
     }
@@ -223,15 +184,7 @@
     }
     /* Keep Bark in the playable part of the viewport when a long project card opens. */
     .stage:has(.talk:not([hidden])) .bark-fab { top: max(54px, calc(44% - 76px)); }
-    @media (max-width: 599px) {
-      .game-on .notes { top: 54px; left: 8px; width: calc(100% - 16px); }
-      .toy { padding: 9px 11px 10px; }
-      .toy-row { margin-top: 7px; }
-    }
-    @media (orientation: landscape) and (max-height: 540px) {
-      .toy[data-game="crossboard"] { width: min(100%, 45vw); }
-    }
-    @media (prefers-reduced-motion: reduce) { .speech, .toy, .glyph-pop, .speech-previous { animation: none; } .bark-fab:active, .toy-btn:active { transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .speech, .glyph-pop, .speech-previous { animation: none; } .bark-fab:active { transform: none; } }
     [hidden] { display: none !important; }
     .nogl { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; color: #24372e; font: 500 18px/1.5 var(--ui); }
     #loading { z-index: 2; }
@@ -255,7 +208,6 @@
     <noscript><p class="nogl">Exploring TsukiLand takes JavaScript. <a href="list.html">Skip to the plain list</a></p></noscript>
     <canvas id="scene" aria-hidden="true"></canvas>
     <div id="world" class="world"></div>
-    <button type="button" id="marker-cue" class="marker-cue" hidden>Tap to play</button>
     <nav class="hud" aria-label="Site">
       <p id="hud-where" class="hud-where"></p>
       <p class="hud-found" hidden title="Biscuits found"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="#ffd085"><path d="M6 12 12 6C10 1 17-1 18 4c5 1 3 8-2 6l-6 6c2 5-5 7-6 2-5-1-3-8 2-6Z"/></svg><span class="visually-hidden">Biscuits found: </span><span id="hud-found">0/8</span></p>
@@ -288,16 +240,6 @@
         <span></span>
         <canvas width="96" height="72" aria-hidden="true"></canvas>
       </a>
-      <section id="toy" class="toy" aria-labelledby="toy-heading" hidden>
-        <h2 id="toy-heading" class="toy-heading"></h2>
-        <p id="toy-line" class="toy-line"></p>
-        <div id="toy-meter" class="toy-meter" hidden><span></span></div>
-        <div class="toy-row">
-          <button type="button" class="toy-btn toy-bark" data-bark>Bark <kbd>B</kbd></button>
-          <span id="toy-buttons" class="toy-choices"></span>
-          <button type="button" id="toy-skip" class="toy-btn toy-skip">Skip <kbd>X</kbd></button>
-        </div>
-      </section>
       <aside id="find" class="find" role="status" hidden></aside>
     </div>
     <button type="button" class="bark-fab" data-bark hidden>Bark</button>

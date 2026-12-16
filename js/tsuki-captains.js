@@ -145,7 +145,7 @@ window.buildCaptains = (stage, pivot) => {
   function wave(arm, s, lift) {
     arm.rotation.set(-.46,0,s*(.23+2.58*lift),'ZXY');
   }
-  return ({time, move, take, miss, check, file, settled}) => {
+  return ({time, move, take, check, file, settled}) => {
     // Keep the winning position on the board. Between cheers the bear
     // gets its visor up just long enough to see what happened.
     if (settled) {
@@ -157,17 +157,17 @@ window.buildCaptains = (stage, pivot) => {
     bear.head.rotation.set(.06+.045*breathe-.32*surprise, .16-.28*surprise, .12*move-.21*surprise);
     bear.visor.rotation.x = -.46 + .44*surprise;
     bear.plume.rotation.x = .09*breathe-.3*surprise;
-    bear.grin(miss > .5 || surprise > .78);
-    wave(bear.arms[0],-1,.48*surprise+.72*miss);
-    wave(bear.arms[1],1,.44*move+.7*surprise+.72*miss);
+    bear.grin(surprise > .78);
+    wave(bear.arms[0],-1,.48*surprise);
+    wave(bear.arms[1],1,.44*move+.7*surprise);
 
-    fox.head.rotation.set(.04-.12*check+.08*surprise*laugh, -.14+.22*miss, -.045*breathe+.37*miss);
+    fox.head.rotation.set(.04-.12*check+.08*surprise*laugh, -.14, -.045*breathe);
     fox.grin(surprise > .6);
     tail.rotation.z = .23*Math.sin(time*3.5) + .36*check;
     wave(fox.arms[0],-1,.38*surprise+.39*check);
     wave(fox.arms[1],1,.16+.29*surprise+.43*check);
 
-    panda.head.rotation.set(.15+.05*breathe+.1*laugh*surprise, .31*file+.34*miss*Math.sin(time*13), -.15*file);
+    panda.head.rotation.set(.15+.05*breathe+.1*laugh*surprise, .31*file, -.15*file);
     panda.plume.rotation.z = -.22*file+.06*breathe;
     panda.body.position.y = 1.56+.38*check+.075*surprise*Math.abs(laugh);
     panda.grin(surprise > .72);

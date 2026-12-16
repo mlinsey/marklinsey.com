@@ -7,13 +7,13 @@ window.TsukiPlots = (() => {
     tsukiland: ['TsukiLand', 'Overlook Square', '#4e8f84', 'I wanted you to meet my projects the way Tsuki meets a new neighborhood. On foot, nose down, stopping at every interesting door.'],
     blog: ['The Gazette', 'Press Garden', '#bb604f', 'This is where I write about making things, especially the bits that go sideways. Tsuki, can I quote you for the morning edition?'],
     ebb: ['Ebb', 'Tidewatch Pier', '#0e8fa3', 'A daily weigh-in bobs up and down like a buoy. I built Ebb, my private iPhone journal, to see which way the tide is going.'],
-    launchmas: ['Launchmas', 'Holly Lane', '#b74a3c', 'I call my series of project launches Launchmas. I’ve wrapped up three of them for you. Tsuki, leave the ribbons on until they get here.'],
+    launchmas: ['Launchmas', 'Holly Lane', '#b74a3c', 'I call my series of project launches Launchmas. Here are three stops on the tour. Tsuki, you can pick the first one.'],
     github: ['The Source Well', 'Octopus Spring', '#79819f', 'Curious how I got a whole town into your browser? Drop the bucket. You can read the code for the windmill, the well and Tsuki.'],
     'lantern-reader': ['Lantern Reader', 'Lamplighter’s Walk', '#d09446', 'My news reader lets you set the rules in plain English. Tsuki tried “More local news.” Then “By local I mean this tree.”'],
     'lantern-podcasts': ['Lantern Podcasts', 'Listening Grove', '#6b91ab', 'I make daily podcasts for people who follow one subject closely. Five stories and five reactions before your coffee gets cold.'],
     lanternos: ['LanternOS', 'Quiet Garden', '#93a376', 'Ever unlock your phone to check the weather and forget why you picked it up? My Android launcher asks what you came to do.'],
     lens: ['Lens', 'Picture Palace', '#7b9c9f', 'I open YouTube to learn to sew a pocket. Ten dog videos later, I still have no pocket. I built Lens to hide clips that don’t help.'],
-    crossboard: ['Crossboard', 'Dropstone Court', '#aa785b', 'The bear plays chess, the fox plays shogi, and the panda’s waiting to play xiangqi. Watch whose side that knight ends up on, Tsuki.'],
+    crossboard: ['Crossboard', 'Dropstone Court', '#aa785b', 'The bear plays chess, the fox plays shogi, and the panda’s waiting to play xiangqi. A captured knight can switch sides, Tsuki.'],
     commander: ['Commander', 'Bugler’s Green', '#a76150', '“Squad, go collect that scrap!” I made a strategy game you can play by voice. Tsuki can get eight robots moving with one bark.'],
     crash: ['Crash School', 'Tinker Quad', '#ce925e', 'To understand what I’m asking Ownthread to do, I gave myself fashion homework. I take courses in AI and robotics too. AI grades me.'],
     bench: ['Ownbench', 'Judges’ Yard', '#8b9aa3', 'Will a coding agent push back if I give it lousy advice? I hide a bad suggestion in a review of real work and see who takes the bait.'],
@@ -29,7 +29,7 @@ window.TsukiPlots = (() => {
     return Math.abs(across) <= halfWidth + pad && along >= back - pad && along <= front + pad;
   }
 
-  // A souvenir of each project on the side opposite its playable exhibit.
+  // A souvenir of each project on the side opposite its exhibit.
   // Other stops integrate their props directly into the building.
   function surrounds(group, mark, block) {
     const { G, B, C, S, N, PL, art, rect, line, disc, anim, batchScenery } = window.Kit;

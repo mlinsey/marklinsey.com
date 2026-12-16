@@ -492,7 +492,7 @@ window.Town = (() => {
       return 3.6;
     },
 
-    // A lacquered tournament pavilion behind the playable board.
+    // A lacquered tournament pavilion behind the board.
     crossboard(lot, mark, reserve) {
       const g = G(lot, 0, 0, -1.45);
       const jade = '#17454a', oxblood = '#983b2b', gilt = '#ffc359';

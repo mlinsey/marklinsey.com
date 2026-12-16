@@ -447,13 +447,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     block(-1.35, -2.3, 2, true);
     block(1.35, -2.3, 2, true);
-    // Where a builder leaves one side open the playable exhibit
+    // Where a builder leaves one side open the exhibit
     // registers its own footprint farther forward.
     if (!['lens', 'lanternos', 'bench', 'ebb', 'launchmas'].includes(mark.id)) block(-2.5, 1.7, 0.9);
     if (mark.id !== 'ownthread') block(2.5, 1.7, 0.9);
     mark.exhibit = Object.hasOwn(window.TsukiExhibits, mark.id)
       ? window.TsukiExhibits[mark.id](g, block) : {tick() {}};
-    mark.exhibit.tick(0, 0);
+    mark.exhibit.tick(-1, 0);
     const focus = mark.exhibit.focus;
     if (focus) {
       const dx = x + nz * focus.x + nx * focus.z - mark.sx;
@@ -834,7 +834,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       spottedAt = clock;
       wantsToNoseBall = !target;
       actor?.bark();
-      if (audio?.state === 'running') chirp('woof');
+      if (audio?.state === 'running') playBark();
       announcement.textContent = 'Tsuki spots the tennis ball!';
     }
     ballGazeYaw = clamp(yaw, -.95, .95);
@@ -848,7 +848,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
   }
   function canThrowBall() {
-    return !run && throwTime >= 1 && player.grounded;
+    return throwTime >= 1 && player.grounded;
   }
   function tossBall() {
     if (!canThrowBall()) return false;
@@ -957,16 +957,16 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // ---------- state ----------
 
   let greeting = false;
-  const startPose = { x: entrance.x - 6.6*Math.sin(entrance.heading), z: entrance.z + 6.6*Math.cos(entrance.heading), y: 0, vx: 0, vz: 0, vy: 0, grounded: true, heading: entrance.heading + Math.PI - .31, step: 0, land: 0, speed: 0, idle: 0, sit: 0, stay: false };
+  const startPose = { x: entrance.x - 6.6*Math.sin(entrance.heading), z: entrance.z + 6.6*Math.cos(entrance.heading), y: 0, vx: 0, vz: 0, vy: 0, grounded: true, heading: entrance.heading + Math.PI - .31, step: 0, land: 0, speed: 0, idle: 0, sit: 0 };
   const player = {...startPose};
-  const cam = { yaw: entrance.heading, hold: 0, face: null, lift: 0, shift: 0, dist: 9, look: 1.5 };
+  const cam = { yaw: entrance.heading, hold: 0, face: null, lift: 0, dist: 9, look: 1.5 };
   const keys = new Set();
-  const state = { player, cam, camera, actor, marks, facts: FACTS, found, active: null, target: null, toy: null, solids, height };
+  const state = { player, cam, camera, actor, marks, facts: FACTS, found, active: null, target: null, solids, height };
   let target = null;
   let arrivalYaw = null;
   let focusOnArrive = null;
   let active = null;
-  let toast = null;
+  let findUntil = 0;
   let moved = false;
   let clock = 0;
   let last = 0;
@@ -1031,12 +1031,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     overlay.append(button);
     mark.button = button;
   }
-  // Generate the guide when opened so the stamps reflect this walk’s discoveries.
   const guide = $('#guide');
   const activities = {
     ownthread: 'Design your own clothes', blog: 'Stories from the workshop',
     beanmap: 'Find a café by its beans', tsukiland: 'Explore the miniature town',
-    ebb: 'Read the trend in a week of waves', launchmas: 'Unwrap my launches', github: 'Read the town’s code',
+    ebb: 'A private weight journal', launchmas: 'A series of project launches', github: 'Read the town’s code',
     'lantern-reader': 'Set your own news rules', 'lantern-podcasts': 'Listen to a daily briefing',
     lanternos: 'A quieter Android home', lens: 'Stay on topic on YouTube',
     crossboard: 'Play chess against shogi', commander: 'Lead a squad by voice',
@@ -1147,9 +1146,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       for (const mark of zoneMarks) {
         const stamp = window.Paintings.painting(mark);
         stamp.setAttribute('aria-hidden', 'true');
-        const found = mark.exhibit.egg?.found;
         const caption = el('span', {}, [el('strong', {text: mark.name}),
-          el('small', {text: found ? mark.exhibit.egg.title : activities[mark.id] || mark.area})]);
+          el('small', {text: activities[mark.id] || mark.area})]);
         const link = el('a', {href: '#' + mark.id, 'data-stop':mark.id}, [stamp, caption]);
         const pinpoint = () => pin(mark.x, mark.z, mark.group.position.y + mark.tall);
         link.addEventListener('mouseenter', pinpoint);
@@ -1170,28 +1168,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const speechTime = () => clock * 1000;
   const dialogueHoldMs = 2200;
   let typing = null, holdUntil = Infinity;
-  const introduced = new Set();
-  let firstIntro = false;
-  function firstIntroduction(id) {
-    if (introduced.has(id)) return false;
-    introduced.add(id);
-    const key = 'home.tsuki.intro.' + id;
-    try {
-      if (sessionStorage.getItem(key) === '1') return false;
-      sessionStorage.setItem(key, '1');
-    } catch { /* Remember this visit in memory when storage is blocked. */ }
-    return true;
-  }
-  // The same clock covers the last word's pause and instant text's reading time.
-  function canStartToy() {
-    return !talk.classList.contains('welcome') && (!firstIntro || speechTime() >= holdUntil);
-  }
   const find = $('#find');
   const announcement = $('#town-announcement');
   function showTalk(mark) {
-    // Count a project when its dialogue actually appears, even if we entered
-    // its courtyard earlier during the welcome.
-    firstIntro = !!mark?.exhibit.toy && firstIntroduction(mark.id);
     const mouth = el('span', {class: 'mark-mouth'});
     const badge = el('div', {class: 'speaker mark-portrait', 'aria-hidden': 'true'}, [mouth]);
     const line = el('span', {class: 'spoken'});
@@ -1299,11 +1278,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const pause = /[.!?][”’"]?$/.test(word) ? 390 : /[,;:—]$/.test(word) ? 150 : 45;
     typing.next = now + duration + pause;
   }
-  const held = [];
   function showFind(title, text) {
     find.replaceChildren(el('small', {class: 'find-speaker', text: speakerName}), el('strong', {text: title}), el('span', {text}));
     find.hidden = false;
-    toast = { until: clock + 7, note: [title, text] };
+    findUntil = clock + 7;
   }
   function landmarkBody(mark) {
     const bodyEl = el('div', { class: 'talk-body' });
@@ -1315,30 +1293,15 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     const links = [...(mark.links || [])];
     if (mark.id === 'blog') links.unshift(...SITE.posts.slice(0, 3).map((post) => ({ label: post.title, url: post.url })));
-    if (mark.exhibit.egg?.found && mark.exhibit.destinations) {
+    if (mark.exhibit.destinations) {
       for (const id of mark.exhibit.destinations) {
         const stop = marks.find(other => other.id === id);
         if (stop) links.push({label: 'Visit ' + stop.name, url: '#' + id});
       }
     }
     if (links.length) bodyEl.append(el('p', { class: 'talk-links' }, links.map((l) => linkTo(l.label, l.url, 'btn'))));
-    else if (!mark.items && !mark.exhibit.destinations)
-      bodyEl.append(el('p', { class: 'talk-note', text: mark.id === 'ebb' ? 'Private app · Sample readings' : 'No public link yet.' }));
-    const {toy, egg} = mark.exhibit;
-    if (egg && !egg.found) {
-      const visit = el('button', { class: 'btn visit', type: 'button',
-        text: toy ? 'Play here' : 'Find the secret' });
-      visit.addEventListener('click', () => {
-        const spot = local(mark, egg);
-        cam.hold = 0;
-        focusOnArrive = null;
-        setTarget(spot.x, spot.z);
-        visit.blur();
-      });
-      const row = bodyEl.querySelector('.talk-links');
-      if (row) row.prepend(visit);
-      else bodyEl.prepend(el('p', {class: 'talk-links'}, [visit]));
-    }
+    else if (!mark.items)
+      bodyEl.append(el('p', { class: 'talk-note', text: mark.id === 'ebb' ? 'Private iPhone app' : 'No public link yet.' }));
     return bodyEl;
   }
   function focusProjectLink() {
@@ -1356,12 +1319,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       return;
     }
     const welcoming = talk.classList.contains('welcome');
-    if (run) endToy();
     if (active) active.button.classList.remove('is-near');
     active = mark;
     state.active = mark;
     if (mark) {
       mark.button.classList.add('is-near');
+      // The exhibit moves on its own, without taking over the walk.
+      mark.enteredAt ??= clock;
+      if (reducedMotion) mark.exhibit.tick(6, 0);
       // Walking through a courtyard doesn't cut off Mark's introduction.
       if (requested || !welcoming) showTalk(mark);
     } else {
@@ -1379,10 +1344,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       // Storage can be blocked; finds then last for this visit only.
     }
     updateHud();
-    const note = ['Bone ' + found.size + '/' + FACTS.length + (found.size === FACTS.length ? ' · Every bone found!' : ' · Look what you two dug up'), FACTS[index].fact];
-    // A toy keeps the screen to itself; the bone waits its turn.
-    if (run?.state === 'playing') held.push(note);
-    else showFind(...note);
+    showFind('Bone ' + found.size + '/' + FACTS.length + (found.size === FACTS.length ? ' · Every bone found!' : ' · Look what you two dug up'), FACTS[index].fact);
   }
 
   // ---------- getting about ----------
@@ -1392,7 +1354,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const walkingPath = window.TsukiPaths(town, townEdge, solids);
   function setTarget(x, z, face, guided = false) {
     wantsToNoseBall = false;
-    glance = null;
     cam.face = null;
     const path = walkingPath(player, {x, z});
     target = path.length ? { x, z, path, face, guided, stuck: 0 } : null;
@@ -1430,170 +1391,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
   }
 
-  // Plot coordinates: x across the doorstep, z out towards the promenade.
-  const local = (mark, p) => ({ x: mark.x + mark.nz * p.x + mark.nx * p.z, z: mark.z - mark.nx * p.x + mark.nz * p.z });
-  // Aim at the result of a discovery, which can be metres from the trigger.
-  function faceExhibit(mark, near, skew = 0) {
-    const focus = mark.exhibit.focus;
-    if (!focus || cam.hold || reducedMotion) return;
-    const f = local(mark, focus);
-    cam.face = Math.atan2(f.x - player.x, player.z - f.z) + skew;
-    if (target && near && Math.hypot(target.x - near.x, target.z - near.z) < 2.5) {
-      target.face = Math.atan2(f.x - target.x, target.z - f.z);
-    }
-  }
-  let sharedDiscovery = false;
-  let glance = null;
-  function discover(mark) {
-    const egg = mark.exhibit.egg;
-    const spot = local(mark, egg);
-    egg.found = true;
-    if (mark === active) {
-      if (mark.exhibit.destinations) talk.querySelector('.talk-body')?.replaceWith(landmarkBody(mark));
-      else talk.querySelector('.visit')?.remove();
-    }
-    egg.reveal();
-    if (!sharedDiscovery && active === mark) {
-      glance = { mark, started: null };
-    } else {
-      actor?.notice('sniff', spot.x, spot.z);
-    }
-    faceExhibit(mark, spot, mark.exhibit.toy?.skew);
-    if (reducedMotion) mark.exhibit.tick(0, 12);
-  }
-
-  // ---------- toys: a few discoveries are tiny games ----------
-
-  // An exhibit's toy has a fixed heading, start(api), update(dt, io), optional pose(dt)
-  // and stop(reason), where reason is 'win', 'skip' or 'cancel'. Its optional
-  // spots are plot-local places to walk to, each looking at (lx, lz).
-  // api.win(line) holds the winning line for a beat, then runs the ordinary
-  // discovery.
-  const toyCard = $('#toy');
-  const markerCue = $('#marker-cue');
-  const touchControls = matchMedia('(hover: none) and (pointer: coarse)');
-  const playedKey = 'home.tsuki.hasPlayed';
-  let hasPlayed = false;
-  try {
-    hasPlayed = localStorage.getItem(playedKey) === '1';
-  } catch { /* Keep the cue state in memory when storage is unavailable. */ }
-  markerCue.addEventListener('click', event => {
-    if (!active?.exhibit.toy || !canStartToy() || (event.detail && suppressClick)) return;
-    const spot = local(active, active.exhibit.egg);
-    setTarget(spot.x, spot.z);
-    focusOnArrive = null;
-  });
-  const toyParts = { heading: $('#toy-heading'), line: $('#toy-line'), meter: $('#toy-meter'), fill: $('#toy-meter span'), buttons: $('#toy-buttons') };
-  const WIN_BEAT = 1.5;
-  let run = null;
-  let pendingBarks = 0;
-  let barkTime = 0;
-  const publishToy = () => {
-    state.toy = run ? { id: run.mark.id, state: run.state, spots: run.spots.map(({x, z}) => ({x, z})) } : null;
-    stage.classList.toggle('game-on', run?.state === 'playing');
-  };
-  function startToy(mark) {
-    if (!canStartToy()) return;
-    if (!hasPlayed) {
-      hasPlayed = true;
-      try {
-        localStorage.setItem(playedKey, '1');
-      } catch { /* This visit still remembers the first game. */ }
-    }
-    const toy = mark.exhibit.toy;
-    const spots = (toy.spots || []).map(p => ({ ...local(mark, p), look: local(mark, {x: p.lx, z: p.lz}) }));
-    const mine = { mark, toy, spots, state: 'playing', beat: -1 };
-    run = mine;
-    const live = (fn) => (...args) => (run === mine && mine.state === 'playing' && mine.beat < 0 ? fn(...args) : undefined);
-    const say = (line) => {
-      toyParts.line.textContent = line;
-      announcement.textContent = line;
-    };
-    const api = {
-      reduced: reducedMotion,
-      say: live(say),
-      meter: live((fraction) => { toyParts.fill.style.width = Math.round(clamp(fraction, 0, 1) * 100) + '%'; }),
-      buttons: live((list) => toyParts.buttons.replaceChildren(...list.map(({ label, name, press }) => {
-        const button = el('button', { type: 'button', class: 'toy-btn', 'aria-label': name, text: label });
-        const choose = live(press);
-        button.addEventListener('click', (event) => {
-          choose(button);
-          if (event.detail) button.blur();
-        });
-        return button;
-      }))),
-      walkTo: live((i) => {
-        const spot = mine.spots[i];
-        setTarget(spot.x, spot.z, Math.atan2(spot.look.x - spot.x, spot.z - spot.look.z));
-        focusOnArrive = null;
-      }),
-      halt: live(() => { target = null; focusOnArrive = null; player.vx = player.vz = 0; }),
-      sniff: live((i) => actor?.notice('sniff', mine.spots[i].look.x, mine.spots[i].look.z)),
-      look: live(() => faceExhibit(mark)),
-      stay: live((on) => { player.stay = on; }),
-      sound: live((kind) => chirp(kind)),
-      // Resolves true once a shout into the microphone counts as a bark.
-      listen: live(() => listen(mine)),
-      win: live((line) => {
-        say(line);
-        mine.beat = WIN_BEAT;
-      }),
-    };
-    // A note already showing waits for the toy too.
-    if (toast) {
-      held.unshift(toast.note);
-      toast = null;
-      find.hidden = true;
-    }
-    toyCard.dataset.game = mark.id;
-    toyParts.heading.textContent = toy.heading;
-    toyParts.buttons.replaceChildren();
-    toyParts.meter.hidden = !toy.meter;
-    api.meter(0);
-    toyCard.hidden = false;
-    faceExhibit(mark, local(mark, mark.exhibit.egg), toy.skew);
-    toy.start(api);
-    announcement.textContent = mark.name + '. ' + toy.heading + ' ' + toyParts.line.textContent;
-    publishToy();
-  }
-  function finishToy(reason) {
-    stopListening();
-    run.toy.stop(reason);
-    run.state = 'done';
-    if (reason === 'skip') announcement.textContent = 'Skipped.';
-    player.stay = false;
-    toyCard.hidden = true;
-    publishToy();
-    discover(run.mark);
-  }
-  // Once a toy is won, its win beat is only a pause: skipping or leaving keeps the win.
-  function skipToy() {
-    if (run?.state === 'playing') finishToy(run.beat >= 0 ? 'win' : 'skip');
-  }
-  // Leaving the plot puts a game in progress back as it was.
-  function endToy() {
-    if (run.state === 'playing' && run.beat >= 0) {
-      finishToy('win');
-      cam.face = null; // She is walking away; don't turn back to the exhibit.
-    }
-    stopListening();
-    if (run.state === 'playing') run.toy.stop('cancel');
-    run = null;
-    player.stay = false;
-    toyCard.hidden = true;
-    publishToy();
-    if (held.length && !toast) showFind(...held.shift());
-  }
-  $('#toy-skip').addEventListener('click', (event) => {
-    skipToy();
-    if (event.detail) event.currentTarget.blur();
-  });
-
   // ---------- Tsuki's voice ----------
 
   // Short synthesized sounds, made only after the visitor presses something.
+  let barkTime = 0;
   let audio = null;
-  function chirp(kind) {
+  function playBark() {
     try {
       audio ||= new (window.AudioContext || window.webkitAudioContext)();
       if (audio.state === 'suspended') audio.resume().catch(() => {});
@@ -1604,130 +1407,46 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const now = audio.currentTime;
     const out = audio.createGain();
     out.connect(audio.destination);
-    const tone = (type, from, to, start, length, level) => {
-      const osc = audio.createOscillator();
-      const gain = audio.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(from, now + start);
-      osc.frequency.exponentialRampToValueAtTime(to, now + start + length);
-      gain.gain.setValueAtTime(0.0001, now + start);
-      gain.gain.exponentialRampToValueAtTime(level, now + start + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + start + length);
-      osc.connect(gain);
-      gain.connect(out);
-      osc.start(now + start);
-      osc.stop(now + start + length + 0.02);
-      return osc;
-    };
-    if (kind === 'woof') {
-      // A chesty "wuf": a falling buzz through a closing mouth filter, with a breathy onset.
-      const pitch = 0.92 + Math.random() * 0.16;
-      const mouth = audio.createBiquadFilter();
-      mouth.type = 'lowpass';
-      mouth.Q.value = 6;
-      mouth.frequency.setValueAtTime(1900, now);
-      mouth.frequency.exponentialRampToValueAtTime(420, now + 0.17);
-      mouth.connect(out);
-      out.gain.value = 0.55;
-      const osc = audio.createOscillator();
-      const gain = audio.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(330 * pitch, now);
-      osc.frequency.exponentialRampToValueAtTime(520 * pitch, now + 0.03);
-      osc.frequency.exponentialRampToValueAtTime(150 * pitch, now + 0.19);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.22, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
-      osc.connect(gain);
-      gain.connect(mouth);
-      osc.start(now);
-      osc.stop(now + 0.23);
-      const noise = audio.createBufferSource();
-      const buffer = audio.createBuffer(1, Math.round(audio.sampleRate * 0.08), audio.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
-      noise.buffer = buffer;
-      const breath = audio.createGain();
-      breath.gain.value = 0.08;
-      noise.connect(breath);
-      breath.connect(mouth);
-      noise.start(now);
-    } else if (kind.startsWith('horn')) {
-      const pitch = [392, 494, 587, 494][Number(kind.slice(4))];
-      out.gain.value = .45;
-      tone('triangle', pitch * .98, pitch, 0, .24, .16);
-      tone('sine', pitch * 2, pitch * 2, 0, .17, .045);
-    } else if (kind === 'hoo') {
-      out.gain.value = 0.5;
-      tone('sine', 420, 380, 0, 0.22, 0.12);
-      tone('sine', 380, 330, 0.26, 0.34, 0.12);
-    } else if (kind === 'ding') {
-      out.gain.value = 0.4;
-      tone('triangle', 784, 784, 0, 0.3, 0.1);
-      tone('triangle', 1175, 1175, 0.11, 0.42, 0.09);
-    }
+    // A chesty "wuf": a falling buzz through a closing mouth filter, with a breathy onset.
+    const pitch = 0.92 + Math.random() * 0.16;
+    const mouth = audio.createBiquadFilter();
+    mouth.type = 'lowpass';
+    mouth.Q.value = 6;
+    mouth.frequency.setValueAtTime(1900, now);
+    mouth.frequency.exponentialRampToValueAtTime(420, now + 0.17);
+    mouth.connect(out);
+    out.gain.value = 0.55;
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(330 * pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(520 * pitch, now + 0.03);
+    osc.frequency.exponentialRampToValueAtTime(150 * pitch, now + 0.19);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.22, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
+    osc.connect(gain);
+    gain.connect(mouth);
+    osc.start(now);
+    osc.stop(now + 0.23);
+    const noise = audio.createBufferSource();
+    const buffer = audio.createBuffer(1, Math.round(audio.sampleRate * 0.08), audio.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+    noise.buffer = buffer;
+    const breath = audio.createGain();
+    breath.gain.value = 0.08;
+    noise.connect(breath);
+    breath.connect(mouth);
+    noise.start(now);
   }
-  function bark(voiced = true) {
+  function bark() {
     if (barkTime > 0.12) return;
     barkTime = 0.34;
-    pendingBarks++;
     actor?.bark();
     if (!target?.ballChase && Math.hypot(player.x - ball.position.x, player.z - ball.position.z) < 2.75) tossBall();
     scatterDucks();
-    if (voiced) chirp('woof');
-  }
-  // The opt-in microphone: a loud moment counts as a bark, once a second.
-  let mic = null;
-  async function listen(mine) {
-    if (mic) return true;
-    let stream = null;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } });
-      if (run !== mine || mine.state !== 'playing' || document.hidden) {
-        for (const track of stream.getTracks()) track.stop();
-        if (run === mine && mine.state === 'playing') restartWithoutMic();
-        return false;
-      }
-      audio ||= new (window.AudioContext || window.webkitAudioContext)();
-      if (audio.state === 'suspended') audio.resume().catch(() => {});
-      const source = audio.createMediaStreamSource(stream);
-      const analyser = audio.createAnalyser();
-      analyser.fftSize = 1024;
-      source.connect(analyser);
-      mic = { stream, source, analyser, data: new Float32Array(analyser.fftSize), armed: false };
-      return true;
-    } catch (err) {
-      // Permission may already be granted when setup fails; never leave the microphone open.
-      if (stream) for (const track of stream.getTracks()) track.stop();
-      return false;
-    }
-  }
-  // A shout counts once it rises out of a quiet room; staying loud does not repeat it.
-  function hearShout() {
-    if (!mic) return;
-    mic.analyser.getFloatTimeDomainData(mic.data);
-    let sum = 0;
-    for (const sample of mic.data) sum += sample * sample;
-    const level = Math.sqrt(sum / mic.data.length);
-    if (level < 0.05) mic.armed = true;
-    else if (mic.armed && level > 0.25) {
-      mic.armed = false;
-      bark(false);
-    }
-  }
-  function stopListening() {
-    if (!mic) return;
-    for (const track of mic.stream.getTracks()) track.stop();
-    mic.source.disconnect();
-    mic = null;
-  }
-  // A hidden tab never keeps the microphone. A won toy just finishes its win beat on return;
-  // otherwise the toy starts over where it stands, offering the mic again.
-  function restartWithoutMic() {
-    if (run.beat >= 0) return stopListening();
-    const mark = run.mark;
-    endToy();
-    startToy(mark);
+    playBark();
   }
   for (const button of document.querySelectorAll('[data-bark]')) {
     button.addEventListener('click', (event) => {
@@ -1751,7 +1470,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     let pursuitSpeed = SPRINT_SPEED;
     const byHand = ix || iz;
     if (byHand || target || !player.grounded) arrivalYaw = null;
-    if ((byHand && glance?.started != null) || !player.grounded) glance = null;
     if (byHand) {
       cam.face = null;
       target = null;
@@ -1851,7 +1569,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       player.heading += angle(want - player.heading) * (1 - Math.exp(-12 * dt));
     }
     player.idle = player.speed > 0.3 || !player.grounded ? 0 : player.idle + dt;
-    player.sit += ((player.idle > 1.6 || (player.stay && player.speed < .3) ? 1 : 0) - player.sit) * (1 - Math.exp(-8 * dt));
+    player.sit += ((player.idle > 1.6 ? 1 : 0) - player.sit) * (1 - Math.exp(-8 * dt));
 
     const floor = height(player.x, player.z);
     if (player.grounded) {
@@ -1868,41 +1586,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     player.land = Math.max(0, player.land - dt);
 
-    // A shortcut can cross other yards. Save their project cards and
-    // games for a deliberate visit instead of interrupting this trip.
+    // Pass through other yards without opening their project cards on a guided walk.
     const visiting = m => !target?.guided || m.id === target.landmarkId;
     const nearest = active && visiting(active) && plots.contains(active, player.x, player.z, .18) ? active :
       marks.find(m => visiting(m) && plots.contains(m, player.x, player.z)) || null;
     setActive(nearest, !!nearest && target?.landmarkId === nearest.id);
     noticeBall(byHand);
-    if (active?.exhibit.egg && !target?.guided) {
-      const egg = active.exhibit.egg;
-      const {x, z} = local(active, egg);
-      if (!egg.found && !run && Math.hypot(player.x - x, player.z - z) < 2.1) {
-        // A toy plot plays its little game first; finishing it discovers.
-        if (active.exhibit.toy) startToy(active);
-        else discover(active);
-      }
-      // Keep an interrupted reveal with its exhibit until the player sees the payoff.
-      if (egg.found && !egg.spoken && (!egg.lineReady || egg.lineReady())) {
-        showFind(egg.title, egg.line);
-        egg.spoken = true;
-      }
-    }
-    hearShout();
-    pendingBarks = Math.min(pendingBarks, 3);
-    if (run?.state === 'playing' && run.beat >= 0) {
-      if ((run.beat -= dt) < 0) finishToy('win');
-    } else if (run?.state === 'playing') {
-      const io = { moving: byHand || !!target || !player.grounded || player.speed > .5, barks: pendingBarks, near: -1 };
-      let best = 0.95;
-      run.spots.forEach((spot, i) => {
-        const d = Math.hypot(spot.x - player.x, spot.z - player.z);
-        if (d < best) { best = d; io.near = i; }
-      });
-      run.toy.update(dt, io);
-    }
-    pendingBarks = 0;
     barkTime = Math.max(0, barkTime - dt);
     if (nearest && focusOnArrive === nearest.id && !target) {
       focusOnArrive = null;
@@ -1911,31 +1600,16 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     FACTS.forEach((fact, index) => {
       if (!found.has(index) && Math.hypot(fact.x - player.x, fact.z - player.z) < 1.3) collect(index);
     });
-    if (toast && clock > toast.until) {
-      toast = null;
+    if (findUntil && clock > findUntil) {
+      findUntil = 0;
       find.hidden = true;
-      if (held.length) showFind(...held.shift());
     }
     updateSpeech();
-
-    // On the first reveal she shares a three-quarter look with the visitor,
-    // then turns back to what she found. The follow camera stays in their hands.
-    if (glance && active !== glance.mark) glance = null;
-    if (glance && glance.started === null && !byHand && !target && player.speed < .3 && player.grounded) {
-      sharedDiscovery = true;
-      glance.started = clock;
-      glance.from = player.heading;
-      glance.toward = Math.atan2(camera.position.x - player.x, player.z - camera.position.z) - .58;
-      const focus = local(active, active.exhibit.focus || active.exhibit.egg);
-      glance.back = Math.hypot(focus.x - player.x, focus.z - player.z) > .15
-        ? Math.atan2(focus.x - player.x, player.z - focus.z) : active.yaw;
-      actor?.notice('discover', player.x, player.z);
-    }
 
     // Drift toward the walk direction unless the player is looking around.
     cam.hold = Math.max(0, cam.hold - dt);
     const walking = player.speed > 0.6;
-    if (cam.face !== null && !cam.hold && !glance) {
+    if (cam.face !== null && !cam.hold) {
       const diff = angle(cam.face - cam.yaw);
       cam.yaw += diff * (reducedMotion ? 1 : 1 - Math.exp(-4 * dt));
       if (Math.abs(diff) < .01 || reducedMotion) cam.face = null;
@@ -2000,14 +1674,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     // Level out in the air, then meet the landing slope paws first.
     if (!player.grounded) slope.setFromUnitVectors(up, normal.lerp(up,smooth(0,.8,lift)).normalize());
     if (actor) actor.pose(player, dt, {gazeYaw: greeting ? -.31 : gazeYaw, greeting, butterfly, normal});
-    if (glance && glance.started !== null) {
-      const t = clock - glance.started;
-      const turn = angle(glance.toward - glance.from);
-      if (reducedMotion) player.heading = t < 1.04 ? glance.toward : glance.back;
-      else player.heading = glance.from + turn * smooth(0, .42, t)
-        + angle(glance.back - glance.toward) * smooth(1.04, 1.6, t);
-      if (t >= 1.6) glance = null;
-    }
     hero.rotation.set(0, Math.PI - player.heading, 0);
     hero.quaternion.premultiply(slope);
     if (actor) {
@@ -2101,21 +1767,15 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     // Widen the lens as a dialogue fills the screen. Leave more space around the
     // entrance gate than a courtyard exhibit, and keep Tsuki's paws above the text.
     const panelTop = talk.offsetTop;
-    const dialogOpen = !talk.hidden && run?.state !== 'playing';
+    const dialogOpen = !talk.hidden;
     const baseField = portrait ? 62 : 50;
     // Leave headroom for the referee and fit both captains beside the board.
     const court = active?.id === 'crossboard' && !cam.hold;
     const extraRoom = talk.classList.contains('welcome') ? .04 : court && !portrait ? .11 : .25;
     const room = dialogOpen ? clamp(panelTop / cssH + extraRoom, portrait ? .72 : .58, 1) : 1;
-    const card = court && run?.state === 'playing' ? toyCard.getBoundingClientRect() : null;
-    // A short, wide screen leaves a column next to the controls. Square
-    // windows use the full-width phone card, so measure the available space.
-    const beside = card && cssH <= 540 && card.right < cssW * .55;
-    const viewWidth = beside ? cssW - card.right : cssW;
-    const below = card && !beside && card.right > cssW * .44 ? Math.max(0, card.bottom - cssH * .26) : 0;
     const halfField = Math.tan(baseField * Math.PI / 360) / room;
     const walkingField = 2 * Math.atan(court
-      ? Math.max(halfField + below / cssH, .35 * cssH / viewWidth) : halfField) * 180 / Math.PI;
+      ? Math.max(halfField, .35 / camera.aspect) : halfField) * 180 / Math.PI;
     // Fit the gate above her ears even when a short landscape viewport
     // gives the dialogue half the stage. Width constrains the sign on phones.
     const greetingRoom = dialogOpen ? Math.min(1, panelTop / cssH + .04) : 1;
@@ -2129,11 +1789,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     v.set(player.x, player.y, player.z).project(camera);
     const footY = (.5 - v.y*.5)*cssH + (camera.view?.enabled ? camera.view.offsetY : 0);
     const pawRoom = T.MathUtils.lerp(28, Math.min(28, cssH * .034) + cssH * .042, portraitMix);
-    const want = dialogOpen ? Math.max(0, footY - panelTop + pawRoom) : -below;
-    const shift = beside ? -card.right / 2 : 0;
+    const want = dialogOpen ? Math.max(0, footY - panelTop + pawRoom) : 0;
     cam.lift += (want - cam.lift) * ease;
-    cam.shift += (shift - cam.shift) * ease;
-    camera.setViewOffset(cssW, cssH, cam.shift, cam.lift, cssW, cssH);
+    camera.setViewOffset(cssW, cssH, 0, cam.lift, cssW, cssH);
     camera.updateMatrixWorld();
     revealPlayer();
     bridge.reveal(camera.position, player);
@@ -2197,17 +1855,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       style.width = 5.6 * span + 'px';
       style.height = h + 'px';
     }
-    if (!hasPlayed && touchControls.matches && active?.exhibit.toy && canStartToy()) {
-      const spot = local(active, active.exhibit.egg);
-      v.set(spot.x, height(spot.x, spot.z) + 0.04, spot.z).project(camera);
-      markerCue.hidden = v.z < -1 || v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1;
-      if (!markerCue.hidden) {
-        markerCue.style.left = (v.x + 1) * cssW / 2 + 'px';
-        markerCue.style.top = (1 - v.y) * cssH / 2 + 'px';
-      }
-    } else if (!markerCue.hidden) {
-      markerCue.hidden = true;
-    }
   }
   let frames = 0;
   function lightAt(x, z) {
@@ -2222,11 +1869,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     for (const mark of marks) {
       const distance = Math.hypot(mark.x - player.x, mark.z - player.z);
       mark.group.visible = distance < scene.fog.far + 17;
-      if (!reducedMotion && distance < 72) mark.exhibit.tick(clock, dt);
+      if (!reducedMotion && distance < 72) {
+        const elapsed = mark.enteredAt === undefined ? -1 : Math.min(6, clock - mark.enteredAt);
+        mark.exhibit.tick(elapsed, clock);
+      }
     }
     lightAt(player.x, player.z);
     if (!reducedMotion || !frames) for (const tick of ticks) tick(clock, dt);
-    if (run?.state === 'playing') run.toy.pose?.(dt);
     swimDucks(dt);
     pose(dt);
     frameCamera(dt);
@@ -2280,7 +1929,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     const onControl = event.target.closest && event.target.closest('a, button, summary');
     if (MOVE_KEYS.includes(key)) {
-      if (!event.repeat && key !== 'Shift' && key !== 'c') glance = null;
       keys.add(key);
       if (key.startsWith('Arrow')) event.preventDefault();
     } else if (key === ' ' && !onControl) {
@@ -2297,8 +1945,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       cam.hold = 2;
     } else if (key === 'b') {
       if (!event.repeat) bark();
-    } else if (key === 'x' && run?.state === 'playing') {
-      skipToy();
     } else if (key === 'Enter' && active && !onControl) {
       focusProjectLink();
       event.preventDefault();
@@ -2312,7 +1958,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   window.addEventListener('blur', () => keys.clear());
 
   const ray = new T.Raycaster();
-  const worldSurface = '#scene, .mark, #marker-cue';
+  const worldSurface = '#scene, .mark';
   let press = null;
   let mouse = null;
   let suppressClick = false;
@@ -2512,7 +2158,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     greeting = !from && !mill;
     arrival = clock;
     arrivalYaw = null;
-    glance = null;
     Object.assign(player, startPose);
     if (mill) Object.assign(player, {x:-29, z:25.5, heading:-2.07});
     else if (from) Object.assign(player, {x: from.sx, z: from.sz, y: height(from.sx, from.sz), heading: from.yaw});
@@ -2523,7 +2168,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     actor?.reset();
     cam.hold = 0;
     cam.offset = 0;
-    toast = null;
+    findUntil = 0;
     find.hidden = true;
     setActive(from || null, true);
     if (greeting) showTalk(null);
@@ -2549,7 +2194,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   window.addEventListener('hashchange', route);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      if (mic) restartWithoutMic();
       cancelAnimationFrame(frameId);
       frameId = null;
     } else begin();

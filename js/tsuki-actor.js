@@ -271,7 +271,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     } else if (current === 'sniff' && !busy) next = 'discover';
     else if (busy) next = current;
     else if (lastSpeed > .45) next = 'brake';
-    else if (!greeting && (player.idle > 3 || player.stay)) next = 'sit';
+    else if (!greeting && player.idle > 3) next = 'sit';
     play(next, reducedMotion ? 0 : .12);
     const playing = actions.get(current);
     if (playing) {

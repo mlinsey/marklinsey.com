@@ -8,13 +8,13 @@ Mark Linsey’s homepage. You are Tsuki the French bulldog, exploring a hilltop 
 - **Lantern Quarter:** Lantern Reader and Lantern Podcasts
 - **Workshop Row:** Crossboard and Launchmas
 
-Additional projects in `data/projects.json` can be hidden from public pages and the town with `"hidden": true` while keeping their source and toys intact.
+Additional projects in `data/projects.json` can be hidden from public pages and the town with `"hidden": true` while keeping their source and scenery intact.
 
 Follow the stone path under the arch to Espresso Map. Tap a wooden arrow or the picture hanging from it to follow the sign. The clock marks the turn into Workshop Row. The three hanging lanterns mark the turn into Lantern Quarter.
 
 The compass under the district name points toward a nearby project. Face the fence and it turns gold and shows you the project’s picture. Tap **Visit** to go straight to its doorstep.
 
-Choose **Projects** for a map of the town. Click a picture on the map or choose the project’s name below. **Play here** takes Tsuki to the game marker. Each discovery changes the project’s caption for the rest of the visit.
+Choose **Projects** for a map of the town. Click a picture on the map or choose the project’s name below.
 
 Take the bridge west to Lantern Quarter, passing the mill and waterfall. The northern road loops back through Main Street and Workshop Row. Open `index.html#mill-bridge` to start by the brook.
 
@@ -44,22 +44,16 @@ Static HTML, CSS, and JavaScript. Open `index.html` in a browser; there is no se
 | Mill, brook, bridge and mountains | `js/tsuki-mill.js`, `js/tsuki-river.js`, `js/tsuki-highlands.js` | nothing |
 | Town buildings | `js/tsuki-town.js` | nothing |
 | Crossboard’s bear, fox and panda | `js/tsuki-captains.js` | nothing |
-| Courtyard exhibits and toys | `js/tsuki-studio-*.js` | nothing |
+| Courtyard exhibits | `js/tsuki-studio-*.js` | nothing |
 | Directory and blog styling | `css/site.css` | nothing |
 
 `build.py` writes `js/data.js`, `cv.html`, `list.html`, `blog/*.html`, `assets/tsuki-file.js`, and `assets/town-file.js`. Those are committed, so the site can be served as plain files. Do not edit them by hand.
 
-## Toys
+## Exploring the town
 
-Fourteen plots across the full catalog have playable discoveries (eight are currently open in town, and the rest stay preserved behind `"hidden": true`). The first time Mark introduces each project in a tab, its game waits for him to finish and leaves time to read. Choose **Play here** during the introduction and Tsuki will walk to the marker and wait there. Walk away and the game stays closed. On a return visit in the same tab, the game can start as soon as Tsuki reaches the marker.
+Each courtyard shows a project description and its available links. Launchmas links directly to three other courtyards. The animated exhibits are scenery.
 
-- **Main Street:** Ownthread, Espresso Map, TsukiLand, The Gazette, Ebb
-- **Lantern Quarter:** Lantern Reader, Lantern Podcasts, LanternOS, Lens
-- **Workshop Row:** Crossboard, Commander, Crash School, Ownbench, Launchmas
-
-Ebb’s tide chart uses an illustrative week of readings. Launchmas wraps a sample of three public projects and opens shortcuts to their courtyards.
-
-An exhibit in `js/tsuki-studio-*.js` may return a `toy` beside its `egg`. When Tsuki reaches the brass marker, `js/tsuki.js` starts the toy and shows its card instead of revealing at once. Finishing it, or pressing Skip (`X`), runs the ordinary reveal. Leaving the plot puts the toy back. `B` or the Bark button makes Tsuki bark anywhere; toys listen for it.
+Sniff out eight bone-shaped biscuits to uncover notes about the projects. The browser saves progress locally when storage is available. Press **B** or tap **Bark** to make Tsuki bark.
 
 Outside the courtyards, stop beside the pond to watch the ducklings. Barking sends them toward the far bank. When Tsuki spots the tennis ball beside the fountain bench, she perks up. If you’re walking with the arrow keys, pause and she runs over to nose it. If you tapped a destination, she looks at the ball and keeps following your route. Bark beside the ball or tap it to throw it. Walking or choosing another destination interrupts the chase.
 

@@ -20,7 +20,7 @@ Each courtyard lets visitors play with the idea behind a real project.
 Use a mouse, keyboard or touchscreen. The game runs in a browser without a server.
 
 ## Capabilities and Constraints
-Support walking, camera orbit, discoveries, games, direct links and the plain directory. Keep rendering practical on small screens.
+Support walking, camera orbit, the bone hunt, direct links and the plain directory. Keep rendering practical on small screens.
 
 ## Brand Commitments
 Cute, whimsical, old-school adventure. Keep Tsuki’s real markings and expressive movement.

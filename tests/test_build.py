@@ -98,7 +98,7 @@ PUBLIC_LANDMARKS = [
 
 def test_visible_landmarks_match_public_lineup(site):
     assert [mark["id"] for mark in build.visible_landmarks(site)] == PUBLIC_LANDMARKS
-    # Hidden projects remain in data/projects.json so their source and toys stay preserved.
+    # Hidden projects remain in data/projects.json so their source and scenery stay preserved.
     assert len(site["landmarks"]) == 15
 
 

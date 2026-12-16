@@ -11,37 +11,8 @@
     const u = Math.min(1, Math.max(0, (s-a)/(b-a)));
     return u*u*(3-2*u);
   };
-  const copy = {
-    'blog': ["The Morning Edition",
-      "The ink is still wet. If you find a paw print halfway down a page, that’s how my editor says it’s ready to publish."],
-    'lantern-reader': ["A Feed You Chose",
-      "Lantern Reader rewrites clickbait, too. “You won’t BELIEVE what’s in this pocket!” becomes “One biscuit.” Still front-page news around here."],
-    'lantern-podcasts': ["Five Stories, One Little Orchestra",
-      "Each brass horn gets one story in the daily show. The wren just recorded the opening jingle. Tsuki would like a credit on the record."],
-    'ownthread': ["The Biscuit Pocket",
-      "There’s your biscuit pocket. For a real coat, Ownthread puts the measurements and sewing instructions into a tech pack for a designer to check."],
-    'beanmap': ["The House Espresso",
-      "A café can swap its machine or change beans overnight. That’s why I keep the sources with the café on Espresso Map. Tsuki checks the water bowl daily."],
-    'tsukiland': ["The Town Inside the Town",
-      "I put a tiny model of the town inside the town. You can download the whole place and the windmill still turns with the internet unplugged."],
-    'ebb': ["The Tide Beneath the Waves",
-      "One dip can fool you. Ebb smooths out the daily ups and downs so I can see the longer trend. I even brought my old logs along."],
-    'launchmas': ["The Unwrapping Party",
-      "That’s a little sample of Launchmas. Pick an unwrapped project to visit. Tsuki has already claimed all three cardboard boxes."],
-    'github': ["The Public Merge",
-      "Two branches, one merge. You can read the source for this whole town on GitHub. Our octopus has eight arms and still prefers to use a fork."],
-  };
-  function performance(id, x, z, animate, markerX = Math.sign(x)*3.1) {
-    let elapsed = -1;
-    const [title, line] = copy[id];
-    const egg = {x: markerX, z: 5.9, title, line, reveal() {
-      if (elapsed < 0) { elapsed = 0; animate(0, 0); }
-    }};
-    if (id === 'ownthread') egg.lineReady = () => elapsed >= 3.2;
-    return {egg, focus: {x, z, y: 2}, tick(t, dt) {
-      if (elapsed >= 0) elapsed = Math.min(6, elapsed+Math.max(0,dt));
-      animate(elapsed, t);
-    }};
+  function display(x, z, tick) {
+    return {focus: {x, z, y: 2}, tick};
   }
 
   // Profiles in the sign painter's elevation, cut out and chamfered on both faces.
@@ -72,16 +43,6 @@
       c.font='bold 29px Georgia'; c.fillText(sub,256,151,442);
     }));
     return PL(g,panels.get(key),w,h,x,y,z);
-  }
-
-  // Flush brass inlays give Tsuki a clue even when the machine is still.
-  function inlay(g,x,symbol) {
-    const disk=G(g,x,.065,5.9);
-    C(disk,brass,.35,.35,.034,0,0,0,20);
-    C(disk,ink,.30,.30,.018,0,.023,0,20);
-    const face=G(disk,0,.039,0); face.rotation.x=-PI/2;
-    for(const path of symbol) pipe(face,ivory,path.map(([u,v])=>[u,v,0]),.025,12);
-    batch(disk,[]);
   }
 
   // Town buildings dress their forecourts before the exhibits arrive. Measure
@@ -167,7 +128,7 @@
     const note=print(p,'POST','BY WATER',.71,.40,0,.7,1,true);
     block(x,z,1.13,true);
     batch(p,[drive,platen,page,bottle,cork,note,...ripples]);
-    const exhibit = performance('blog',x,z,(s,t)=>{
+    return display(x,z,(s,t)=>{
       const arrive=phase(s,0,1), strike=sin(PI*phase(s,1,2.75)), feed=phase(s,2.15,3.6);
       const drift=s<0?sin(t*1.5):sin(arrive*PI);
       bottle.position.set(-.50,.33+.026*drift,1.74-.30*arrive);
@@ -186,27 +147,6 @@
         .04+.89*slide-.45*transfer);
       page.rotation.x=-PI/2*(1-transfer);
     });
-    const quote = Kit.bubble(p, -.5, 1.65, 1.55, 1.45);
-    let api;
-    exhibit.toy = {
-      heading: 'Give the Gazette a quote.',
-      start(controls) {
-        api = controls;
-        quote.userData.say('On the record?');
-        api.say('The bottle is open. Bark into it for the morning edition.');
-      },
-      update(dt, io) {
-        if (!io.barks) return;
-        quote.userData.say('“Woof.”');
-        api.win('DOG SPEAKS. The Gazette has its front page.');
-      },
-      stop(reason) {
-        quote.userData.say('');
-        editions[0].visible = reason !== 'win';
-        editions[1].visible = reason === 'win';
-      },
-    };
-    return exhibit;
   }
 
   let lampWash;
@@ -224,8 +164,6 @@
   function reader(g,block) {
     clearCourt(g,.9,5.4,.42,6.1);
     const x=3.25,z=3.65,p=G(g,x,0,z,-.25);
-    const clue=G(g,3.1,.067,5.9);
-    pipe(clue,brass,[[-.12,0,-.11],[0,0,-.2],[.12,0,-.11],[.10,0,.12],[0,0,.19],[-.10,0,.12],[-.12,0,-.11]],.027);
     // A glazed barrel vault carried on three transverse brass hoops.
     const arch=[];
     for(let i=0;i<=16;i++) {const a=i*PI/16; arch.push([1.54*cos(a),2.58+.97*sin(a)]);}
@@ -234,10 +172,8 @@
     const lamps=[], sliders=[], leaves=[], pools=[], halos=[];
     const feeds = ['Field', 'Letters', 'Tides'];
     const headlines = ['Squirrel denies everything', 'Dear Dog, please return my stick', 'Puddle reaches record depth'];
-    const rules = ['Follow the squirrel investigation', 'Show me letters to the editor', 'Track the water level'];
     const lit=[glow('#ffcf81'),glow('#ffdc90'),glow('#9bf2d1')];
     const dim = mat('#68766e');
-    let selected = null;
     const unlit=glow('#dec895');
     let filterCard;
     for(let j=0;j<3;j++) {
@@ -284,9 +220,9 @@
     block(x,z,.99,true);
     batch(p,[...lamps,...lamps.map(l=>l.userData.mount),...sliders,...leaves,...pools,...halos,filterCard]);
     function pose(s,t) {
-      filterCard.visible=s>1.20 && selected !== 1;
+      filterCard.visible=s>1.20;
       for(let j=0;j<3;j++) {
-        const enabled = selected === null ? j !== 1 : selected === j;
+        const enabled = j !== 1;
         const k=phase(s,.15+j*.32,1.15+j*.32);
         lamps[j].userData.mount.rotation.z=s<0?.065*sin(t*1.2+j):.08*(1-k);
         sliders[j].position.y=.23+k * (enabled ? .32 : -.1);
@@ -299,37 +235,11 @@
         leaves[j].position.y=1.15+.66*rise;
       }
     }
-    const exhibit = performance('lantern-reader',x,z,pose);
-    const headline = Kit.bubble(p, 0, 3.9, .25, 2.5);
-    let api;
-    function tune(index) {
-      selected = index;
-      headline.userData.say(headlines[index]);
-      api.say('“' + rules[index] + '” finds “' + headlines[index] + '.” Bark to save this rule.');
-    }
-    exhibit.toy = {
-      heading: 'Edit Tsuki’s morning feed.',
-      start(controls) {
-        api = controls;
-        api.buttons(feeds.map((label, index) => ({label, name: 'Tune to ' + label, press: () => tune(index)})));
-        tune(0);
-      },
-      update(dt, io) {
-        if (io.barks) api.win('Rule saved for ' + feeds[selected] + '. Delivery by good nose.');
-      },
-      pose() { pose(3, 0); },
-      stop(reason) {
-        headline.userData.say('');
-        if (reason !== 'win') selected = null;
-        pose(-1, 0);
-      },
-    };
-    return exhibit;
+    return display(x,z,pose);
   }
   function orchestra(g,block) {
     clearCourt(g,-5.7,-.82,.4,6.1);
     const x=-3.1,z=3.84,p=G(g,x,0,z,.34);
-    inlay(g,Math.sign(x)*3.1,[[[-.18,-.09],[-.17,.09],[0,.19],[.17,.09],[.18,-.09]],[[-.18,-.13],[-.12,-.13],[-.12,0]],[ [.18,-.13],[.12,-.13],[.12,0]]]);
     const shell=G(p,0,.36,-.48);
     // Alternating facets of a scallop valve; the hinge is hidden by the dais.
     for(let i=0;i<11;i++) {
@@ -387,69 +297,7 @@
         tongues[i].material=k>.25?gold:silent;
       }
     }
-    const exhibit = performance('lantern-podcasts',x,z,pose);
-    const cue = Kit.bubble(p, 0, 3.5, .1, 1.9);
-    const notes = ['DO', 'MI', 'SOL', 'MI'];
-    let api, played, untilNext, solo;
-    function playNote() {
-      cue.userData.say(notes[played] + '!');
-      api.sound('horn' + played);
-      played++;
-      untilNext = .48;
-    }
-    function countIn() {
-      played = 0;
-      api.say('Four horns take the intro. Tsuki gets the last note.');
-      playNote();
-    }
-    exhibit.toy = {
-      heading: 'Record the five-note jingle.',
-      start(controls) {
-        api = controls;
-        played = 0;
-        solo = false;
-        cue.userData.say('ON AIR');
-        api.say('Cue the wren, then bark the last note.');
-        api.buttons([{label:'Cue band', name:'Cue the horn section', press:countIn}]);
-      },
-      update(dt, io) {
-        if (!played) {
-          if (io.barks) countIn();
-          return;
-        }
-        if (played <= notes.length) {
-          untilNext -= dt;
-          if (untilNext <= 0) {
-            if (played < notes.length) playNote();
-            else {
-              played++;
-              cue.userData.say('YOUR SOLO!');
-              api.say('The wren holds the downbeat. Bark whenever you’re ready.');
-            }
-          }
-        } else if (io.barks) {
-          solo = true;
-          cue.userData.say('WOOF!');
-          api.win('Four horns and one very short lead vocal. That’s the theme tune.');
-        }
-      },
-      pose() {
-        const count = solo ? 5 : Math.min(played, 4);
-        for (let i=0; i<horns.length; i++) {
-          const on = i < count;
-          bells[i].material = on ? sounding[i] : dormantBell;
-          tongues[i].material = on ? gold : silent;
-          inlays[i].rotation.y = on ? PI : 0;
-          horns[i].rotation.x = on ? 1.2 : .96;
-        }
-        wing.rotation.z = played ? (played % 2 ? .65 : -.35) : .22;
-      },
-      stop() {
-        cue.userData.say('');
-        pose(-1, 0);
-      },
-    };
-    return exhibit;
+    return display(x,z,pose);
   }
 
   function tailor(g,block) {
@@ -534,79 +382,11 @@
       flap.rotation.x=-open*3.04; treat.visible=open>.16;
       treat.position.y=-.14+.375*open;
     }
-    const exhibit = performance('ownthread',x+.4,z,pose);
-    const spots = [{x:1.6,z:6.65,lx:x,lz:z}, {x:5.15,z:6.65,lx:x,lz:z}];
-    // Unroll a tailor’s measure across the paving from whichever pin she finds first.
-    const tape = G(g);
-    tape.name = 'PocketMeasure';
-    tape.visible = false;
-    const length = spots[1].x - spots[0].x - .68;
-    B(tape, '#ffce61', length, .012, .18, length / 2, 0, 0);
-    for (let i = 0; i <= 30; i++)
-      B(tape, ink, .018, .008, i % 5 ? .065 : .13, i * length / 30, .01, .018);
-    Kit.batchScenery(tape);
-    const buttons = spots.map((spot, i) => {
-      const pin = G(g, spot.x, .055, spot.z);
-      const enamel = C(pin,i ? jade : coral,.36,.36,.045,0,0,0,20);
-      for (const dx of [-.09,.09]) for (const dz of [-.09,.09])
-        C(pin,ink,.036,.036,.012,dx,.027,dz,8);
-      return enamel;
-    });
-    const fitting = Kit.bubble(p, .65, 3.55, .3, 2);
-    let api, first, unrolled;
-    exhibit.toy = {
-      heading: 'Pace out a biscuit pocket.',
-      spots,
-      start(controls) {
-        api = controls;
-        first = -1;
-        unrolled = 0;
-        fitting.userData.say('HOW WIDE?');
-        api.say('Walk between the two sewing buttons. The tailor measures in dog steps.');
-        api.buttons(['Red button','Green button'].map((label,i) => ({label, name:'Walk to the ' + label.toLowerCase(), press:() => api.walkTo(i)})));
-      },
-      update(dt, io) {
-        if (io.near < 0 || io.near === first) {
-          if (io.barks) api.say('The tailor measures in pawsteps. Try the ' + (first === 0 ? 'green button.' : 'red button.'));
-          return;
-        }
-        if (first < 0) {
-          first = io.near;
-          tape.position.set(spots[first].x + (first ? -.34 : .34), .065, spots[first].z);
-          tape.rotation.y = first ? PI : 0;
-          buttons[first].material = gold;
-          fitting.userData.say('PIN HERE');
-          api.say('First pin in. Walk to the other button to set the width.');
-        } else {
-          buttons[io.near].material = gold;
-          fitting.userData.say('FAMILY SIZE');
-          api.win('One dog-length pocket. For a perfectly ordinary biscuit, obviously.');
-        }
-      },
-      pose(dt) {
-        if (first >= 0) {
-          unrolled = api.reduced ? 1 : Math.min(1, unrolled + dt * 1.5);
-          tape.visible = unrolled > 0;
-          tape.scale.x = unrolled;
-        }
-        hanger.rotation.y = first < 0 ? -.36 : first === 0 ? -.65 : .35;
-      },
-      stop(reason) {
-        fitting.userData.say('');
-        tape.visible = false;
-        buttons[0].material = mat(coral);
-        buttons[1].material = mat(jade);
-        pocket.scale.x = reason === 'win' ? 1.45 : 1;
-        pose(-1, 0);
-      },
-    };
-    return exhibit;
+    return display(x+.4,z,pose);
   }
   function tideChart(g,block) {
     const x=-3.24, z=3.6, p=G(g,x,0,z,.29);
     const tide='#0e8fa3', sea='#164d61', foam='#dcf5e5';
-    const markerX=-2.36;
-    inlay(g,markerX,[[[-.19,-.01],[-.1,.08],[0,0],[.11,-.08],[.19,.01]]]);
     // An illustrative week of bobs on a tidal recorder. There are no personal
     // measurements in the scene. The last dip hides the longer rise.
     const samples=[.16,.44,.28,.69,.55,.88,.58];
@@ -648,9 +428,8 @@
     S(hand,ink,.065,0,0,.02);
     for (const side of [-1,1]) block(x+side*.91,z-side*.27,1.04,true);
     Kit.batchScenery(p);
-    let tracing=false, api;
     function pose(s,t) {
-      const show=tracing || s>=0;
+      const show=s>=0;
       curve.visible=show;
       hand.rotation.z=show ? .42 : .72*sin(t*1.8);
       buoys.forEach((b,i)=>{
@@ -659,66 +438,24 @@
         b.rotation.z=wave*.14;
       });
     }
-    pose(-1,0);
-    const exhibit=performance('ebb',x,z,pose,markerX);
-    const note=Kit.bubble(p,0,3.98,.17,2.4);
-    function answer(rising) {
-      tracing=true;
-      pose(-1,0);
-      if (!rising) {
-        note.userData.say('LOOK AGAIN');
-        api.say('The last buoy dipped. Follow the teal line from the first day to the last.');
-        return;
-      }
-      note.userData.say('RISING TIDE');
-      api.sound('ding');
-      api.win('The tide rose over the week, even with that last dip.');
-    }
-    exhibit.toy={
-      heading:'Which way did the tide go?',
-      start(controls) {
-        api=controls;
-        tracing=false;
-        pose(-1,0);
-        api.say('Seven days, seven buoys. Bark to trace the trend, or take a guess.');
-        api.buttons([
-          {label:'Up',name:'Up, the tide rose',press:()=>answer(true)},
-          {label:'Down',name:'Down, the tide fell',press:()=>answer(false)},
-        ]);
-      },
-      update(dt,io) {
-        if (!io.barks) return;
-        tracing=true;
-        pose(-1,0);
-        note.userData.say('ONE WEEK');
-        api.say('The line starts low on the left and ends higher on the right. Up or down?');
-      },
-      stop(reason) {
-        tracing=false;
-        note.userData.say('');
-        pose(reason==='cancel' ? -1 : 0,0);
-      },
-    };
-    return exhibit;
+    return display(x,z,pose);
   }
 
   function launchmas(g,block) {
     const x=-3.31, z=3.72, p=G(g,x,0,z,.29);
     const fir='#175347', berry='#bb3b38', snow='#fff0d4';
-    const markerX=-2.36;
-    inlay(g,markerX,[[[-.16,-.15],[-.16,.1],[.16,.1],[.16,-.15],[-.16,-.15]],[[0,-.15],[0,.19]]]);
     // A sampler, independent of the real release calendar.
     const gifts=[
-      {id:'lantern-reader', label:'Left', color:berry, hint:'A newspaper ruled in plain English.'},
-      {id:'beanmap', label:'Middle', color:'#288881', hint:'Espresso beans from across town.'},
-      {id:'crossboard', label:'Right', color:'#c8792c', hint:'A chess knight ready to swap sides.'},
+      {id:'lantern-reader', color:berry},
+      {id:'beanmap', color:'#288881'},
+      {id:'crossboard', color:'#c8792c'},
     ];
     B(p,fir,4.02,2.46,1.05,0,1.42,-.12);
     B(p,brass,4.16,.26,1.22,0,.17,-.1);
     B(p,berry,4.19,.16,1.31,0,2.65,-.08);
     B(p,snow,4.27,.12,1.38,0,2.76,-.08);
     Kit.bulbs(p,'#fff3ae',15,.273,2.63,.61);
-    print(p,'LAUNCHMAS','UNWRAP A PROJECT',2.37,.87,0,3.17,.02);
+    print(p,'LAUNCHMAS','PROJECT LAUNCHES',2.37,.87,0,3.17,.02);
     const chime=G(p,0,2.73,.12);
     for (const side of [-1,1]) {
       B(p,brass,.064,.83,.064,side*1.64,2.93,0);
@@ -753,8 +490,6 @@
     });
     for (const s of [-1,1]) block(x+s*.98,z-s*.29,1.13,true);
     Kit.batchScenery(p);
-    const opened=new Set();
-    let api;
     function pose(s,t) {
       chime.rotation.z=s<0 ? .067*sin(t*2) : .15*sin(s*10)*(1-phase(s,0,1.8));
       stars.forEach((star,i)=>{
@@ -763,58 +498,16 @@
         star.position.set(1.96*sin(i*5.4)*k,2.5+1.48*sin(k*PI)-1.97*k,1.02+.37*cos(i)*k);
         star.rotation.z=i+k*9;
       });
-      if (s>=0) doors.forEach(door=>{door.visible=false;});
+      doors.forEach((door,i)=>{
+        door.scale.y=1-phase(s,i*.25,1+i*.25);
+        door.visible=door.scale.y>0;
+      });
     }
-    pose(-1,0);
-    const exhibit=performance('launchmas',x,z,pose,markerX);
-    exhibit.destinations=gifts.map(gift=>gift.id);
-    const note=Kit.bubble(p,0,4.08,.32,2.43);
-    function unwrap(i) {
-      const gift=gifts[i], project=SITE.landmarks.find(m=>m.id===gift.id);
-      const name=project ? project.name : (window.TsukiPlots.entries[gift.id]?.[0] || gift.id);
-      if (opened.has(i)) {
-        api.say(name+' is open. Try another parcel.');
-        return;
-      }
-      opened.add(i);
-      api.sound('ding');
-      note.userData.say(name.toUpperCase());
-      const line=name+'! '+gift.hint;
-      if (opened.size===gifts.length) api.win(line+' All three are open!');
-      else api.say(line+' Pick another or bark.');
-    }
-    exhibit.toy={
-      heading:'Unwrap the Launchmas windows.',
-      start(controls) {
-        api=controls;
-        api.buttons(gifts.map(({label},i)=>({label,name:'Unwrap '+label.toLowerCase()+' parcel',press:()=>unwrap(i)})));
-        api.say('Choose a parcel, or bark to open the next one.');
-      },
-      update(dt,io) {
-        if (io.barks) unwrap(gifts.findIndex((_,i)=>!opened.has(i)));
-      },
-      pose(dt) {
-        for (const i of opened) {
-          const door=doors[i];
-          door.scale.y=api.reduced ? 0 : Math.max(0,door.scale.y-dt*3.8);
-          door.visible=door.scale.y>0;
-        }
-      },
-      stop(reason) {
-        opened.clear();
-        note.userData.say('');
-        for (const door of doors) {
-          door.scale.y=1;
-          door.visible=reason==='cancel';
-        }
-      },
-    };
-    return exhibit;
+    return {...display(x,z,pose), destinations:gifts.map(gift=>gift.id)};
   }
 
   function bucketFerry(g,block) {
     const p=G(g);
-    inlay(g,3.1,[[[-.17,.13],[0,-.015],[.17,.13]],[[0,-.015],[0,-.18]]]);
 
     // In this frame z runs along the rope and the sheave axles run across it.
     const yaw=.34, rig=G(p,.27,0,-1.41,yaw), span=5.53;
@@ -904,7 +597,7 @@
     const stop=span-.60;
     block(rig.position.x+stop*sin(yaw),rig.position.z+stop*cos(yaw),.36,true);
     batch(p,[rider,sling,toggle,knot,flash,...lamps]);
-    return performance('github',1.91,3.46,(s,t)=>{
+    return display(1.91,3.46,(s,t)=>{
       const join=phase(s,.10,1.18), pop=phase(s,1.0,1.75);
       toggle.rotation.z=s<0?.06*sin(t*1.7):0;
       lamps.forEach((lamp,i)=>{
@@ -978,7 +671,6 @@
 
   function espressoBar(g,block) {
     const x=-3.1,z=3.7,p=G(g,x,0,z,.28);
-    inlay(g,Math.sign(x)*3.1,[[[-.15,.02],[-.12,-.14],[.12,-.14],[.15,.02],[-.15,.02]],[[.14,-.02],[.21,-.04],[.20,-.11],[.13,-.11]]]);
     // An oak tasting counter with a brass lever espresso machine and Manhattan map board.
     B(p,stone,2.46,.22,1.28,0,.11,0);
     B(p,oak,2.32,.86,1.12,0,.64,0);
@@ -1023,92 +715,38 @@
       }
     });
     PL(board, streets, .98, .54, 0, .52, .045);
-    // Espresso Map field notes (NYC records 50044781, 50170362, 40957726).
-    // The years date the machine reports. Today's bar may have changed.
-    const shops=[
-      {label:'Chelsea', bean:'Terremoto · rotating single origins · Strada X (2024)', x:-.30, y:.65},
-      {label:'SoHo', bean:'La Cabra · seasonal espresso · Mavam undercounter (2023)', x:.21, y:.37},
-      {label:'West Village', bean:'Joe Coffee · The Waverly · Linea (2025)', x:-.06, y:.51},
-    ];
     const litPin=glow('#ffcd62'), dimPin=mat('#9c5c3e');
-    const pins=shops.map(shop=>{
-      const pin=S(board,dimPin,.075,shop.x,shop.y,.08);
-      return pin;
-    });
+    const pins=[[-.30,.65],[.21,.37],[-.06,.51]].map(([x,y])=>S(board,dimPin,.075,x,y,.08));
     const receipt=print(board,'SHOT PULLED','MANHATTAN',.84,.3,0,1.58,.05,true);
     receipt.name='BeanMapReceipt';
     receipt.visible=false;
     block(x,z,1.35,true);
     batch(p,[lever,stream,crema,receipt,...steam,...pins]);
-    let chosen=0, pulled=false;
     function pose(s,t) {
       const pull=phase(s,.15,1.15), pour=phase(s,.95,2.2), stamp=phase(s,2.1,2.8);
       lever.rotation.x=s<0?.12*sin(t*1.2):1.15*pull-.35*phase(s,2.2,3.1);
       stream.visible=s>=0 && pour>.05 && pour<.95;
-      crema.visible=pulled || pour>.45;
-      receipt.visible=pulled || stamp>.5;
-      receipt.position.y=1.50+.12*(pulled ? 1 : stamp);
+      crema.visible=pour>.45;
+      receipt.visible=stamp>.5;
+      receipt.position.y=1.50+.12*stamp;
       for(let i=0;i<pins.length;i++) {
-        // On Skip the machine demonstrates a pour without picking a café.
-        const on=i===chosen || (!pulled && s>1.8);
+        const on=i===0 || s>1.8;
         pins[i].material=on ? litPin : dimPin;
         pins[i].scale.setScalar(on ? 1.3 : 1);
       }
       steam.forEach((w,i)=>{
         const k=((s<0?t:s)*.55+i/3)%1;
-        w.visible=pulled || s>=0;
+        w.visible=s>=0;
         w.position.set(sin(k*6+i)*.05,.35+k*.65,.22);
         w.scale.setScalar(.6+k*.8);
         w.material.opacity=(1-k)*.55;
       });
     }
-    const exhibit=performance('beanmap',x,z,pose);
-    const note=Kit.bubble(p,.1,3.3,.1,2.3);
-    let api;
-    function pick(i) {
-      chosen=i;
-      const shop=shops[i];
-      note.userData.say(shop.label.toUpperCase());
-      api.say(shop.bean + '. Bark to pull a shot.');
-    }
-    exhibit.toy={
-      heading:'Taste the Manhattan field notes.',
-      start(controls) {
-        api=controls;
-        pulled=false;
-        api.buttons(shops.map((s,i)=>({label:s.label, name:'Inspect ' + s.label, press:()=>pick(i)})));
-        pick(0);
-      },
-      update(dt,io) {
-        if (!io.barks) return;
-        pulled=true;
-        note.userData.say('FRESH SHOT!');
-        api.sound('ding');
-        api.win('One shot from ' + shops[chosen].label + '. Fresh water for the tasting assistant.');
-      },
-      pose() {
-        lever.rotation.x=pulled ? 1.05 : .15;
-        stream.visible=pulled;
-        crema.visible=pulled;
-        receipt.visible=pulled;
-        receipt.position.y=1.62;
-        for(let i=0;i<pins.length;i++) {
-          pins[i].material=i===chosen ? litPin : dimPin;
-          pins[i].scale.setScalar(i===chosen ? 1.35 : 1);
-        }
-      },
-      stop(reason) {
-        note.userData.say('');
-        if (reason!=='win') { pulled=false; chosen=0; }
-        pose(reason==='win' ? 3 : -1, 0);
-      },
-    };
-    return exhibit;
+    return display(x,z,pose);
   }
 
   function townModel(g,block) {
     const x=3.1,z=3.7,p=G(g,x,0,z,-.28);
-    inlay(g,Math.sign(x)*3.1,[[[-.18,.04],[0,.19],[.18,.04]],[[-.13,.04],[-.13,-.15],[.13,-.15],[.13,.04]]]);
     // An octagonal oak surveyor's table carrying a miniature hilltop TsukiLand.
     C(p,stone,.72,.84,.2,0,.1,0,8);
     C(p,oak,.36,.46,.78,0,.58,0,8);
@@ -1122,16 +760,6 @@
     for(const dx of [-.14,.14]) B(p,oak,.05,.24,.05,dx,1.36,.72);
     B(p,jade,.36,.08,.06,0,1.5,.72);
     // Three miniature district beacons: Main Street, Lantern Quarter, and Workshop Row.
-    const listNames = (id) => {
-      const names = SITE.landmarks.filter(m => m.district === id).map(m => m.name);
-      if (names.length <= 1) return names[0] || '';
-      return names.slice(0, -1).join(', ') + ' and ' + names.at(-1);
-    };
-    const districts=[
-      {label:'Main Street', line:'Main Street: ' + listNames('main') + '.'},
-      {label:'Lantern Quarter', line:'Lantern Quarter: ' + listNames('lantern') + '.'},
-      {label:'Workshop Row', line:'Workshop Row: ' + listNames('workshop') + '.'},
-    ];
     const beacons=[];
     const lit=glow('#ffe28a'), dim=mat('#80948c');
     // Main Street mini tailor shop
@@ -1158,55 +786,16 @@
     for(const dx of [-.035,.035]) B(miniDog,ink,.02,.05,.02,dx,.2,.08);
     block(x,z,1.42,true);
     batch(p,[sails,orbit,...beacons]);
-    let focus=-1, woke=false;
     function pose(s,t) {
       sails.rotation.z=s<0 ? t*.55 : s*3.4;
       orbit.rotation.y=s<0 ? t*.4 : s*2.4;
       for(let i=0;i<beacons.length;i++) {
-        const on=woke || s>=0 || i===focus;
+        const on=s>=0;
         beacons[i].material=on ? lit : dim;
         beacons[i].scale.setScalar(on ? 1.35 : 1);
       }
     }
-    const exhibit=performance('tsukiland',x,z,pose);
-    const banner=Kit.bubble(p,0,2.75,0,2.2);
-    let api;
-    function inspect(i) {
-      focus=i;
-      banner.userData.say(districts[i].label.toUpperCase());
-      api.say(districts[i].line + ' Bark to light the whole town.');
-    }
-    exhibit.toy={
-      heading:'Light up TsukiLand.',
-      start(controls) {
-        api=controls;
-        woke=false;
-        api.buttons(districts.map((d,i)=>({label:d.label, name:'Inspect ' + d.label, press:()=>inspect(i)})));
-        inspect(0);
-      },
-      update(dt,io) {
-        if (!io.barks) return;
-        woke=true;
-        banner.userData.say('TSUKILAND!');
-        api.sound('ding');
-        api.win('All three districts lit! TsukiLand is open for walkies.');
-      },
-      pose(dt) {
-        sails.rotation.z+=dt*(woke ? 3.2 : 1.1);
-        orbit.rotation.y+=dt*(woke ? 2.2 : .8);
-        for(let i=0;i<beacons.length;i++) {
-          const on=woke || i===focus;
-          beacons[i].material=on ? lit : dim;
-          beacons[i].scale.setScalar(on ? 1.35 : 1);
-        }
-      },
-      stop(reason) {
-        banner.userData.say('');
-        if (reason!=='win') { woke=false; focus=-1; }
-        pose(reason==='win' ? 3 : -1, 0);
-      },
-    };
-    return exhibit;
+    return display(x,z,pose);
   }
 
   Object.assign(window.TsukiExhibits ||= {},{blog:gazette,'lantern-reader':reader,

@@ -34,8 +34,8 @@ window.SITE = {
       "name": "TsukiLand",
       "district": "main",
       "status": "live",
-      "summary": "Walk my French bulldog, Tsuki, through a town of playable projects.",
-      "blurb": "I turned my homepage into a hilltop town. Each project gets a place you can visit as Tsuki, my French bulldog. Play the courtyard games and sniff out eight hidden biscuits.",
+      "summary": "Explore my projects and hunt for hidden bones with Tsuki, my French bulldog.",
+      "blurb": "I turned my homepage into a hilltop town. Each project gets a place you can visit as Tsuki, my French bulldog. Sniff out eight hidden bone-shaped biscuits to learn how I built the projects.",
       "links": [
         {
           "label": "GitHub",
@@ -102,8 +102,8 @@ window.SITE = {
       "name": "Launchmas",
       "district": "workshop",
       "status": "active",
-      "summary": "A festive sampler of my project launches. Unwrap three projects in TsukiLand.",
-      "blurb": "I call my series of project launches Launchmas. In TsukiLand, I’ve wrapped up a sample of my public projects. Open the windows to discover what’s inside, then follow a gift to its courtyard."
+      "summary": "A festive sampler of three of my project launches.",
+      "blurb": "I call my series of project launches Launchmas. Stop by the workshop in TsukiLand for a tour of Lantern Reader, Espresso Map and Crossboard."
     }
   ],
   "posts": []
