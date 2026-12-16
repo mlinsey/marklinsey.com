@@ -213,7 +213,8 @@ a { color: inherit; }
   .profile-head { padding: 0; }
   .profile-head h1 { font-size: 26pt; }
   .paper:has(.cv-section) .profile-head::after { content: 'marklinsey.com/contact.html'; font: 11pt var(--ui); }
-  .intro, .cv-section { font-size: 10.5pt; line-height: 1.26; }
+  .intro { font-size: 11pt; line-height: 1.35; }
+  .paper:has(.cv-section) .intro, .cv-section { font-size: 10.5pt; line-height: 1.26; }
   .cv-section { margin-top: 12pt; }
   .cv-section h2 { margin-bottom: 9pt; font-size: 17pt; break-after: avoid; }
   .cv-section h3 { font-size: 13pt; break-after: avoid; }
