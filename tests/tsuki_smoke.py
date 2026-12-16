@@ -179,6 +179,7 @@ def check_welcome(browser, motion):
     page.goto((ROOT / "index.html").as_uri())
     card = page.locator("#talk.welcome")
     card.wait_for()
+    assert page.locator("#mail-open, #flight").count() == 0
     line = card.locator(".spoken")
     speaker = card.locator(".speaker")
     mouth = speaker.locator(".mark-mouth")
@@ -519,106 +520,50 @@ def check_trails(browser, motion):
     page.close()
 
 
-def check_post(browser, motion):
-    mobile = motion == "reduce"
-    viewport = {"width": 360, "height": 780} if mobile else {"width": 1280, "height": 800}
-    page = browser.new_page(viewport=viewport, has_touch=mobile, is_mobile=mobile, reduced_motion=motion)
+def check_bridge(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 780}, has_touch=True, is_mobile=True,
+                            reduced_motion="reduce")
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto((ROOT / "index.html").as_uri())
-    launch = page.locator("#mail-open")
-    flight = page.locator("#flight")
-    launch.wait_for()
-    before = page.evaluate("[__play.player.x,__play.player.z]")
-    launch.click()
-    flight.wait_for()
-    page.wait_for_function("""() => {
-        const {actor} = __play, balloon = actor.hero.parent.getObjectByName('Moon balloon');
-        return balloon.getObjectByName('Fox pilot') && actor.hero.position.distanceTo(balloon.position) < .01;
+    page.locator("#guide-open").tap()
+    # The southeast courtyard on Main Street is Espresso Map.
+    rect = page.locator("#atlas").bounding_box()
+    page.touchscreen.tap(rect["x"] + rect["width"] * .606, rect["y"] + rect["height"] * .614)
+    page.wait_for_function("__play.active?.id === 'beanmap'")
+    page.locator("#guide-open").tap()
+    page.locator("#mill").tap()
+    page.wait_for_function("document.querySelector('#hud-where').textContent === 'Mill Bridge'")
+    page.evaluate("""() => {
+        const {player, height, solids, actor} = __play;
+        const scene = actor.hero.parent;
+        for (const name of ['Lantern Mill', 'Mill Brook', 'Mill Bridge', 'Snowline', 'Spruce groves'])
+            if (!scene.getObjectByName(name)) throw Error(name);
+        if (height(-38,25.5) <= 0 || height(-38,32) > -1.65) throw Error('Bridge or bed');
+        const route = TsukiPaths({x:4,z:-13,rx:145,rz:104},(x,z)=>Math.hypot((x-4)/145,(z+13)/104),solids);
+        const steps = route(player, {x:-52,z:25.5});
+        if (steps.length !== 1 || steps[0].x !== -52) throw Error('Blocked span');
+        if (route.hasSightline({x:-32,z:31},{x:-44,z:31})) throw Error('Unprotected river');
+        Object.assign(__play.cam, {yaw:-Math.PI/2,hold:20});
     }""")
-    page.keyboard.press("ArrowUp")
-    flight.get_by_text("Ebb", exact=True).click()
-    assert flight.locator("#delivery").inner_text() == "Return to sender"
-    page.keyboard.press("Enter")
-    assert flight.locator("#delivery").inner_text() == "Delivered to Espresso Map"
-    assert page.evaluate("[__play.player.x,__play.player.z]") == before
-    if not mobile:
-        page.wait_for_function("__play.actor.hero.parent.getObjectByName('Air mail').visible")
-        page.keyboard.press("Escape")
-        assert not flight.is_visible()
-        page.wait_for_function("__play.camera.position.y < 4")
-        launch.click()
-        flight.get_by_text("Land at Espresso Map").click()
-        page.wait_for_function("__play.active?.id === 'beanmap'")
-        page.locator(".visit").click()
-        check_first_game(page, motion)
-        assert not launch.is_visible()
-        page.keyboard.press("x")
-        launch.click()
-        flight.get_by_text("Next letter").click()
-        page.wait_for_function("__play.camera.position.y > 21")
-        page.evaluate("""() => {
-            const buttons = document.querySelector('#addresses');
-            buttons.lastChild.click(); // Lantern Reader
-            buttons.lastChild.click(); // Advance before arriving
-        }""")
-        assert flight.get_by_text("Delivering…").is_visible()
-        page.wait_for_function("__play.actor.hero.parent.getObjectByName('Air mail').visible")
-        assert flight.get_by_text("Land at Lantern Reader").is_visible()
-        flight.get_by_text("Crossboard", exact=True).wait_for()
-    else:
-        assert page.evaluate("!__play.actor.hero.parent.getObjectByName('Air mail').visible")
-        for circuit, names in enumerate((
-            ["Lantern Reader", "Crossboard", "TsukiLand"],
-            ["Ebb", "Lantern Podcasts", "Launchmas"],
-        )):
-            for i, name in enumerate(names):
-                flight.get_by_text("Fly the return route" if circuit and not i else "Next letter").tap()
-                assert flight.evaluate("d => d.scrollWidth === d.clientWidth && d.scrollHeight === d.clientHeight")
-                flight.get_by_text(name, exact=True).tap()
-                assert flight.get_by_text("Land at " + name).is_visible()
-            assert flight.locator("#delivery").inner_text() == "All letters delivered!"
-        flight.get_by_text("Land at Launchmas").tap()
-        page.wait_for_function("__play.active?.id === 'launchmas'")
-        page.locator("#guide-open").tap()
-        assert page.locator(".postmark").count() == len(PUBLIC_TOYS)
-        # The southeast courtyard on Main Street is Espresso Map.
-        rect = page.locator("#atlas").bounding_box()
-        page.touchscreen.tap(rect["x"] + rect["width"] * .606, rect["y"] + rect["height"] * .614)
-        page.wait_for_function("__play.active?.id === 'beanmap'")
-        page.locator("#guide-open").tap()
-        page.locator("#mill").tap()
-        page.wait_for_function("document.querySelector('#hud-where').textContent === 'Mill Bridge'")
-        page.evaluate("""() => {
-            const {player, height, solids, actor} = __play;
-            const scene = actor.hero.parent;
-            for (const name of ['Lantern Mill', 'Mill Brook', 'Mill Bridge', 'Snowline', 'Spruce groves'])
-                if (!scene.getObjectByName(name)) throw Error(name);
-            if (height(-38,25.5) <= 0 || height(-38,32) > -1.65) throw Error('Bridge or bed');
-            const route = TsukiPaths({x:4,z:-13,rx:145,rz:104},(x,z)=>Math.hypot((x-4)/145,(z+13)/104),solids);
-            const steps = route(player, {x:-52,z:25.5});
-            if (steps.length !== 1 || steps[0].x !== -52) throw Error('Blocked span');
-            if (route.hasSightline({x:-32,z:31},{x:-44,z:31})) throw Error('Unprotected river');
-            Object.assign(__play.cam, {yaw:-Math.PI/2,hold:20});
-        }""")
-        page.keyboard.down("Shift")
-        page.keyboard.down("ArrowUp")
-        page.wait_for_function("__play.player.x < -46")
-        page.keyboard.up("ArrowUp")
-        page.keyboard.up("Shift")
-        assert abs(page.evaluate("__play.player.y") + 1.3) < .01
-        # From the middle of the bridge the camera looks through a cutaway
-        # post. Tap the plank behind it and check where Tsuki actually stops.
-        pixel = page.evaluate("""async () => {
-            const {cam, player, height, camera} = __play;
-            Object.assign(player, {x:-38,z:25.5,vx:0,vz:0});
-            Object.assign(cam, {yaw:0,hold:20});
-            await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-            const p = new THREE.Vector3(-38,height(-38,24.5),24.5).project(camera);
-            return [innerWidth*(1+p.x)/2,innerHeight*(1-p.y)/2];
-        }""")
-        page.touchscreen.tap(*pixel)
-        page.wait_for_function("!__play.target && Math.abs(__play.player.z - 24.5) < .32")
+    page.keyboard.down("Shift")
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("__play.player.x < -46")
+    page.keyboard.up("ArrowUp")
+    page.keyboard.up("Shift")
+    assert abs(page.evaluate("__play.player.y") + 1.3) < .01
+    # From the middle of the bridge the camera looks through a cutaway
+    # post. Tap the plank behind it and check where Tsuki actually stops.
+    pixel = page.evaluate("""async () => {
+        const {cam, player, height, camera} = __play;
+        Object.assign(player, {x:-38,z:25.5,vx:0,vz:0});
+        Object.assign(cam, {yaw:0,hold:20});
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const p = new THREE.Vector3(-38,height(-38,24.5),24.5).project(camera);
+        return [innerWidth*(1+p.x)/2,innerHeight*(1-p.y)/2];
+    }""")
+    page.touchscreen.tap(*pixel)
+    page.wait_for_function("!__play.target && Math.abs(__play.player.z - 24.5) < .32")
     assert not errors, errors
     page.close()
 
@@ -2415,9 +2360,9 @@ if __name__ == "__main__":
             with launch() as browser:
                 check_welcome(browser, motion)
             with launch() as browser:
-                check_post(browser, motion)
-            with launch() as browser:
                 check_trails(browser, motion)
+        with launch() as browser:
+            check_bridge(browser)
         with launch() as browser:
             check_guide(browser)
         with launch() as browser:

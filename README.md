@@ -16,8 +16,6 @@ The compass under the district name points toward a nearby project. Face the fen
 
 Choose **Projects** for a map of the town. Click a picture on the map or choose the project’s name below. **Play here** takes Tsuki to the game marker. Each discovery changes the project’s caption for the rest of the visit.
 
-Choose **Air mail** to ride with the fox pilot. Match a letter to one of two projects, then land in its courtyard or fly to the next address. The outbound and return routes visit every open project in town. The guide shows a postmark for each delivery until you reload. **Back to town** or Escape resumes the paused walk.
-
 Take the bridge west to Lantern Quarter, passing the mill and waterfall. The northern road loops back through Main Street and Workshop Row. Open `index.html#mill-bridge` to start by the brook.
 
 **CV** opens Mark’s work history and a bulleted project list. **Contact Mark** links to LinkedIn and X and prepares a draft in the visitor’s email app. Visitors send it there, or copy the full message when it’s too long for an email link. The build toggles the **Blog** link’s `hidden` attribute in `index.html` when the first post without `placeholder: true` appears.
@@ -43,7 +41,6 @@ Static HTML, CSS, and JavaScript. Open `index.html` in a browser; there is no se
 | Entrance, clock and lantern tower | `js/tsuki-gate.js` | nothing |
 | Flowers and festival decorations | `js/tsuki-garden.js` | nothing |
 | Butterflies and swallows | `js/tsuki-wildlife.js` | nothing |
-| Air mail and pilot | `js/tsuki-mail.js`, `js/tsuki-balloon.js` | nothing |
 | Mill, brook, bridge and mountains | `js/tsuki-mill.js`, `js/tsuki-river.js`, `js/tsuki-highlands.js` | nothing |
 | Town buildings | `js/tsuki-town.js` | nothing |
 | Crossboard’s bear, fox and panda | `js/tsuki-captains.js` | nothing |

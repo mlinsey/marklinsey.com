@@ -72,7 +72,7 @@ window.TsukiGarden = (() => {
   }
 
   // Give each patch its own origin. Three r149 can then cull it using a
-  // shared local bounding sphere, including from the atlas and balloon.
+  // shared local bounding sphere, including from the atlas.
   function plantPatches(scene, geometry, material, matrices, name) {
     const cells = new Map(), size = 32;
     const local = new T.Vector3();

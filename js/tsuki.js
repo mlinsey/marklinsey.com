@@ -421,8 +421,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     scene.add(paving);
   }
 
-  const balloon = window.buildBalloon(scene, reducedMotion);
-
   // Load both libraries together before building the walkable scene.
   const [actor] = await Promise.all([window.loadTsukiActor(K, reducedMotion), props.load()]);
 
@@ -1028,21 +1026,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     overlay.append(button);
     mark.button = button;
   }
-  const mail = window.airMail({scene, camera, balloon, hero, actor, marks, stage, reducedMotion, el, smooth,
-    depart() {
-      K.sightTarget.set(0,0,0);
-      keys.clear();
-      mouse = null;
-      endPress();
-      walkFeedback.clear();
-      for (const {node} of crowns) node.visible = true;
-      bridge.reveal(player, player);
-    },
-    land(mark) {
-      if (location.hash === '#' + mark.id) route();
-      else location.hash = mark.id;
-    },
-  });
   // Generate the guide when opened so the stamps reflect this walk’s discoveries.
   const guide = $('#guide');
   const activities = {
@@ -1083,7 +1066,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       bridge.reveal(player, player);
       for (const {node} of crowns) node.visible = true;
       scene.fog.far = 850;
-      balloon.visible = hero.visible = false;
+      hero.visible = false;
       for (const mark of marks) mark.group.visible = true;
       K.sightTarget.set(0,0,0);
       renderer.setRenderTarget(target);
@@ -1092,7 +1075,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       renderer.setRenderTarget(null);
       target.dispose();
       scene.fog.far = far;
-      balloon.visible = hero.visible = true;
+      hero.visible = true;
       const ink = atlas.getContext('2d');
       ink.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), atlas.width, atlas.height), 0, 0);
       // Hang the junction paintings over the same projected footprints
@@ -1163,7 +1146,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         const caption = el('span', {}, [el('strong', {text: mark.name}),
           el('small', {text: found ? mark.exhibit.egg.title : activities[mark.id] || mark.area})]);
         const link = el('a', {href: '#' + mark.id, 'data-stop':mark.id}, [stamp, caption]);
-        if (mark.postmarked) link.append(el('span', {class:'postmark', text:'Sent'}));
         const pinpoint = () => pin(mark.x, mark.z, mark.group.position.y + mark.tall);
         link.addEventListener('mouseenter', pinpoint);
         link.addEventListener('focus', pinpoint);
@@ -2223,7 +2205,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
   }
   let frames = 0;
-  let airTime = 0;
   function lightAt(x, z) {
     const texel = 54 / shadowPixels;
     const shadowX = Math.round(x / texel) * texel, shadowZ = Math.round(z / texel) * texel;
@@ -2232,17 +2213,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     sun.target.position.set(shadowX, groundY, shadowZ);
   }
   function draw(dt) {
-    contactShadow.visible = !mail.open;
-    for (const {pad} of paws) pad.visible = !mail.open;
-    if (mail.open) {
-      mail.fly(dt, cssW, cssH);
-      lightAt(balloon.position.x, balloon.position.z);
-      airTime += dt;
-      if (!reducedMotion) for (const tick of ticks) tick(clock + airTime, dt);
-      renderer.render(scene, camera);
-      return;
-    }
-    mail.drift(clock);
     walkFeedback.update(dt);
     for (const mark of marks) {
       const distance = Math.hypot(mark.x - player.x, mark.z - player.z);
@@ -2250,7 +2220,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (!reducedMotion && distance < 72) mark.exhibit.tick(clock, dt);
     }
     lightAt(player.x, player.z);
-    if (!reducedMotion || !frames) for (const tick of ticks) tick(clock + airTime, dt);
+    if (!reducedMotion || !frames) for (const tick of ticks) tick(clock, dt);
     if (run?.state === 'playing') run.toy.pose?.(dt);
     swimDucks(dt);
     pose(dt);
@@ -2283,10 +2253,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       frameId = requestAnimationFrame(frame);
       return;
     }
-    if (!mail.open) {
-      clock += dt;
-      update(dt);
-    }
+    clock += dt;
+    update(dt);
     // Chrome can update the device scale without delivering a media query event.
     if (displayDensity !== window.devicePixelRatio) resize();
     else draw(dt);
@@ -2303,7 +2271,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   const MOVE_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'a', 'd', 'w', 's', 'Shift', 'c'];
   window.addEventListener('keydown', (event) => {
-    if (guide.open || mail.open || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (guide.open || event.metaKey || event.ctrlKey || event.altKey) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     const onControl = event.target.closest && event.target.closest('a, button, summary');
     if (MOVE_KEYS.includes(key)) {
@@ -2536,7 +2504,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const from = marks.find((mark) => '#' + mark.id === location.hash);
     const mill = location.hash === '#mill-bridge';
     if (guide.open) guide.close();
-    mail.close();
     greeting = !from && !mill;
     arrival = clock;
     arrivalYaw = null;
@@ -2584,7 +2551,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   });
   route(); // resize() draws the first frame.
   $('#loading').hidden = true;
-  $('#guide-open').hidden = $('#mail-open').hidden = $('.controls').hidden = $('.hud-found').hidden = $('.bark-fab').hidden = false;
+  $('#guide-open').hidden = $('.controls').hidden = $('.hud-found').hidden = $('.bark-fab').hidden = false;
   begin();
   window.__play = state; // for driving the page from tests
 }).catch(error => {
