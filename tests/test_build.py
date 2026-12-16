@@ -85,6 +85,7 @@ def test_painted_art_is_only_webp_data():
 
 
 PUBLIC_LANDMARKS = [
+    "ownthread",
     "beanmap",
     "tsukiland",
     "ebb",
@@ -102,6 +103,7 @@ def test_visible_landmarks_match_public_lineup(site):
 
 
 @pytest.mark.parametrize(("project", "product_url"), [
+    ("ownthread", "https://www.ownthread.com"),
     ("beanmap", "https://espressomap.app/"),
     ("crossboard", "https://crossboardgame.com/"),
     ("commander", "https://commander-aizh.onrender.com/"),
@@ -348,7 +350,7 @@ def test_outbound_project_links_carry_referrer_and_policy(site):
         for link in mark.get("links", [])
         if link["url"].startswith("https://") and "github.com" not in link["url"]
     ]
-    assert len(visible_urls) == 4
+    assert len(visible_urls) == 5
 
     data_js = (ROOT / "js" / "data.js").read_text()
     list_html = (ROOT / "list.html").read_text()

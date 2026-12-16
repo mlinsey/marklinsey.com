@@ -5,7 +5,6 @@
       "name": "Ownthread",
       "district": "main",
       "status": "live",
-      "hidden": true,
       "summary": "Turn a photo or a few words into a made-to-order garment design.",
       "blurb": "What if you could ask for the coat you saw on the street, with a different cut and deeper pockets? Start with a photo or a description. Ownthread previews the design and, for supported garments, drafts a tech pack with measurements and sewing instructions for a technical designer to check.",
       "links": [

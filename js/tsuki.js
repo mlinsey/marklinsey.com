@@ -39,13 +39,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     zone, x, marks, rows: Array.from({ length: Math.ceil(marks.length / 2) }, (_, i) => firstRow - i * spacing),
   });
   const mainMarks = SITE.landmarks.filter(m => m.district === 'main');
-  const hasOwnthread = mainMarks.some(m => m.id === 'ownthread');
-  // Through the entry arch the first turn leads directly to the east Main Street flagship.
-  const streetOrder = hasOwnthread
-    ? (mark => mark.id === 'blog' ? -2 : mark.id === 'ownthread' ? -1 : 0)
-    : (mark => mark.id === 'ebb' ? -2 : mark.id === 'beanmap' ? -1 : 0);
+  // Keep the entrance pair and place Ownthread across from TsukiLand on the next block.
+  const streetOrder = mainMarks.some(m => m.id === 'blog')
+    ? ['blog', 'ownthread']
+    : ['ebb', 'beanmap', 'tsukiland', 'ownthread'];
+  const streetRank = mark => streetOrder.indexOf(mark.id) < 0 ? streetOrder.length : streetOrder.indexOf(mark.id);
   const districts = [
-    district('lawn', 0, 10, 26, mainMarks.sort((a, b) => streetOrder(a) - streetOrder(b))),
+    district('lawn', 0, 10, 26, mainMarks.sort((a, b) => streetRank(a) - streetRank(b))),
     district('work', WORK.x, 12, 27, SITE.landmarks.filter(m => m.district === 'workshop')),
     district('old', OLD.x, 8, 26, SITE.landmarks.filter(m => m.district === 'lantern')),
   ];
@@ -457,8 +457,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
   }
 
-  const approachYard = marks.find(mark => mark.id === 'ownthread')
-    || marks.find(mark => mark.zone === 'lawn' && mark.x > 0 && Math.abs(mark.z - 10) < .01);
+  const approachYard = marks.find(mark => mark.zone === 'lawn' && mark.x > 0 && Math.abs(mark.z - 10) < .01);
   window.TsukiStonework.approach(scene, entrance, approachYard);
 
   // ---------- the square, the yard and the bits between ----------

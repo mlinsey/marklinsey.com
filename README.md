@@ -4,7 +4,7 @@
 
 Mark Linsey’s homepage. You are Tsuki the French bulldog, exploring a hilltop town grouped around Mark’s core projects:
 
-- **Main Street:** Espresso Map, TsukiLand and Ebb
+- **Main Street:** Ownthread, Espresso Map, TsukiLand and Ebb
 - **Lantern Quarter:** Lantern Reader and Lantern Podcasts
 - **Workshop Row:** Crossboard and Launchmas
 
@@ -51,7 +51,7 @@ Static HTML, CSS, and JavaScript. Open `index.html` in a browser; there is no se
 
 ## Toys
 
-Fourteen plots across the full catalog have playable discoveries (seven are currently open in town, and the rest stay preserved behind `"hidden": true`). The first time Mark introduces each project in a tab, its game waits for him to finish and leaves time to read. Choose **Play here** during the introduction and Tsuki will walk to the marker and wait there. Walk away and the game stays closed. On a return visit in the same tab, the game can start as soon as Tsuki reaches the marker.
+Fourteen plots across the full catalog have playable discoveries (eight are currently open in town, and the rest stay preserved behind `"hidden": true`). The first time Mark introduces each project in a tab, its game waits for him to finish and leaves time to read. Choose **Play here** during the introduction and Tsuki will walk to the marker and wait there. Walk away and the game stays closed. On a return visit in the same tab, the game can start as soon as Tsuki reaches the marker.
 
 - **Main Street:** Ownthread, Espresso Map, TsukiLand, The Gazette, Ebb
 - **Lantern Quarter:** Lantern Reader, Lantern Podcasts, LanternOS, Lens

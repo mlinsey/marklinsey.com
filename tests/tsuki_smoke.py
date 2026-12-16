@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_TOYS = (
-    "beanmap", "tsukiland", "ebb",
+    "ownthread", "beanmap", "tsukiland", "ebb",
     "lantern-reader", "lantern-podcasts",
     "crossboard", "launchmas",
 )
@@ -78,11 +78,11 @@ def check_list(browser):
     check_fonts(page, ["400 16px Figtree", "700 16px Figtree", "500 16px Spectral", "600 16px Spectral", "italic 500 16px Spectral"])
     names = page.evaluate("[...document.querySelectorAll('h3:has(.tag)')].map(h => h.firstChild.textContent.trim())")
     assert names == [
-        "Espresso Map", "TsukiLand", "Ebb",
+        "Ownthread", "Espresso Map", "TsukiLand", "Ebb",
         "Lantern Reader", "Lantern Podcasts",
         "Crossboard", "Launchmas",
     ], names
-    for hidden in ("Ownthread", "The Gazette", "The Source Well", "LanternOS", "Lens", "Commander", "Crash School", "Ownbench", "Superfast Jellyfish"):
+    for hidden in ("The Gazette", "The Source Well", "LanternOS", "Lens", "Commander", "Crash School", "Ownbench", "Superfast Jellyfish"):
         assert hidden not in names, (hidden, names)
     # Legacy #list links redirect cleanly to list.html.
     page.goto((ROOT / "index.html").as_uri() + "#list")
@@ -287,7 +287,7 @@ def check_welcome(browser, motion):
         page.locator(".visit").click()
         check_first_game(page, motion)
     # Hidden hashes fall back cleanly to the town entrance without exposing hidden projects.
-    page.goto((ROOT / "index.html").as_uri() + "?hidden#ownthread")
+    page.goto((ROOT / "index.html").as_uri() + "?hidden#lens")
     card.wait_for()
     assert page.evaluate("!__play.active")
     page.goto((ROOT / "index.html").as_uri() + "?landmark#beanmap")
@@ -977,10 +977,10 @@ def check_town(browser, width, height, density, motion):
     }""")
     ids = page.evaluate("__play.marks.map(m => m.id)")
     assert set(ids) == set(PUBLIC_TOYS)
-    assert page.evaluate("['lawn','work','old'].map(z=>__play.marks.filter(m=>m.zone===z).length)") == [3, 2, 2]
+    assert page.evaluate("['lawn','work','old'].map(z=>__play.marks.filter(m=>m.zone===z).length)") == [4, 2, 2]
     # Every visible marker and all eight biscuits stay reachable, and clues mention no hidden projects.
     page.evaluate("""() => {
-        const forbidden = ['Ownthread', 'LanternOS', 'Crash School', 'Ownbench', 'Commander', 'The Gazette', 'Source Well'];
+        const forbidden = ['LanternOS', 'Crash School', 'Ownbench', 'Commander', 'The Gazette', 'Source Well'];
         for (const fact of __play.facts) {
             if (forbidden.some(name => fact.fact.includes(name))) throw Error('Hidden project in biscuit: ' + fact.fact);
             if (__play.solids.some(s => Math.hypot(fact.x - s.x, fact.z - s.z) < s.r + .35))
@@ -1032,8 +1032,8 @@ def check_town(browser, width, height, density, motion):
         page.wait_for_function("__play.active?.exhibit.egg.found")
         if landmark == "ownthread" and motion != "reduce":
             # Leave before the loom opens the pocket, then come back for Mark's line.
-            page.evaluate("location.hash = 'github'")
-            page.wait_for_function("__play.active?.id === 'github'")
+            page.evaluate("location.hash = 'ebb'")
+            page.wait_for_function("__play.active?.id === 'ebb'")
             page.evaluate("location.hash = 'ownthread'")
             page.wait_for_function("__play.active?.id === 'ownthread'")
         page.wait_for_function("!document.querySelector('#find').hidden && document.querySelector('#find strong')?.textContent === __play.active.exhibit.egg.title")
@@ -1643,7 +1643,7 @@ def check_tsukiland_diorama(browser):
     page, errors = open_toy_page(browser, "tsukiland", motion="reduce")
     stand_at_marker(page)
     assert page.evaluate("__bubble()") == "MAIN STREET"
-    assert "Main Street: Espresso Map, TsukiLand and Ebb." in line(page)
+    assert "Main Street: Ownthread, Espresso Map, TsukiLand and Ebb." in line(page)
     page.get_by_role("button", name="Inspect Lantern Quarter").click()
     page.wait_for_function("__bubble() === 'LANTERN QUARTER'")
     assert "Lantern Quarter: Lantern Reader and Lantern Podcasts." in line(page)
