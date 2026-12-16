@@ -39,11 +39,16 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     zone, x, marks, rows: Array.from({ length: Math.ceil(marks.length / 2) }, (_, i) => firstRow - i * spacing),
   });
   const mainMarks = SITE.landmarks.filter(m => m.district === 'main');
-  // Keep the entrance pair and place Ownthread across from TsukiLand on the next block.
-  const streetOrder = mainMarks.some(m => m.id === 'blog')
+  // Keep the original Gazette/tailor pair when both are open. Otherwise
+  // keep Ebb and Espresso Map at the entrance, with the tailor on the next block.
+  const onMain = id => mainMarks.some(mark => mark.id === id);
+  const streetOrder = onMain('blog') && onMain('ownthread')
     ? ['blog', 'ownthread']
     : ['ebb', 'beanmap', 'tsukiland', 'ownthread'];
-  const streetRank = mark => streetOrder.indexOf(mark.id) < 0 ? streetOrder.length : streetOrder.indexOf(mark.id);
+  const streetRank = mark => {
+    const rank = streetOrder.indexOf(mark.id);
+    return rank < 0 ? streetOrder.length : rank;
+  };
   const districts = [
     district('lawn', 0, 10, 26, mainMarks.sort((a, b) => streetRank(a) - streetRank(b))),
     district('work', WORK.x, 12, 27, SITE.landmarks.filter(m => m.district === 'workshop')),
@@ -457,7 +462,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
   }
 
-  const approachYard = marks.find(mark => mark.zone === 'lawn' && mark.x > 0 && Math.abs(mark.z - 10) < .01);
+  const mainStreet = marks.filter(mark => mark.zone === 'lawn');
+  const approachYard = mainStreet[1] || mainStreet[0];
   window.TsukiStonework.approach(scene, entrance, approachYard);
 
   // ---------- the square, the yard and the bits between ----------

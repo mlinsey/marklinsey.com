@@ -978,6 +978,9 @@ def check_town(browser, width, height, density, motion):
     ids = page.evaluate("__play.marks.map(m => m.id)")
     assert set(ids) == set(PUBLIC_TOYS)
     assert page.evaluate("['lawn','work','old'].map(z=>__play.marks.filter(m=>m.zone===z).length)") == [4, 2, 2]
+    assert page.evaluate("__play.marks.filter(m => m.zone === 'lawn').map(m => [m.id, m.x, m.z])") == [
+        ["ebb", -24, 10], ["beanmap", 24, 10], ["tsukiland", -24, -16], ["ownthread", 24, -16],
+    ]
     # Every visible marker and all eight biscuits stay reachable, and clues mention no hidden projects.
     page.evaluate("""() => {
         const forbidden = ['LanternOS', 'Crash School', 'Ownbench', 'Commander', 'The Gazette', 'Source Well'];
