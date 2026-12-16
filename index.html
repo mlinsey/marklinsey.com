@@ -227,6 +227,9 @@
       .toy { padding: 9px 11px 10px; }
       .toy-row { margin-top: 7px; }
     }
+    @media (orientation: landscape) and (max-height: 540px) {
+      .toy[data-game="crossboard"] { width: min(100%, 45vw); }
+    }
     @media (prefers-reduced-motion: reduce) { .speech, .toy, .glyph-pop, .speech-previous { animation: none; } .bark-fab:active, .toy-btn:active { transform: none; } }
     [hidden] { display: none !important; }
     .nogl { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; color: #24372e; font: 500 18px/1.5 var(--ui); }

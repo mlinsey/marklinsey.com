@@ -949,7 +949,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   let greeting = false;
   const startPose = { x: entrance.x - 6.6*Math.sin(entrance.heading), z: entrance.z + 6.6*Math.cos(entrance.heading), y: 0, vx: 0, vz: 0, vy: 0, grounded: true, heading: entrance.heading + Math.PI - .31, step: 0, land: 0, speed: 0, idle: 0, sit: 0, stay: false };
   const player = {...startPose};
-  const cam = { yaw: entrance.heading, hold: 0, face: null, lift: 0, dist: 9, look: 1.5 };
+  const cam = { yaw: entrance.heading, hold: 0, face: null, lift: 0, shift: 0, dist: 9, look: 1.5 };
   const keys = new Set();
   const state = { player, cam, camera, actor, marks, facts: FACTS, found, active: null, target: null, toy: null, solids, height };
   let target = null;
@@ -1549,6 +1549,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       toast = null;
       find.hidden = true;
     }
+    toyCard.dataset.game = mark.id;
     toyParts.heading.textContent = toy.heading;
     toyParts.buttons.replaceChildren();
     toyParts.meter.hidden = !toy.meter;
@@ -2125,9 +2126,18 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     v.set(player.x, player.y, player.z).project(camera);
     const footY = (.5 - v.y*.5)*cssH + (camera.view?.enabled ? camera.view.offsetY : 0);
     const pawRoom = T.MathUtils.lerp(28, Math.min(28, cssH * .034) + cssH * .042, portraitMix);
-    const want = dialogOpen ? Math.max(0, footY - panelTop + pawRoom) : 0;
+    let want = dialogOpen ? Math.max(0, footY - panelTop + pawRoom) : 0;
+    let shift = 0;
+    if (court && run?.state === 'playing') {
+      // Fit the match beside the controls in short landscape views, or
+      // below them when the card runs across the top of a phone.
+      const card = toyCard.getBoundingClientRect();
+      if (!portrait && cssH <= 540) shift = -card.right / 2;
+      else if (card.right > cssW * .44) want = Math.min(0, cssH * .26 - card.bottom);
+    }
     cam.lift += (want - cam.lift) * ease;
-    camera.setViewOffset(cssW, cssH, 0, cam.lift, cssW, cssH);
+    cam.shift += (shift - cam.shift) * ease;
+    camera.setViewOffset(cssW, cssH, cam.shift, cam.lift, cssW, cssH);
     camera.updateMatrixWorld();
     revealPlayer();
     bridge.reveal(camera.position, player);

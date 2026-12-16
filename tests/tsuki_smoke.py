@@ -1825,6 +1825,11 @@ def check_crossboard_captains(browser):
     page.locator("#talk .visit").tap()
     page.wait_for_function("__play.toy?.state === 'playing' && !__play.target")
     assert page.evaluate("inFrame()")
+    page.locator("#toy-skip").tap()
+    # Even with the puzzle solved, the captains keep playing to the crowd.
+    page.wait_for_function("visor.rotation.x > -.05 && __play.active.exhibit.egg.found")
+    page.wait_for_function("visor.rotation.x < -.35")
+    page.wait_for_function("visor.rotation.x > -.05")
     assert not errors, errors
     page.close()
 
@@ -1841,6 +1846,22 @@ def check_knight_drop(browser):
         window.panda = group.getObjectByName('Panda');
     }""")
     ready = page.evaluate("[fox.rotation.z, panda.position.y]")
+    # On small screens the game card must clear the faces and the king.
+    for width, height in ((750, 348), (568, 320), (320, 568), (1280, 800)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("""() => {
+            const {camera, active: {group}} = __play;
+            if (Math.abs(camera.aspect - innerWidth/innerHeight) > .001) return false;
+            const card = document.getElementById('toy').getBoundingClientRect();
+            const points = ['Bear', 'Fox', 'Panda'].map(name =>
+                group.getObjectByName(name + ' head').getWorldPosition(new THREE.Vector3()));
+            points.push(group.getObjectByName('Shogi king').getWorldPosition(new THREE.Vector3()));
+            return points.every(p => {
+                p.project(camera);
+                const x = (1+p.x)*innerWidth/2, y = (1-p.y)*innerHeight/2;
+                return Math.abs(p.x)<1 && Math.abs(p.y)<1 && (x>card.right || y>card.bottom);
+            });
+        }""", timeout=3000)
     page.keyboard.press("Enter")
     assert page.get_by_role("link", name="Play Crossboard").evaluate("link => link === document.activeElement")
     page.keyboard.press("Tab")

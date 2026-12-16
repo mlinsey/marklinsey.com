@@ -121,7 +121,7 @@
       return {toy, focus:{x,z,y:look}, egg:{x:ex,z:ez,title,line,
         reveal() { if (clock < 0) { clock = 0; pose(0,0); } }
       }, tick(t,dt) {
-        if (clock >= 3.5) return;
+        if (clock >= 3.5 && !built.keepMoving) return;
         if (clock >= 0) clock = Math.min(3.5,clock+dt);
         pose(clock,t);
       }};
@@ -176,6 +176,7 @@
     tile(pawn,0,0,.78); knight(captive,0,0,.96);
     // The toy's king waits on the top ledge, between two pawns.
     const king=pivot(g,cell,2.429,0);
+    king.name = 'Shogi king';
     tile(king,0,0,.86,'玉',ivory,red);
     S(king,red,.035,0,.31,.2);
     king.visible=false;
@@ -201,13 +202,14 @@
         .28*Math.sin(Math.PI*advance)+.13*(hand-drop));
       captive.rotation.z=-.18*Math.sin(Math.PI*advance);
       captains({
-        time, move:idle ? stage(beat,.1,.55)-stage(beat,1.15,1.7) : 0,
+        time, settled:t >= 3.5,
+        move:idle ? stage(beat,.1,.55)-stage(beat,1.15,1.7) : 0,
         take:hand, check:drop, miss:0, file:captive.position.x/1.54, ...play,
       });
     };
-    // Fill the shadow under the pavilion roof.
+    // Lift the backlit faces on the east-facing court.
     const material = K.toon({vertexColors:true, color:new T.Color(1.85,1.9,2)});
-    return {pose, material, toy:(spec)=>crossToy(spec,{g,captive,king,cell,pose})};
+    return {pose, material, keepMoving:true, toy:(spec)=>crossToy(spec,{g,captive,king,cell,pose})};
   }
 
   // Crossboard's toy: the pawn captures, and Tsuki drops the captured knight

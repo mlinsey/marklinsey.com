@@ -145,7 +145,13 @@ window.buildCaptains = (stage, pivot) => {
   function wave(arm, s, lift) {
     arm.rotation.set(-.46,0,s*(.23+2.58*lift),'ZXY');
   }
-  return ({time, move, take, miss, check, file}) => {
+  return ({time, move, take, miss, check, file, settled}) => {
+    // Keep the winning position on the board. Between cheers the bear
+    // gets its visor up just long enough to see what happened.
+    if (settled) {
+      check = .5+.5*Math.cos(time*2);
+      take = check;
+    }
     const breathe = Math.sin(time*2.6), laugh = Math.sin(time*15);
     const surprise = Math.max(take,check);
     bear.head.rotation.set(.06+.045*breathe-.32*surprise, .16-.28*surprise, .12*move-.21*surprise);

@@ -540,7 +540,7 @@ window.Town = (() => {
       roof.computeVertexNormals();
       add(g,roof,skin('shingle',jade,null,6,1),0,5.69,-1.04);
       B(g, gilt, 5.5,.14,.22,0,6.27,-.94);
-      plaque(g, mark, 1.65, 0, 2.85, -3.85, Math.PI, gilt);
+      plaque(g, mark, 1.65, 0, 2.85, -2.44, Math.PI, gilt);
       K.batchScenery(g);
       return 6.35;
     },
