@@ -282,6 +282,10 @@ def check_welcome(browser, motion):
         finished = page.evaluate("performance.now()")
         page.locator("#talk").wait_for(state="hidden")
         assert 1700 < page.evaluate("performance.now()") - finished < 4000
+        page.evaluate("location.hash = 'beanmap'")
+        page.wait_for_function("__play.active?.id === 'beanmap'")
+        page.locator(".visit").click()
+        check_first_game(page, motion)
     # Hidden hashes fall back cleanly to the town entrance without exposing hidden projects.
     page.goto((ROOT / "index.html").as_uri() + "?hidden#ownthread")
     card.wait_for()
