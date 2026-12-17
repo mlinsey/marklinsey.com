@@ -6,6 +6,11 @@ window.Kit = (() => {
   const { mulberry, canvasOf, rect, disc, mix } = window.Play.kit;
   const { painting, line } = window.Paintings;
   const rand = mulberry(23);
+  const isMobile = typeof window !== 'undefined' && !!window.matchMedia &&
+    window.matchMedia('(pointer: coarse)').matches &&
+    (window.matchMedia('(hover: none)').matches || Math.min(screen.width || innerWidth, screen.height || innerHeight) <= 900);
+  const playerPos = new T.Vector3();
+  const texAniso = isMobile ? 2 : 4;
   const ticks = []; // (t, dt) => void, run every frame
   const anim = (fn) => ticks.push(fn);
   const solids = []; // { x, z, r, tall } circles nobody can walk into
@@ -235,7 +240,7 @@ window.Kit = (() => {
     const texture = new T.Texture(images[name]);
     texture.wrapS = texture.wrapT = T.MirroredRepeatWrapping;
     if (name === 'slate' || name === 'masonry') texture.wrapT = T.RepeatWrapping;
-    texture.anisotropy = 4;
+    texture.anisotropy = texAniso;
     texture.needsUpdate = true;
     return texture;
   });
@@ -271,7 +276,7 @@ window.Kit = (() => {
     tex.wrapT = T.ClampToEdgeWrapping;
     tex.magFilter = T.LinearFilter;
     tex.minFilter = T.LinearMipmapLinearFilter;
-    tex.anisotropy = 4;
+    tex.anisotropy = texAniso;
     tex.needsUpdate = true;
     return tex;
   });
@@ -284,7 +289,7 @@ window.Kit = (() => {
   const pixelTexture = (c) => {
     const tex = new T.CanvasTexture(c);
     tex.magFilter = T.LinearFilter;
-    tex.anisotropy = 4;
+    tex.anisotropy = texAniso;
     return tex;
   };
   // 32x32 tiling wall and roof textures, tinted on request.
@@ -610,13 +615,23 @@ window.Kit = (() => {
       g.add(puff);
       return puff;
     });
-    anim(t => puffs.forEach((p,i) => {
-      const age = (t * .21 + i / puffs.length + Math.abs(x)) % 1;
-      const drift = age * (1.45 + .62*Math.sin(t*.96 - age*6));
-      p.position.set(x + drift, y + .72 + age * 3.26, z + age * Math.sin(t - age*5) * .45);
-      p.scale.setScalar(.44 + age * 1.55);
-      p.material.opacity = .69 * Math.min(1,age*13) * (1-age) ** 1.5;
-    }));
+    let chimneyAnchor = null;
+    anim(t => {
+      if (chimneyAnchor) {
+        const dx = chimneyAnchor.x - playerPos.x, dz = chimneyAnchor.z - playerPos.z;
+        if (dx * dx + dz * dz > 75 * 75) return;
+      } else {
+        chimneyAnchor = new T.Vector3(x, y, z);
+        g.localToWorld(chimneyAnchor);
+      }
+      puffs.forEach((p, i) => {
+        const age = (t * .21 + i / puffs.length + Math.abs(x)) % 1;
+        const drift = age * (1.45 + .62 * Math.sin(t * .96 - age * 6));
+        p.position.set(x + drift, y + .72 + age * 3.26, z + age * Math.sin(t - age * 5) * .45);
+        p.scale.setScalar(.44 + age * 1.55);
+        p.material.opacity = .69 * Math.min(1, age * 13) * (1 - age) ** 1.5;
+      });
+    });
   }
   // The project's painting in a frame: every building wears one as its sign.
   function plaque(g, mark, w, x, y, z, ry = 0, frame = '#ffd15c') {
@@ -656,6 +671,7 @@ window.Kit = (() => {
   const planter = (g, x, z, w = 1, blush = false) => {
     const box = window.TownModels.place(g, blush ? 'BlushBox' : 'GeraniumBox', x, 0, z);
     box.scale.x = w;
+    if (isMobile) box.castShadow = false;
     return box;
   };
   const shrubLeaf = new T.IcosahedronGeometry(1, 1);
@@ -675,7 +691,8 @@ window.Kit = (() => {
       tuft.setMatrixAt(i, transform.matrix);
       tuft.setColorAt(i, base.clone().lerp(sunlit, level * .42 + .09 * Math.cos(theta)).multiplyScalar(.85 + .15 * level));
     }
-    tuft.castShadow = tuft.receiveShadow = true;
+    tuft.castShadow = !isMobile;
+    tuft.receiveShadow = true;
     g.add(tuft);
   };
   const haloTexture = () => memo('lantern-halo-tex', () => {
@@ -689,30 +706,65 @@ window.Kit = (() => {
     g.fillRect(0, 0, 128, 128);
     return pixelTexture(c);
   });
+  const haloEntries = [];
+  const haloMaterials = [];
+  let haloAnimRegistered = false;
+  let lastHaloBoost = -1;
+  function ensureHaloAnim() {
+    if (haloAnimRegistered) return;
+    haloAnimRegistered = true;
+    anim(t => {
+      const boost = Math.max(0.2, atmosphere.uHaloBoost.value);
+      const boostChanged = Math.abs(boost - lastHaloBoost) > 0.001;
+      if (boostChanged) {
+        lastHaloBoost = boost;
+        const op = Math.min(1.0, 0.68 * Math.pow(boost, 0.65));
+        const colBoost = 1 + Math.max(0, boost - 1) * 0.42;
+        for (let i = 0; i < haloMaterials.length; i++) {
+          const hm = haloMaterials[i];
+          hm.mat.opacity = op;
+          hm.mat.color.copy(hm.baseColor).multiplyScalar(colBoost);
+        }
+      }
+      const sizeBoost = 1 + (boost - 1) * 0.42;
+      const pulseAmp = 0.065 * (1 + Math.max(0, boost - 1) * 0.35);
+      const px = playerPos.x, pz = playerPos.z;
+      for (let i = 0; i < haloEntries.length; i++) {
+        const e = haloEntries[i];
+        const sp = e.sprite;
+        if (!e.inited) {
+          sp.getWorldPosition(e.wp);
+          e.inited = true;
+          sp.scale.setScalar(e.size * sizeBoost * (1 + pulseAmp * Math.sin(t * 2.8 + e.phase)));
+          continue;
+        }
+        if (boostChanged) {
+          sp.scale.setScalar(e.size * sizeBoost * (1 + pulseAmp * Math.sin(t * 2.8 + e.phase)));
+          continue;
+        }
+        if (sp.parent && !sp.parent.visible) continue;
+        const dx = e.wp.x - px, dz = e.wp.z - pz;
+        if (dx * dx + dz * dz > 75 * 75) continue;
+        sp.scale.setScalar(e.size * sizeBoost * (1 + pulseAmp * Math.sin(t * 2.8 + e.phase)));
+      }
+    });
+  }
   function lanternHalo(size = 1.25, color = '#ffe59a', phase = 0) {
+    ensureHaloAnim();
     const matHalo = memo('halo-' + color, () => {
       const baseColor = new T.Color(color);
       const m = new T.SpriteMaterial({
         map: haloTexture(), color: baseColor.clone(), blending: T.AdditiveBlending,
         depthWrite: false, transparent: true, opacity: 0.68, toneMapped: false,
       });
-      anim(() => {
-        const boost = Math.max(0.2, atmosphere.uHaloBoost.value);
-        m.opacity = Math.min(1.0, 0.68 * Math.pow(boost, 0.65));
-        const colBoost = 1 + Math.max(0, boost - 1) * 0.42;
-        m.color.copy(baseColor).multiplyScalar(colBoost);
-      });
+      haloMaterials.push({ mat: m, baseColor });
+      lastHaloBoost = -1;
       return m;
     });
     const sprite = new T.Sprite(matHalo);
     sprite.raycast = () => {};
     sprite.scale.setScalar(size);
-    anim(t => {
-      const boost = Math.max(0.2, atmosphere.uHaloBoost.value);
-      const sizeBoost = 1 + (boost - 1) * 0.42;
-      const pulseAmp = 0.065 * (1 + Math.max(0, boost - 1) * 0.35);
-      sprite.scale.setScalar(size * sizeBoost * (1 + pulseAmp * Math.sin(t * 2.8 + phase)));
-    });
+    haloEntries.push({ sprite, size, phase, wp: new T.Vector3(), inited: false });
     return sprite;
   }
   const lamp = (g, x, z, h = 2.6) => {
@@ -720,6 +772,10 @@ window.Kit = (() => {
     const post = window.TownModels.place(g, 'LanternStandard', x, 0, z);
     post.scale.y = collar / 1.97;
     const lantern = window.TownModels.place(g, 'StreetLantern', x, collar, z);
+    if (isMobile) {
+      post.castShadow = false;
+      lantern.castShadow = false;
+    }
     const halo = lanternHalo(1.25, '#ffe59a', x * 0.37 + z * 0.29);
     halo.position.set(x, collar + 0.28, z);
     g.add(halo);
@@ -741,7 +797,15 @@ window.Kit = (() => {
       disc(c, b, 5, 5, 3);
     }), x, h - w * 0.36, z);
     const pos = cloth.attributes.position;
+    let flagAnchor = null;
     anim((t) => {
+      if (flagAnchor) {
+        const dx = flagAnchor.x - playerPos.x, dz = flagAnchor.z - playerPos.z;
+        if (dx * dx + dz * dz > 68 * 68) return;
+      } else {
+        flagAnchor = new T.Vector3();
+        m.getWorldPosition(flagAnchor);
+      }
       for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) * 5 - t * 5 + x) * 0.12 * pos.getX(i));
       pos.needsUpdate = true;
     });
@@ -784,7 +848,18 @@ window.Kit = (() => {
     // sewn edge so the flags keep their length as they lift.
     const cloth = geoF.attributes.position;
     const heading = Math.atan2(z1-z0,x1-x0);
+    const pennantMesh = new T.Mesh(geoF, memo('pennant', () => new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })));
+    g.add(pennantMesh);
+    g.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(pts), memo('string', () => new T.LineBasicMaterial({ color: '#5a3a2a' }))));
+    let penAnchor = null;
     anim(t => {
+      if (penAnchor) {
+        const dx = penAnchor.x - playerPos.x, dz = penAnchor.z - playerPos.z;
+        if (dx * dx + dz * dz > 68 * 68) return;
+      } else {
+        penAnchor = new T.Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
+        g.localToWorld(penAnchor);
+      }
       for (let i = 2; i < cloth.count; i += 3) {
         const wind = .28 + .38 * Math.sin(t*2.3 - i*.44 + x0) + .14 * Math.sin(t*5.7 - i*.6);
         const sway = Math.sin(wind) * drop;
@@ -793,8 +868,6 @@ window.Kit = (() => {
       }
       cloth.needsUpdate = true;
     });
-    g.add(new T.Mesh(geoF, memo('pennant', () => new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }))));
-    g.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(pts), memo('string', () => new T.LineBasicMaterial({ color: '#5a3a2a' }))));
   };
 
   // Bake direct, solid-colour siblings into their pivot's local coordinates.
@@ -875,5 +948,5 @@ window.Kit = (() => {
       add(group, geo, paint).castShadow = shadow;
     }
   }
-  return { T, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
+  return { T, isMobile, playerPos, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
 })();

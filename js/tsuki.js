@@ -26,6 +26,25 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const overlay = $('#world');
   const talk = $('#talk');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isMobile = !!K.isMobile;
+  const hudWhere = $('#hud-where');
+  let lastHudWhere = '';
+  let cachedPanelTop = 0;
+  let panelTopDirty = true;
+  function measurePanelTop() {
+    if (!talk.hidden && panelTopDirty) {
+      cachedPanelTop = talk.offsetTop;
+      panelTopDirty = false;
+    }
+    return cachedPanelTop;
+  }
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => { panelTopDirty = true; }).observe(talk);
+  }
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => { panelTopDirty = true; });
+  }
+  talk.addEventListener('toggle', () => { panelTopDirty = true; }, true);
 
   let renderer;
   try {
@@ -38,7 +57,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     return;
   }
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.shadowMap.type = isMobile ? T.PCFShadowMap : T.PCFSoftShadowMap;
   renderer.debug.checkShaderErrors = false;
   if (!T.ShaderChunk.tonemapping_pars_fragment.includes('ACESFilmicToneMapping( lin )')) {
     T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace(
@@ -280,7 +299,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   const scene = new T.Scene();
   scene.background = new T.Color('#c8dff2');
-  scene.fog = new T.Fog('#c8dff2', 32, 168);
+  scene.fog = new T.Fog('#c8dff2', 32, isMobile ? 124 : 168);
   const camera = new T.PerspectiveCamera(50, 1, 0.3, 500);
   const hemi = new T.HemisphereLight('#b2d6ff', '#dfa182', 0.64);
   scene.add(hemi);
@@ -289,7 +308,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   sun.target.position.set(EDGE.x, 0, 0);
   scene.add(sun.target);
   sun.castShadow = true;
-  const shadowPixels = innerWidth < 650 ? 1024 : 2048;
+  const shadowPixels = (isMobile || innerWidth < 650) ? 1024 : 2048;
   sun.shadow.mapSize.set(shadowPixels, shadowPixels);
   Object.assign(sun.shadow.camera, { left: -19, right: 19, top: 18, bottom: -18, near: 10, far: 112 });
   sun.shadow.camera.updateProjectionMatrix();
@@ -304,7 +323,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // Latitude maps the seamlessly cross-faded valley panorama onto a dome (no mirror seam).
   let skyMat;
   {
-    const dome = new T.SphereGeometry(380, 96, 48);
+    const dome = new T.SphereGeometry(380, isMobile ? 48 : 64, isMobile ? 24 : 32);
     const uv = dome.attributes.uv;
     const pos = dome.attributes.position;
     for (let i = 0; i < uv.count; i++) {
@@ -456,7 +475,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       sunOffset: new T.Vector3(-40, 43, -10),
       sunColor: new T.Color('#ffefc8'), sunIntensity: 0.86,
       hemiSky: new T.Color('#b2d6ff'), hemiGround: new T.Color('#dfa182'), hemiIntensity: 0.64,
-      fogColor: new T.Color('#c8dff2'), fogNear: 32, fogFar: 168,
+      fogColor: new T.Color('#c8dff2'), fogNear: 32, fogFar: isMobile ? 124 : 168,
       skyTint: new T.Color(1.0, 1.0, 1.0),
       bgColor: new T.Color('#c8dff2'),
       exposure: 1.02,
@@ -470,7 +489,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       sunOffset: new T.Vector3(-54, 21, -18),
       sunColor: new T.Color('#ffb868'), sunIntensity: 1.08,
       hemiSky: new T.Color('#f7b88d'), hemiGround: new T.Color('#8f647c'), hemiIntensity: 0.58,
-      fogColor: new T.Color('#e8b288'), fogNear: 26, fogFar: 152,
+      fogColor: new T.Color('#e8b288'), fogNear: 26, fogFar: isMobile ? 114 : 152,
       skyTint: new T.Color(1.04, 0.78, 0.58),
       bgColor: new T.Color('#e6a97c'),
       exposure: 1.00,
@@ -484,7 +503,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       sunOffset: new T.Vector3(-28, 48, 22),
       sunColor: new T.Color('#9ab8f2'), sunIntensity: 0.56,
       hemiSky: new T.Color('#5b74b8'), hemiGround: new T.Color('#474266'), hemiIntensity: 0.68,
-      fogColor: new T.Color('#344675'), fogNear: 28, fogFar: 156,
+      fogColor: new T.Color('#344675'), fogNear: 28, fogFar: isMobile ? 118 : 156,
       skyTint: new T.Color(0.24, 0.31, 0.58),
       bgColor: new T.Color('#283760'),
       exposure: 0.98,
@@ -757,7 +776,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     POND, WORK, OLD, entrance, startPose: startSpot, FACTS, windmillZ,
   });
   {
-    const segX = 340, segZ = Math.max(260, Math.ceil(EDGE.rz * 2.48));
+    const segX = isMobile ? 220 : 340;
+    const segZ = isMobile ? Math.max(176, Math.ceil(EDGE.rz * 1.68)) : Math.max(260, Math.ceil(EDGE.rz * 2.48));
     const geo = new T.PlaneGeometry(350, EDGE.rz * 2.42, segX, segZ);
     geo.rotateX(-Math.PI / 2);
     geo.translate(EDGE.x, 0, EDGE.z);
@@ -1413,7 +1433,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       droplets.instanceMatrix.needsUpdate = true;
     };
     updateFountainDrops(0);
-    anim((t) => updateFountainDrops(t));
+    anim((t) => {
+      if (player.x * player.x + player.z * player.z > 55 * 55) return;
+      updateFountainDrops(t);
+    });
     solids.push({ x: 0, z: 0, r: 2.7, tall: true });
     for (let i = 0; i < 4; i++) {
       const a = i * 1.571 + 0.785;
@@ -1499,8 +1522,17 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     // Three different headings toward the far bank, all inside the rim.
     duckFlight = { start: clock, away: Math.atan2(POND.z - player.z, POND.x - player.x) };
   }
+  let ducksInited = false;
   function swimDucks(dt) {
+    const dxPond = player.x - POND.x, dzPond = player.z - POND.z;
+    const d2Pond = dxPond * dxPond + dzPond * dzPond;
+    if (ducksInited && d2Pond > 78 * 78) return;
     const t = reducedMotion ? 0 : clock;
+    if (ducksInited && d2Pond > 68 * 68) {
+      updateWater(t);
+      return;
+    }
+    ducksInited = true;
     const elapsed = duckFlight ? clock - duckFlight.start : 0;
     if (elapsed >= 4) duckFlight = null;
     const scatter = !duckFlight ? 0 : reducedMotion ? 1 :
@@ -1546,6 +1578,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     !marks.some(m => plots.contains(m, x, z, pad + 2.5)) && !rocks.covers(x, z, Math.max(0.8, pad + 1.2)) && toPath(x, z) > 3 + pad && !(z > 13 && Math.abs(x) < 9) &&
     !(x > 0 && x < WORK.x && Math.abs(z - (25.5 + x * (WORK.z - 25.5) / WORK.x)) < 4.5 + pad);
   const crowns = [];
+  const treeNodes = [];
   function tree(x, z, s, amber) {
     const g = site(x, z, rand() * 6);
     // Seat roots slightly below the hillside surface so trunks never show gaps on slopes.
@@ -1555,6 +1588,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const crown = G(g, 0, 3.15, 0);
     window.TsukiGarden.crown(crown, amber);
     crowns.push({ node: crown, center: new T.Vector3(x, g.position.y + 3.7 * s, z), radius: 3.0 * s });
+    treeNodes.push({ node: g, x, z });
     solids.push({ x, z, r: 0.6 * s });
   }
   tree(-8.8, 17.7, 1.23, false);
@@ -1586,7 +1620,17 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     made++;
   }
   tree(-2.3, 30.7, 1.35, false);
-  anim((t) => crowns.forEach(({node: c}, i) => { c.rotation.z = Math.sin(t * 0.9 + i) * 0.03; c.rotation.x = Math.cos(t * 0.7 + i * 2) * 0.03; }));
+  anim((t) => {
+    const px = player.x, pz = player.z;
+    for (let i = 0; i < crowns.length; i++) {
+      const cr = crowns[i];
+      if (!cr.node.visible) continue;
+      const dx = cr.center.x - px, dz = cr.center.z - pz;
+      if (dx * dx + dz * dz > 68 * 68) continue;
+      cr.node.rotation.z = Math.sin(t * 0.9 + i) * 0.03;
+      cr.node.rotation.x = Math.cos(t * 0.7 + i * 2) * 0.03;
+    }
+  });
 
   // Spatial hash for static solids during roadside border and meadow scatter checks.
   const meadowSolidsHit = (() => {
@@ -1657,6 +1701,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       gMat.compose(gPos, gTilt.multiply(gSpin), gScale);
       out.set(gMat.elements, offset);
     };
+    const mobileTuftScale = isMobile ? 1.14 : 1;
     const scatter = (geo, material, count, test, lift, tall = 1, keep, cast = true, bounds = EDGE, tiltWeight = 0.65, extra = null, extraCount = 0) => {
       const totalCap = count + extraCount;
       const mats = new Float32Array(totalCap * 16);
@@ -1669,7 +1714,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         const x = bounds.x + (rand() * 2 - 1) * bounds.rx;
         const z = bounds.z + (rand() * 2 - 1) * bounds.rz;
         if (edge(x, z) > 0.95 || !test(x, z)) continue;
-        const s = 0.75 + rand() * 0.62;
+        const s = (0.75 + rand() * 0.62) * (tiltWeight > 0 ? mobileTuftScale : 1);
         writeTuft(mats, n * 16, x, z, s, tall, lift, tiltWeight);
         n++;
         if (keep) keep.push({ x, z });
@@ -1685,31 +1730,33 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const plants = window.TsukiGarden.plantMaterial();
     const walkableMeadow = (x, z) => townEdge(x, z) < 0.995 && meadow(x, z);
     const outerMeadow = (x, z) => townEdge(x, z) >= 0.995 && meadow(x, z);
+    const flowerCount = isMobile ? 210 : 350;
     for (const color of ['#fff3cd', '#f5cc61', '#e8a3a4', '#aaa5d8']) {
-      scatter(window.TsukiGarden.plantGeometry(color), plants, 350, walkableMeadow, 0, 1, flowerSpots, false, town, 0.6);
+      scatter(window.TsukiGarden.plantGeometry(color), plants, flowerCount, walkableMeadow, 0, 1, flowerSpots, false, town, 0.6);
     }
     // Lush ring of tufts hugging the outer earth skirts of every climbable rock.
+    const skirtPerLobe = isMobile ? 10 : 14;
     let rockLobeCount = 0;
     for (let i = 0; i < rocks.lobes.length; i++) if (!rocks.lobes[i].isSlab) rockLobeCount++;
-    const rockEdgeMats = new Float32Array(rockLobeCount * 14 * 16);
+    const rockEdgeMats = new Float32Array(rockLobeCount * skirtPerLobe * 16);
     let rockEdgeCount = 0;
     for (const lobe of rocks.lobes) {
       if (lobe.isSlab) continue;
-      for (let k = 0; k < 14; k++) {
-        const a = (k / 14) * Math.PI * 2 + rand() * 0.4;
+      for (let k = 0; k < skirtPerLobe; k++) {
+        const a = (k / skirtPerLobe) * Math.PI * 2 + rand() * 0.4;
         const rScale = 1.07 + rand() * 0.28;
         const lx = Math.cos(a) * lobe.rx * rScale;
         const lz = Math.sin(a) * lobe.rz * rScale;
         const wx = lobe.cx + lx * lobe.cos - lz * lobe.sin;
         const wz = lobe.cz + lx * lobe.sin + lz * lobe.cos;
         if (!walkableMeadow(wx, wz)) continue;
-        writeTuft(rockEdgeMats, rockEdgeCount * 16, wx, wz, 0.85 + rand() * 0.55, 1.12, 0, 0.65);
+        writeTuft(rockEdgeMats, rockEdgeCount * 16, wx, wz, (0.85 + rand() * 0.55) * mobileTuftScale, 1.12, 0, 0.65);
         rockEdgeCount++;
       }
     }
     const grassGeo = window.TsukiGarden.plantGeometry();
-    scatter(grassGeo, plants, 18000, walkableMeadow, 0, 1, null, false, town, 0.65, rockEdgeMats, rockEdgeCount);
-    scatter(grassGeo, plants, 3000, outerMeadow, 0, 1, null, false, EDGE, 0.65);
+    scatter(grassGeo, plants, isMobile ? 9500 : 18000, walkableMeadow, 0, 1, null, false, town, 0.65, rockEdgeMats, rockEdgeCount);
+    scatter(grassGeo, plants, isMobile ? 1200 : 3000, outerMeadow, 0, 1, null, false, EDGE, 0.65);
     scatter(new T.IcosahedronGeometry(0.2, 1), mat('#e2433f'), 26, (x, z) => Math.hypot(x - OLD.x, z - OLD.z) < 12 && meadow(x, z), 0.03, 0.35, null, false, town, 0);
   }
   const meadowStalks = window.TsukiGarden && typeof window.TsukiGarden.meadowStalks === 'function'
@@ -1772,6 +1819,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   signboard('Duck Pond', .5, 37.25, Math.PI, {place: {x:POND.x, z:POND.z + 4.5, yaw:0}});
   signboard('Mill Bridge', -24, 28.5, Math.PI, {place: {x:-29, z:25.5, yaw:-2.07}});
   // Street lamps and planters along the lanes.
+  const lampNodes = [];
   for (const [ax, az, bx, bz] of PATHS) {
     const length = Math.hypot(bx - ax, bz - az);
     for (let d = 5; d < length - 3; d += 12) {
@@ -1783,7 +1831,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (Math.hypot(x, z - 25.5) < 8 || Math.hypot(x - OLD.x, z - 25.5) < 9) continue;
       if (Math.hypot(x - (entrance.x - 11 * Math.sin(entrance.heading)),
                      z - (entrance.z + 11 * Math.cos(entrance.heading))) < 3.5) continue;
-      lamp(site(x, z), 0, 0, 2.8);
+      const lg = site(x, z);
+      lamp(lg, 0, 0, 2.8);
+      lampNodes.push({ node: lg, x, z });
       solids.push({ x, z, r: 0.3 });
     }
   }
@@ -1813,7 +1863,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const fireflies = window.TsukiGarden && typeof window.TsukiGarden.fireflies === 'function'
     ? window.TsukiGarden.fireflies(scene, fastHeight, POND, entrance, marks)
     : null;
-  const greet = window.buildWildlife(scene, arch, flowerSpots, height, WORK.x);
+  const greet = window.buildWildlife(scene, arch, flowerSpots, fastHeight, WORK.x);
   let arrival = 0;
 
   // A lost tennis ball beside the fountain's southeast bench.
@@ -1909,6 +1959,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     FACTS.forEach((fact, i) => {
       const g = site(fact.x, fact.z);
       const bone = props.place(g, 'BakedBiscuit', 0, 1, 0);
+      if (isMobile) bone.castShadow = false;
       const halo = add(g, new T.RingGeometry(0.5, 0.62, 16), glass('#ffd15c', 0.7), 0, 0.06, 0);
       haloN.set(height(fact.x - 0.35, fact.z) - height(fact.x + 0.35, fact.z), 0.7,
         height(fact.x, fact.z - 0.35) - height(fact.x, fact.z + 0.35)).normalize();
@@ -2134,12 +2185,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const player = {...startPose};
   const cam = { yaw: entrance.heading, hold: 0, face: null, lift: 0, dist: 9, look: 1.5 };
   const keys = new Set();
+  let mobileDprCap = 1.5;
   const state = {
     player, cam, camera, actor, marks, facts: FACTS, found, active: null, target: null,
     solids, height, terrain, rocks, trample: window.TsukiGarden.trampleState,
-    setMood,
+    setMood, isMobile,
   };
   Object.defineProperty(state, 'mood', { get: () => moodState.target, enumerable: true });
+  Object.defineProperty(state, 'mobileDprCap', { get: () => mobileDprCap, enumerable: true });
   let target = null;
   let arrivalYaw = null;
   let focusOnArrive = null;
@@ -2240,13 +2293,17 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // in the guide, projecting each doorstep with that same camera.
   function drawAtlas() {
     if (!atlas.width) {
-      atlas.width = 1808;
+      atlas.width = isMobile ? 904 : 1808;
       atlas.height = Math.round((atlasCamera.top - atlasCamera.bottom) * atlas.width / 240);
       const target = new T.WebGLRenderTarget(atlas.width, atlas.height);
       const pixels = new Uint8Array(atlas.width * atlas.height * 4);
       const far = scene.fog.far;
       bridge.reveal(player, player);
       for (const {node} of crowns) node.visible = true;
+      setAllTownPropsVisible(true);
+      if (window.TsukiGarden && typeof window.TsukiGarden.setAllFoliageVisible === 'function') {
+        window.TsukiGarden.setAllFoliageVisible(true);
+      }
       scene.fog.far = 850;
       hero.visible = false;
       for (const mark of marks) mark.group.visible = true;
@@ -2258,6 +2315,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       target.dispose();
       scene.fog.far = far;
       hero.visible = true;
+      cullTownProps(player.x, player.z);
+      if (window.TsukiGarden && typeof window.TsukiGarden.cullFoliage === 'function') {
+        window.TsukiGarden.cullFoliage(player.x, player.z, foliageCullDist);
+      }
       const ink = atlas.getContext('2d');
       ink.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), atlas.width, atlas.height), 0, 0);
       // Hang the junction paintings over the same projected footprints
@@ -2381,6 +2442,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     talk.setAttribute('aria-label', mark ? 'Project dialogue' : 'Welcome from Mark');
     talk.scrollTop = 0;
     talk.hidden = false;
+    panelTopDirty = true;
     talk.style.setProperty('--plot-color', mark?.accent ?? '#4e8f84');
     announcement.textContent = (mark ? speakerName + ' at ' + mark.area + '. ' + mark.name : speakerName) + '. ' + text;
     if (reducedMotion) {
@@ -2395,6 +2457,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
   function hideTalk() {
     talk.hidden = true;
+    panelTopDirty = true;
     talk.classList.remove('welcome', 'talk-leaving');
     talk.replaceChildren();
     typing = null;
@@ -2444,6 +2507,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       return glyph;
     }));
     typing.live.replaceChildren(text.slice(0, start), liveWord);
+    panelTopDirty = true;
     typing.start = space < 0 ? end : end + 1;
     // The mouth makes short beats during the incoming letters and rests at punctuation.
     const duration = Math.max(115, glyphs.length * letterMs);
@@ -3005,7 +3069,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         player.heading += angle(bearing - player.heading) * (1 - Math.exp(-6*dt));
       }
     }
-    $('#hud-where').textContent = Math.hypot(player.x + 38, player.z - 25.5) < 11 ? 'Mill Bridge' : ZONE_NAMES[zoneOf(player)];
+    const nextWhere = Math.hypot(player.x + 38, player.z - 25.5) < 11 ? 'Mill Bridge' : ZONE_NAMES[zoneOf(player)];
+    if (nextWhere !== lastHudWhere) {
+      lastHudWhere = nextWhere;
+      hudWhere.textContent = nextWhere;
+    }
   }
 
   // ---------- drawing ----------
@@ -3152,8 +3220,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     camera.lookAt(player.x + fx * 2 - fz * cam.offset, player.y + cam.look + .92 * portraitMix, player.z + fz * 2 + fx * cam.offset);
     // Widen the lens as a dialogue fills the screen. Leave more space around the
     // entrance gate than a courtyard exhibit, and keep Tsuki's paws above the text.
-    const panelTop = talk.offsetTop;
     const dialogOpen = !talk.hidden;
+    const panelTop = dialogOpen ? measurePanelTop() : 0;
     const baseField = portrait ? 62 : 50;
     // Leave headroom for the referee and fit both captains beside the board.
     const court = active?.id === 'crossboard' && !cam.hold;
@@ -3217,23 +3285,54 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       }
     }
     const bearing = Math.atan2(suggested.x - player.x, player.z - suggested.z);
-    needle.style.transform = 'rotate(' + (bearing - cam.yaw) + 'rad)';
+    const needleRad = bearing - cam.yaw;
+    if (!Number.isFinite(lastNeedleRad) || Math.abs(needleRad - lastNeedleRad) > 1e-5) {
+      lastNeedleRad = needleRad;
+      needle.style.transform = 'rotate(' + needleRad + 'rad)';
+    }
   }
+  let lastNeedleRad = NaN;
+  const lastBtnView = new Float32Array(16);
+  const lastBtnProj = new Float32Array(16);
+  let lastBtnCssW = -1, lastBtnCssH = -1, lastBtnFogFar = -1, btnProjDirty = true;
   function placeButtons() {
     pointToProject();
+    const mwi = camera.matrixWorldInverse.elements;
+    const pm = camera.projectionMatrix.elements;
+    let changed = btnProjDirty || cssW !== lastBtnCssW || cssH !== lastBtnCssH || scene.fog.far !== lastBtnFogFar;
+    if (!changed) {
+      for (let i = 0; i < 16; i++) {
+        if (Math.abs(mwi[i] - lastBtnView[i]) > 1e-5 || Math.abs(pm[i] - lastBtnProj[i]) > 1e-5) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (!changed) return;
+    btnProjDirty = false;
+    lastBtnCssW = cssW;
+    lastBtnCssH = cssH;
+    lastBtnFogFar = scene.fog.far;
+    lastBtnView.set(mwi);
+    lastBtnProj.set(pm);
+    const halfCot = cssH / (2 * Math.tan((camera.fov * Math.PI) / 360));
     for (const mark of marks) {
       const style = mark.button.style;
       v.set(mark.x, mark.group.position.y + mark.tall / 2, mark.z);
       const centre = v.clone();
       v.applyMatrix4(camera.matrixWorldInverse);
       if (v.z > -1 || v.z < -scene.fog.far) {
-        style.left = '-9999px';
+        if (!mark._offscreen) {
+          style.left = '-9999px';
+          mark._offscreen = true;
+        }
         continue;
       }
+      mark._offscreen = false;
       // The foreground roof must receive the click when projected buttons
       // overlap. The world overlay has its own stacking context below the HUD.
       style.zIndex = String(Math.round((scene.fog.far + v.z) * 100));
-      const span = (cssH / (2 * Math.tan((camera.fov * Math.PI) / 360))) / -v.z;
+      const span = halfCot / -v.z;
       centre.project(camera);
       const h = mark.tall * span;
       style.left = (centre.x * 0.5 + 0.5) * cssW + 'px';
@@ -3247,17 +3346,50 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   function lightAt(x, z) {
     const texel = 38 / shadowPixels;
     const shadowX = Math.round(x / texel) * texel, shadowZ = Math.round(z / texel) * texel;
-    const groundY = height(shadowX, shadowZ);
+    const groundY = fastHeight(shadowX, shadowZ);
     sun.position.set(shadowX + sunOffset.x, groundY + sunOffset.y, shadowZ + sunOffset.z);
     sun.target.position.set(shadowX, groundY, shadowZ);
   }
+  const foliageCullDist = isMobile ? 48 : 112;
+  const treeCullLim2 = (isMobile ? 94 : 175) ** 2;
+  const lampCullLim2 = (isMobile ? 80 : 155) ** 2;
+  let lastPropCullX = NaN, lastPropCullZ = NaN;
+  function setAllTownPropsVisible(visible) {
+    for (let i = 0; i < treeNodes.length; i++) treeNodes[i].node.visible = visible;
+    for (let i = 0; i < lampNodes.length; i++) lampNodes[i].node.visible = visible;
+    lastPropCullX = NaN;
+  }
+  function cullTownProps(px, pz) {
+    if (Number.isFinite(lastPropCullX)) {
+      const mx = px - lastPropCullX, mz = pz - lastPropCullZ;
+      if (mx * mx + mz * mz < 4) return;
+    }
+    lastPropCullX = px;
+    lastPropCullZ = pz;
+    for (let i = 0; i < treeNodes.length; i++) {
+      const t = treeNodes[i];
+      const dx = t.x - px, dz = t.z - pz;
+      t.node.visible = (dx * dx + dz * dz) <= treeCullLim2;
+    }
+    for (let i = 0; i < lampNodes.length; i++) {
+      const l = lampNodes[i];
+      const dx = l.x - px, dz = l.z - pz;
+      l.node.visible = (dx * dx + dz * dz) <= lampCullLim2;
+    }
+  }
   function draw(dt) {
+    K.playerPos.set(player.x, player.y, player.z);
+    cullTownProps(player.x, player.z);
+    if (window.TsukiGarden && typeof window.TsukiGarden.cullFoliage === 'function') {
+      window.TsukiGarden.cullFoliage(player.x, player.z, foliageCullDist);
+    }
     updateMood(dt);
     walkFeedback.update(dt);
     pawPuffs.update(dt);
+    const markCullPad = isMobile ? 8 : 17;
     for (const mark of marks) {
       const distance = Math.hypot(mark.x - player.x, mark.z - player.z);
-      mark.group.visible = distance < scene.fog.far + 17;
+      mark.group.visible = distance < scene.fog.far + markCullPad;
       if (!reducedMotion && distance < 72) {
         const elapsed = mark === active ? Math.min(6, clock - mark.enteredAt) : -1;
         mark.exhibit.tick(elapsed, clock);
@@ -3278,29 +3410,66 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     frames++;
     renderer.render(scene, camera);
   }
+  function applyDrawingBufferSize() {
+    // Cap the drawing buffer on dense/large displays; all input stays in CSS pixels.
+    displayDensity = window.devicePixelRatio;
+    const density = isMobile
+      ? Math.min(displayDensity || 1, mobileDprCap, Math.sqrt(2600000 / (cssW * cssH)))
+      : Math.min(displayDensity || 1, 2, Math.sqrt(4200000 / (cssW * cssH)));
+    starPixelRatio.value = density;
+    renderer.setDrawingBufferSize(cssW, cssH, density);
+  }
   function resize() {
     if (guide.open) fitPin();
     const size = stage.getBoundingClientRect();
     if (!size.width || !size.height) return;
     cssW = size.width;
     cssH = size.height;
-    // Cap the drawing buffer on dense/large displays; all input stays in CSS pixels.
-    displayDensity = window.devicePixelRatio;
-    const density = Math.min(displayDensity || 1, 2, Math.sqrt(4200000 / (cssW * cssH)));
-    starPixelRatio.value = density;
-    renderer.setDrawingBufferSize(cssW, cssH, density);
+    panelTopDirty = true;
+    btnProjDirty = true;
+    applyDrawingBufferSize();
     camera.aspect = cssW / cssH;
     camera.fov = camera.aspect < 1 ? 62 : 50;
     camera.updateProjectionMatrix();
     draw(0);
   }
+  let perfFrames = 0, perfTimeSum = 0, perfFastFrames = 0, perfCooldown = 0;
   function frame(now) {
     // The first frame's timestamp can precede the performance.now() taken in begin().
-    const dt = clamp((now - last) / 1000 || 0, 0, 0.05);
+    const rawMs = now - last;
+    const dt = clamp(rawMs / 1000 || 0, 0, 0.05);
     last = now;
     if (guide.open) {
       frameId = requestAnimationFrame(frame);
       return;
+    }
+    if (isMobile && !reducedMotion && frames > 60) {
+      if (perfCooldown > 0) perfCooldown -= dt;
+      if (!moodState.active && !greeting && rawMs > 0) {
+        perfTimeSum += clamp(rawMs, 4, 100);
+        perfFrames++;
+        if (perfFrames >= 45) {
+          const avgMs = perfTimeSum / perfFrames;
+          perfTimeSum = 0;
+          perfFrames = 0;
+          if (avgMs > 25 && mobileDprCap > 1.15 && perfCooldown <= 0) {
+            mobileDprCap = Math.max(1.15, Math.round((mobileDprCap - 0.15) * 100) / 100);
+            perfFastFrames = 0;
+            perfCooldown = 4;
+            applyDrawingBufferSize();
+          } else if (avgMs < 17.5) {
+            perfFastFrames += 45;
+            if (perfFastFrames >= 135 && mobileDprCap < 1.5 && perfCooldown <= 0) {
+              mobileDprCap = Math.min(1.5, Math.round((mobileDprCap + 0.10) * 100) / 100);
+              perfFastFrames = 0;
+              perfCooldown = 6;
+              applyDrawingBufferSize();
+            }
+          } else {
+            perfFastFrames = 0;
+          }
+        }
+      }
     }
     clock += dt;
     update(dt);

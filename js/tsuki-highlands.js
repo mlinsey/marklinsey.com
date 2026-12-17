@@ -211,6 +211,7 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
   const mat = toon({ vertexColors: true, fogScale: 0.77, rim: 0.65, cloudShadow: 0.45 });
   const bluffs = add(group, geometry(), mat);
   bluffs.name = 'Ledges';
+  bluffs.castShadow = bluffs.receiveShadow = false;
 
   // A spruce has several staggered whorls, each made of bowed branches
   // tapering to a point. Reuse the same mesh throughout the woods.
@@ -274,6 +275,7 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
     trees.setMatrixAt(i, tree.matrix);
     trees.setColorAt(i, tint.copy(pineTints[i % 4]).multiplyScalar(.83 + rand() * .52));
   });
-  trees.receiveShadow = trees.castShadow = true;
+  trees.castShadow = false;
+  trees.receiveShadow = !window.Kit.isMobile;
   group.add(trees);
 };

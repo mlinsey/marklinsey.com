@@ -33,39 +33,83 @@ window.MillBrook = (() => {
     uniforms.uDusk = atmUniform('uDusk', () => 0.0);
   }
 
-  // WebGL1 & WebGL2 safe painterly water GLSL helpers (Voronoi caustic webs,
-  // Fresnel sky reflection, and crisp mood-reactive sun/moon glints).
-  const WATER_GLSL = `
-    vec2 _wHash(vec2 p) {
-      p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
-      return fract(sin(p) * 43758.5453);
-    }
-    float _voronoi(vec2 p, float t) {
-      vec2 i = floor(p);
-      vec2 f = fract(p);
-      float md = 8.0;
-      for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-          vec2 g = vec2(float(x), float(y));
-          vec2 o = _wHash(i + g);
-          o = 0.5 + 0.42 * sin(t + 6.2831 * o);
-          vec2 r = g + o - f;
-          float d = dot(r, r);
-          md = min(md, d);
+  // Pre-bake a seamless 128x128 periodic Voronoi caustic tile once at startup (~2ms CPU,
+  // 64KB VRAM) so both Mill Brook and Duck Pond replace 36 per-pixel Voronoi loops with 2 lookups.
+  let cachedCausticTex = null;
+  function getCausticTexture() {
+    if (cachedCausticTex) return cachedCausticTex;
+    const size = 128, cells = 5;
+    const makeGrid = (seed) => {
+      const r = Play.kit.mulberry(seed);
+      const pts = new Float32Array(cells * cells * 2);
+      for (let cy = 0; cy < cells; cy++) {
+        for (let cx = 0; cx < cells; cx++) {
+          const i = (cy * cells + cx) * 2;
+          pts[i] = (cx + 0.14 + r() * 0.72) / cells;
+          pts[i + 1] = (cy + 0.14 + r() * 0.72) / cells;
         }
       }
-      return sqrt(md);
+      return pts;
+    };
+    const ptsA = makeGrid(733), ptsB = makeGrid(941);
+    const data = new Uint8Array(size * size * 4);
+    const sampleCell = (pts, u, v, wantSecond) => {
+      const gx = Math.floor(u * cells), gy = Math.floor(v * cells);
+      let d1 = 9, d2 = 9;
+      for (let oy = -1; oy <= 1; oy++) {
+        const ny = (gy + oy + cells) % cells;
+        for (let ox = -1; ox <= 1; ox++) {
+          const nx = (gx + ox + cells) % cells;
+          const idx = (ny * cells + nx) * 2;
+          let dx = pts[idx] - u, dy = pts[idx + 1] - v;
+          if (dx > 0.5) dx -= 1; else if (dx < -0.5) dx += 1;
+          if (dy > 0.5) dy -= 1; else if (dy < -0.5) dy += 1;
+          const d = dx * dx + dy * dy;
+          if (d < d1) { d2 = d1; d1 = d; }
+          else if (wantSecond && d < d2) { d2 = d; }
+        }
+      }
+      return wantSecond ? [Math.sqrt(d1) * cells, Math.sqrt(d2) * cells] : Math.sqrt(d1) * cells;
+    };
+    for (let y = 0; y < size; y++) {
+      const v = (y + 0.5) / size;
+      for (let x = 0; x < size; x++) {
+        const u = (x + 0.5) / size;
+        const [d1, d2] = sampleCell(ptsA, u, v, true);
+        const b1 = sampleCell(ptsB, u, v, false);
+        const cA = Math.min(1, Math.max(0, d1));
+        const rA = Math.min(1, Math.max(0, 1 - (d2 - d1) * 2.2));
+        const cB = Math.min(1, Math.max(0, b1));
+        const o = (y * size + x) * 4;
+        data[o] = (cA * 255) | 0;
+        data[o + 1] = (rA * 255) | 0;
+        data[o + 2] = (cB * 255) | 0;
+        data[o + 3] = 255;
+      }
     }
-    vec2 _causticWeb(vec2 uv, float t, vec2 flowA, vec2 flowB) {
+    const tex = new T.DataTexture(data, size, size, T.RGBAFormat);
+    tex.wrapS = tex.wrapT = T.RepeatWrapping;
+    tex.magFilter = T.LinearFilter;
+    tex.minFilter = T.LinearMipmapLinearFilter;
+    tex.generateMipmaps = true;
+    tex.needsUpdate = true;
+    cachedCausticTex = tex;
+    return tex;
+  }
+
+  // WebGL1 & WebGL2 safe painterly water GLSL helpers (texture-backed Voronoi caustic webs,
+  // Fresnel sky reflection, and crisp mood-reactive sun/moon glints).
+  const WATER_GLSL = `
+    vec2 _causticWeb(sampler2D cTex, vec2 uv, float t, vec2 flowA, vec2 flowB) {
       vec2 warp = vec2(sin(uv.y * 2.3 + t * 0.9), cos(uv.x * 2.1 - t * 0.8)) * 0.16;
-      vec2 uv1 = uv + warp + flowA * t;
+      vec2 uv1 = (uv + warp + flowA * t) * 0.20;
       mat2 rot = mat2(0.82, -0.57, 0.57, 0.82);
-      vec2 uv2 = rot * (uv * 1.18 - warp * 0.75) + flowB * t;
-      float c1 = _voronoi(uv1, t * 0.95);
-      float c2 = _voronoi(uv2, -t * 0.72 + 1.7);
+      vec2 uv2 = (rot * (uv * 1.18 - warp * 0.75) + flowB * t) * 0.20;
+      float c1 = texture2D(cTex, uv1).r;
+      float c2 = texture2D(cTex, uv2).b;
       float blend = c1 * 0.54 + c2 * 0.52;
-      float softWeb = smoothstep(0.44, 0.76, blend);
-      float ribbon = smoothstep(0.66, 0.83, blend);
+      float softWeb = smoothstep(0.42, 0.75, blend);
+      float ribbon = smoothstep(0.65, 0.83, blend);
       return vec2(softWeb, ribbon);
     }
     vec3 _skyReflect(sampler2D valleyTex, vec3 ray, float wave, vec3 skyTint, vec3 hazeTint, float dusk) {
@@ -77,15 +121,15 @@ window.MillBrook = (() => {
       vec3 duskSky = mix(vec3(0.13, 0.21, 0.40), vec3(0.28, 0.34, 0.56), graze);
       return mix(sky, mix(sky, duskSky, 0.55), dusk);
     }
-    vec3 _waterGlints(vec3 ray, vec3 wNorm, vec3 sunDir, vec3 sunTint, float dusk, vec2 p, float t) {
+    vec3 _waterGlints(sampler2D cTex, vec3 ray, vec3 wNorm, vec3 sunDir, vec3 sunTint, float dusk, vec2 p, float t) {
       vec3 sDir = normalize(sunDir);
       vec3 hVec = normalize(sDir + ray);
       float ndh = max(dot(wNorm, hVec), 0.0);
       float broad = pow(ndh, 42.0);
-      vec2 sp = vec2(p.x * 2.1 + sin(p.y * 1.9 + t * 1.1) * 0.45, p.y * 0.95 - t * 0.42);
-      float v1 = _voronoi(sp, t * 1.35);
-      float v2 = _voronoi(sp * 1.65 + vec2(3.1, -1.7), -t * 1.15);
-      float ridge = smoothstep(0.68, 0.86, v1 * 0.55 + v2 * 0.50);
+      vec2 sp = vec2(p.x * 2.1 + sin(p.y * 1.9 + t * 1.1) * 0.45, p.y * 0.95 - t * 0.42) * 0.20;
+      float v1 = texture2D(cTex, sp + vec2(t * 0.04, -t * 0.03)).r;
+      float v2 = texture2D(cTex, sp * 1.65 + vec2(0.37 - t * 0.03, 0.21 + t * 0.025)).b;
+      float ridge = smoothstep(0.66, 0.85, v1 * 0.55 + v2 * 0.50);
       float sparkle = ridge * pow(ndh, 16.0);
       vec3 dayCol = mix(vec3(1.0, 0.98, 0.90), sunTint * vec3(1.12, 1.0, 0.78), 0.55);
       vec3 moonCol = vec3(0.72, 0.84, 1.0);
@@ -200,6 +244,7 @@ window.MillBrook = (() => {
     composeShader(brookMat, 'mill-brook-water', shader => {
       shader.uniforms.uBrookTime = brookTime;
       shader.uniforms.valley = { value: Kit.paintedTexture('valley') };
+      shader.uniforms.uCausticTex = { value: getCausticTexture() };
       bindAtmosphere(shader.uniforms);
       shader.vertexShader = `
         varying vec2 vBrookUv;
@@ -221,6 +266,7 @@ window.MillBrook = (() => {
         uniform vec3 uSkyTint;
         uniform float uDusk;
         uniform sampler2D valley;
+        uniform sampler2D uCausticTex;
         ${WATER_GLSL}
       ` + shader.fragmentShader
         .replace('#include <color_fragment>', `
@@ -242,7 +288,7 @@ window.MillBrook = (() => {
           _water = mix(_water, _water * vec3(0.44, 0.58, 0.84), uDusk * 0.78);
 
           // Dual-layer scrolling Voronoi caustic light-web ribbons flowing downstream (+z).
-          vec2 _caust = _causticWeb(_wp * 0.44, _t, vec2(0.04, -0.58), vec2(-0.06, -0.34));
+          vec2 _caust = _causticWeb(uCausticTex, _wp * 0.44, _t, vec2(0.04, -0.58), vec2(-0.06, -0.34));
           vec3 _caustCol = mix(vec3(0.54, 0.96, 0.88), uSunTint * vec3(0.95, 0.96, 0.78), 0.35);
           _caustCol = mix(_caustCol, vec3(0.36, 0.58, 0.84), uDusk * 0.78);
           float _caustMask = (1.0 - _edge * 0.30);
@@ -278,7 +324,7 @@ window.MillBrook = (() => {
           outgoingLight = mix(outgoingLight, _sky, _fresnel * (1.0 - _foam * 0.68));
 
           // Crisp sun-glint sparkles + warm lantern sheen under Mill Bridge at dusk.
-          outgoingLight += _waterGlints(_ray, _wNorm, uSunDir, uSunTint, uDusk, vWorldPos.xz * 0.55, uBrookTime)
+          outgoingLight += _waterGlints(uCausticTex, _ray, _wNorm, uSunDir, uSunTint, uDusk, vWorldPos.xz * 0.55, uBrookTime)
             * (1.0 - _foam * 0.5) * (0.14 + 0.86 * _lit);
           float _bridgeNear = 1.0 - smoothstep(1.5, 7.5, abs(vWorldPos.z - 25.5));
           float _lanternRipple = smoothstep(0.35, 0.95, sin(vWorldPos.z * 6.0 - uBrookTime * 2.8 + _wave * 1.4) * 0.5 + 0.5);
@@ -408,8 +454,14 @@ window.MillBrook = (() => {
     spray.raycast = () => {};
     const drop = new T.Object3D();
     falls.add(spray);
+    let sprayInited = false;
     Kit.anim(t => {
       map.offset.y = t * .97;
+      if (sprayInited && Kit.playerPos) {
+        const dx = Kit.playerPos.x + 38, dz = Kit.playerPos.z - 16.5;
+        if (dx * dx + dz * dz > 68 * 68) return;
+      }
+      sprayInited = true;
       const dusk = (window.Kit.atmosphere && window.Kit.atmosphere.uDusk) ? window.Kit.atmosphere.uDusk.value : 0;
       if (dusk < 0.4) sprayMat.color.copy(sprayDay).lerp(sprayGolden, dusk / 0.4);
       else sprayMat.color.copy(sprayGolden).lerp(sprayDusk, (dusk - 0.4) / 0.6);
@@ -435,6 +487,7 @@ window.MillBrook = (() => {
       shader.uniforms.lakeTime = time;
       shader.uniforms.ducks = {value:swimmers};
       shader.uniforms.valley = {value:Kit.paintedTexture('valley')};
+      shader.uniforms.uCausticTex = {value:getCausticTexture()};
       shader.uniforms.radius = {value:radius};
       bindAtmosphere(shader.uniforms);
       shader.vertexShader = `
@@ -458,6 +511,7 @@ window.MillBrook = (() => {
         uniform vec3 uSkyTint;
         uniform float uDusk;
         uniform sampler2D valley;
+        uniform sampler2D uCausticTex;
         ${WATER_GLSL}
       ` + shader.fragmentShader
         .replace('#include <color_fragment>', `
@@ -477,7 +531,7 @@ window.MillBrook = (() => {
           _water = mix(_water, _water * vec3(0.44, 0.58, 0.84), uDusk * 0.78);
 
           // Dual-layer gently drifting Voronoi caustic light-web ribbons.
-          vec2 _caust = _causticWeb(pond * 1.05, _t, vec2(0.14, -0.11), vec2(-0.12, 0.16));
+          vec2 _caust = _causticWeb(uCausticTex, pond * 1.05, _t, vec2(0.14, -0.11), vec2(-0.12, 0.16));
           vec3 _caustCol = mix(vec3(0.56, 0.98, 0.88), uSunTint * vec3(0.96, 0.98, 0.78), 0.38);
           _caustCol = mix(_caustCol, vec3(0.36, 0.58, 0.84), uDusk * 0.78);
           _water += _caustCol * (_caust.x * 0.14 + _caust.y * 0.32) * (1.0 - _bank * 0.25);
@@ -531,7 +585,7 @@ window.MillBrook = (() => {
           outgoingLight = mix(outgoingLight, _sky, _fresnel * (1.0 - _foam * 0.72));
 
           // Crisp sun-glint sparkles + warm lantern/firefly reflection sheen at dusk.
-          outgoingLight += _waterGlints(_ray, _wNorm, uSunDir, uSunTint, uDusk, pond * 0.95, lakeTime)
+          outgoingLight += _waterGlints(uCausticTex, _ray, _wNorm, uSunDir, uSunTint, uDusk, pond * 0.95, lakeTime)
             * (1.0 - _foam * 0.5) * (0.18 + 0.82 * _lit);
           outgoingLight += vec3(0.96, 0.70, 0.30) * ((_caust.y * 0.65 + _caust.x * 0.25) * 0.14 * uDusk * (1.0 - _foam * 0.6));
           outgoingLight = mix(outgoingLight, _foamCol * mix(0.96, 0.74, uDusk), _foam * 0.28);

@@ -332,7 +332,8 @@ window.TsukiStonework = (() => {
       if (MillBrook.shore(x,z) > 1) verge.push({x,z,yaw});
     }
     timber.count = used;
-    timber.receiveShadow = timber.castShadow = true;
+    timber.castShadow = !K.isMobile;
+    timber.receiveShadow = true;
     scene.add(timber);
     return verge;
   }

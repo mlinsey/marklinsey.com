@@ -28,11 +28,33 @@ window.TsukiGarden = (() => {
   const MAX_STAMPS = 28;
   const trampleBody = new T.Vector4(0, -100, 0, 0.86);
   const trampleHeading = new T.Vector4(0, -1, 1, 0);
+  const trampleBounds = new T.Vector4(0, -100, 0, 0);
   const tramplePos = Array.from({ length: MAX_STAMPS }, () => new T.Vector4(0, -100, 0, 0));
   const trampleFlow = Array.from({ length: MAX_STAMPS }, () => new T.Vector4(0, -1, 0.82, 0));
   let stampCursor = 0;
   let lastStampX = NaN, lastStampZ = NaN;
   let wasGrounded = true;
+
+  function updateTrampleBounds(refY) {
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, active = 0;
+    for (let i = 0; i < MAX_STAMPS; i++) {
+      const s = tramplePos[i];
+      if (s.w <= 0.005) continue;
+      if (s.x < minX) minX = s.x;
+      if (s.x > maxX) maxX = s.x;
+      if (s.z < minZ) minZ = s.z;
+      if (s.z > maxZ) maxZ = s.z;
+      active++;
+    }
+    if (!active) {
+      trampleBounds.set(0, -100, 0, 0);
+      return;
+    }
+    const cx = (minX + maxX) * 0.5;
+    const cz = (minZ + maxZ) * 0.5;
+    const r = Math.hypot(maxX - cx, maxZ - cz) + 2.2;
+    trampleBounds.set(cx, refY, cz, r * r);
+  }
 
   function addStamp(x, y, z, fwdX, fwdZ, strength, radius) {
     tramplePos[stampCursor].set(x, y, z, strength);
@@ -44,6 +66,7 @@ window.TsukiGarden = (() => {
 
   function trampleBurst(x, y, z, fwdX, fwdZ, strength = 1.25, radius = 1.04) {
     addStamp(x, y, z, fwdX, fwdZ, strength, radius);
+    updateTrampleBounds(y);
   }
 
   function trample(player, dt, reducedMotion) {
@@ -89,6 +112,7 @@ window.TsukiGarden = (() => {
       }
     }
     wasGrounded = player.grounded;
+    updateTrampleBounds(player.y);
   }
 
   function trampleState() {
@@ -177,12 +201,14 @@ window.TsukiGarden = (() => {
       bindAtmosphere(shader.uniforms);
       shader.uniforms.trampleBody = { value: trampleBody };
       shader.uniforms.trampleHeading = { value: trampleHeading };
+      shader.uniforms.trampleBounds = { value: trampleBounds };
       shader.uniforms.tramplePos = { value: tramplePos };
       shader.uniforms.trampleFlow = { value: trampleFlow };
       shader.vertexShader = `
         uniform float breeze;
         uniform vec4 trampleBody;
         uniform vec4 trampleHeading;
+        uniform vec4 trampleBounds;
         uniform vec4 tramplePos[${MAX_STAMPS}];
         uniform vec4 trampleFlow[${MAX_STAMPS}];
         varying float vCrush;
@@ -246,22 +272,25 @@ window.TsukiGarden = (() => {
             }
           }
 
-          for (int i = 0; i < ${MAX_STAMPS}; i++) {
-            float st = tramplePos[i].w;
-            if (st <= 0.005) continue;
-            vec2 diff = pXZ - tramplePos[i].xz;
-            float r = trampleFlow[i].z;
-            float d2 = dot(diff, diff);
-            if (d2 >= r * r) continue;
-            float vert = 1.0 - smoothstep(0.45, 0.95, abs(tramplePos[i].y - tuftWorld.y));
-            float d = sqrt(d2);
-            float c = (1.0 - smoothstep(r * 0.28, r, d)) * st * vert;
-            if (c > 0.001) {
-              vec2 flow = trampleFlow[i].xy;
-              vec2 away = d > 0.03 ? diff / d : flow;
-              vec2 dir = normalize(mix(flow, away, smoothstep(0.0, r * 0.65, d)) + vec2(0.0001, 0.0));
-              crush = max(crush, c);
-              pushAccum += dir * (c * c);
+          vec2 _tbDiff = pXZ - trampleBounds.xz;
+          if (trampleBounds.w > 0.0 && dot(_tbDiff, _tbDiff) < trampleBounds.w) {
+            for (int i = 0; i < ${MAX_STAMPS}; i++) {
+              float st = tramplePos[i].w;
+              if (st <= 0.005) continue;
+              vec2 diff = pXZ - tramplePos[i].xz;
+              float r = trampleFlow[i].z;
+              float d2 = dot(diff, diff);
+              if (d2 >= r * r) continue;
+              float vert = 1.0 - smoothstep(0.45, 0.95, abs(tramplePos[i].y - tuftWorld.y));
+              float d = sqrt(d2);
+              float c = (1.0 - smoothstep(r * 0.28, r, d)) * st * vert;
+              if (c > 0.001) {
+                vec2 flow = trampleFlow[i].xy;
+                vec2 away = d > 0.03 ? diff / d : flow;
+                vec2 dir = normalize(mix(flow, away, smoothstep(0.0, r * 0.65, d)) + vec2(0.0001, 0.0));
+                crush = max(crush, c);
+                pushAccum += dir * (c * c);
+              }
             }
           }
 
@@ -347,11 +376,13 @@ window.TsukiGarden = (() => {
     return window.Kit.composeShader(material, 'foliage-trample', shader => {
       shader.uniforms.trampleBody = { value: trampleBody };
       shader.uniforms.trampleHeading = { value: trampleHeading };
+      shader.uniforms.trampleBounds = { value: trampleBounds };
       shader.uniforms.tramplePos = { value: tramplePos };
       shader.uniforms.trampleFlow = { value: trampleFlow };
       shader.vertexShader = `
         uniform vec4 trampleBody;
         uniform vec4 trampleHeading;
+        uniform vec4 trampleBounds;
         uniform vec4 tramplePos[${MAX_STAMPS}];
         uniform vec4 trampleFlow[${MAX_STAMPS}];
         varying float vCrush;
@@ -404,25 +435,28 @@ window.TsukiGarden = (() => {
         }
 
         vec2 pXZ = mix(clumpWorld.xz, vWorld.xz, 0.45);
-        for (int i = 0; i < ${MAX_STAMPS}; i++) {
-          float st = tramplePos[i].w;
-          if (st <= 0.005) continue;
-          vec2 diff = pXZ - tramplePos[i].xz;
-          float r = trampleFlow[i].z + 0.14;
-          float d2 = dot(diff, diff);
-          if (d2 >= r * r) continue;
-          float vert = 1.0 - smoothstep(0.65, 1.35, abs(tramplePos[i].y - clumpWorld.y));
-          float d = sqrt(d2);
-          float c = (1.0 - smoothstep(r * 0.32, r, d)) * st * vert;
-          if (c > 0.001) {
-            vec2 flow = trampleFlow[i].xy;
-            vec2 away = d > 0.03 ? diff / d : flow;
-            vec2 dir = normalize(mix(flow, away, smoothstep(0.0, r * 0.6, d)) + vec2(0.0001, 0.0));
-            if (c > crush) {
-              crush = c;
-              crushY = tramplePos[i].y;
+        vec2 _tbDiff = pXZ - trampleBounds.xz;
+        if (trampleBounds.w > 0.0 && dot(_tbDiff, _tbDiff) < trampleBounds.w) {
+          for (int i = 0; i < ${MAX_STAMPS}; i++) {
+            float st = tramplePos[i].w;
+            if (st <= 0.005) continue;
+            vec2 diff = pXZ - tramplePos[i].xz;
+            float r = trampleFlow[i].z + 0.14;
+            float d2 = dot(diff, diff);
+            if (d2 >= r * r) continue;
+            float vert = 1.0 - smoothstep(0.65, 1.35, abs(tramplePos[i].y - clumpWorld.y));
+            float d = sqrt(d2);
+            float c = (1.0 - smoothstep(r * 0.32, r, d)) * st * vert;
+            if (c > 0.001) {
+              vec2 flow = trampleFlow[i].xy;
+              vec2 away = d > 0.03 ? diff / d : flow;
+              vec2 dir = normalize(mix(flow, away, smoothstep(0.0, r * 0.6, d)) + vec2(0.0001, 0.0));
+              if (c > crush) {
+                crush = c;
+                crushY = tramplePos[i].y;
+              }
+              pushAccum += dir * (c * c);
             }
-            pushAccum += dir * (c * c);
           }
         }
 
@@ -482,9 +516,34 @@ window.TsukiGarden = (() => {
     }
   }
 
-  function plantPatchesFlat(scene, geometry, material, matArray, count, name) {
+  const foliagePatches = [];
+  let lastCullX = NaN, lastCullZ = NaN, lastCullDist = -1;
+
+  function cullFoliage(px, pz, maxDist) {
+    if (!foliagePatches.length) return;
+    if (Number.isFinite(lastCullX) && maxDist === lastCullDist) {
+      const mx = px - lastCullX, mz = pz - lastCullZ;
+      if (mx * mx + mz * mz < 2.25) return;
+    }
+    lastCullX = px;
+    lastCullZ = pz;
+    lastCullDist = maxDist;
+    for (let i = 0; i < foliagePatches.length; i++) {
+      const p = foliagePatches[i];
+      const dx = p.cx - px, dz = p.cz - pz;
+      const lim = maxDist + p.r;
+      p.mesh.visible = (dx * dx + dz * dz) <= lim * lim;
+    }
+  }
+
+  function setAllFoliageVisible(visible) {
+    for (let i = 0; i < foliagePatches.length; i++) foliagePatches[i].mesh.visible = visible;
+    lastCullX = NaN;
+  }
+
+  function plantPatchesFlat(scene, geometry, material, matArray, count, name, noRaycast = false, cellSize = 32) {
     if (!count) return;
-    const cells = new Map(), size = 32;
+    const cells = new Map(), size = cellSize;
     for (let i = 0; i < count; i++) {
       const off = i * 16;
       const x = matArray[off + 12], y = matArray[off + 13], z = matArray[off + 14];
@@ -523,8 +582,11 @@ window.TsukiGarden = (() => {
       }
       mesh.instanceMatrix.needsUpdate = true;
       mesh.name = name;
+      mesh.castShadow = false;
       mesh.frustumCulled = mesh.receiveShadow = true;
+      if (noRaycast) mesh.raycast = () => {};
       scene.add(mesh);
+      foliagePatches.push({ mesh, cx, cz, r: Math.hypot(hx, hz) + 2 });
     }
   }
 
@@ -661,13 +723,15 @@ window.TsukiGarden = (() => {
       }
     }
     // Smaller drifts along all roads, skipping paths, buildings and junctions.
+    const mobile = !!window.Kit.isMobile;
+    const roadClump = mobile ? 7 : 11;
     for (const [ax, az, bx, bz] of paths) {
       const length = Math.hypot(bx - ax, bz - az);
       const ux = (bx - ax) / length, uz = (bz - az) / length;
       for (const side of [-1, 1]) {
         for (let d = 1; d < length; d += 1.4 + random() * 2.6) {
           const kind = species();
-          for (let i = 0; i < 11; i++) {
+          for (let i = 0; i < roadClump; i++) {
             const offset = side * (2.05 + random() * 1.42), along = d + random() * 2.4;
             const x = ax + ux * along - uz * offset, z = az + uz * along + ux * offset;
             if (!meadow(x, z)) continue;
@@ -681,8 +745,9 @@ window.TsukiGarden = (() => {
       }
     }
     // Banks of lower flowers between the sporadic tall clumps.
+    const bankCount = mobile ? 72 : 120;
     for (const side of [-1,1]) {
-      for (let i = 0; i < 120; i++) {
+      for (let i = 0; i < bankCount; i++) {
         const z = 19 + random() * 31;
         if (Math.abs(z - 25.5) < 2.3 || (side < 0 && z > 30 && z < 42)) continue;
         const x = -38 + side * (5.35 + random() * 1.59);
@@ -692,10 +757,11 @@ window.TsukiGarden = (() => {
       }
     }
     // Grow the local flowers through the split rails, beyond Tsuki's paws.
+    const vergeCount = mobile ? 6 : 9;
     for (const {x,z,yaw} of verge) {
       if (random() < .38) continue;
       const kind = x < -36 ? 'spire' : x > 36 ? 'gold' : 'poppy';
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < vergeCount; i++) {
         const u = x + (random() - .5)*1.02, v = z + (random() - .5)*1.02;
         const scale = .6 + .59*random();
         plant('leaves',u,v,random()*6,scale);
@@ -703,8 +769,9 @@ window.TsukiGarden = (() => {
       }
     }
     const material = plantMaterial();
+    const borderCell = mobile ? 44 : 32;
     for (const [kind, flat] of Object.entries(beds)) {
-      plantPatchesFlat(scene, borderPlant(kind), material, flat, flat.length / 16, 'Roadside ' + kind);
+      plantPatchesFlat(scene, borderPlant(kind), material, flat, flat.length / 16, 'Roadside ' + kind, false, borderCell);
     }
   }
 
@@ -880,7 +947,8 @@ window.TsukiGarden = (() => {
     geometry.setAttribute('aCanopy', new T.Float32BufferAttribute(canopies, 2));
     geometry.setIndex(indices);
     const spray = new T.Mesh(geometry, crownMaterial(amber));
-    forks.castShadow = spray.castShadow = true;
+    forks.castShadow = true;
+    spray.castShadow = !window.Kit.isMobile;
     const template = new T.Group();
     template.add(forks, spray);
     crownTemplates.set(amber, template);
@@ -914,16 +982,29 @@ window.TsukiGarden = (() => {
     const lanterns = new T.InstancedMesh(geo, Kit.toon({vertexColors:true, emissive:'#230e02'}), hooks.length);
     lanterns.name = 'Paper lanterns';
     geo.boundingSphere = new T.Box3().setFromPoints(hooks).expandByScalar(1.2).getBoundingSphere(new T.Sphere());
-    lanterns.frustumCulled = lanterns.castShadow = true;
+    lanterns.frustumCulled = true;
+    lanterns.castShadow = false;
     lanterns.instanceMatrix.setUsage(T.DynamicDrawUsage);
     group.add(lanterns);
     hooks.forEach((_,i) => lanterns.setColorAt(i, new T.Color(i%2 ? '#ff9966' : '#fff9dc')));
     const pivot = new T.Object3D();
     const dayEmissive = new T.Color('#230e02');
     const duskEmissive = new T.Color('#d97822');
+    let hookCX = 0, hookCZ = 0;
+    for (let i = 0; i < hooks.length; i++) { hookCX += hooks[i].x; hookCZ += hooks[i].z; }
+    if (hooks.length) { hookCX /= hooks.length; hookCZ /= hooks.length; }
+    let lastDusk = -1, lanternsInited = false;
     Kit.anim(t => {
       const dusk = (window.Kit.atmosphere && window.Kit.atmosphere.uDusk) ? window.Kit.atmosphere.uDusk.value : 0;
-      lanterns.material.emissive.copy(dayEmissive).lerp(duskEmissive, dusk * dusk * 0.85 + dusk * 0.15);
+      if (Math.abs(dusk - lastDusk) > 0.002) {
+        lastDusk = dusk;
+        lanterns.material.emissive.copy(dayEmissive).lerp(duskEmissive, dusk * dusk * 0.85 + dusk * 0.15);
+      }
+      if (lanternsInited && window.Kit.playerPos) {
+        const dx = window.Kit.playerPos.x - hookCX, dz = window.Kit.playerPos.z - hookCZ;
+        if (dx * dx + dz * dz > 72 * 72) return;
+      }
+      lanternsInited = true;
       hooks.forEach((p,i) => {
         pivot.position.copy(p);
         const gust = t * 2.7 - p.x * .53 + p.z * .4;
@@ -1064,7 +1145,9 @@ window.TsukiGarden = (() => {
     scene.add(motePoints);
     Kit.anim(t => {
       const dusk = (window.Kit.atmosphere && window.Kit.atmosphere.uDusk) ? window.Kit.atmosphere.uDusk.value : 0;
-      motePoints.material.opacity = 0.62 * (1 - dusk * 0.82);
+      const moteOp = 0.62 * (1 - dusk * 0.82);
+      motePoints.material.opacity = moteOp;
+      motePoints.visible = moteOp > 0.015;
       seeds.forEach(({x,z,fall,phase,period,scale},i) => {
         const age = (t / period + phase) % 1;
         const spin = age * 15 + i;
@@ -1076,16 +1159,18 @@ window.TsukiGarden = (() => {
         petals.setMatrixAt(i,pose.matrix);
       });
       petals.instanceMatrix.needsUpdate = true;
-      motes.forEach((m, i) => {
-        const a = t * m.speed + m.phase;
-        moteAttr.setXYZ(
-          i,
-          m.x + Math.sin(a * 0.7) * 0.65 + Math.cos(a * 0.33) * 0.3,
-          m.y + Math.sin(a * 1.1) * 0.35,
-          m.z + Math.cos(a * 0.6) * 0.65,
-        );
-      });
-      moteAttr.needsUpdate = true;
+      if (motePoints.visible) {
+        motes.forEach((m, i) => {
+          const a = t * m.speed + m.phase;
+          moteAttr.setXYZ(
+            i,
+            m.x + Math.sin(a * 0.7) * 0.65 + Math.cos(a * 0.33) * 0.3,
+            m.y + Math.sin(a * 1.1) * 0.35,
+            m.z + Math.cos(a * 0.6) * 0.65,
+          );
+        });
+        moteAttr.needsUpdate = true;
+      }
     });
   }
 
@@ -1400,7 +1485,6 @@ window.TsukiGarden = (() => {
     const buildLayer = (name, geo, targetCount, patchThreshold, minScale, maxScale, tallMin, tallMax) => {
       const mats = new Float32Array(targetCount * 16);
       let count = 0;
-      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
       const maxAttempts = targetCount * 12;
       for (let i = 0; i < maxAttempts && count < targetCount; i++) {
         // Favor sunny front & pond meadows on ~25% of draws so arrival & pond views feel rich.
@@ -1426,31 +1510,18 @@ window.TsukiGarden = (() => {
         mat4.compose(posV, tiltQ.multiply(spinQ), scaleV);
         mats.set(mat4.elements, count * 16);
         count++;
-        if (x < minX) minX = x; if (x > maxX) maxX = x;
-        if (y < minY) minY = y; if (y > maxY) maxY = y;
-        if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
       }
       if (!count) return null;
-      const mesh = new T.InstancedMesh(geo, stalkMat, count);
-      mesh.instanceMatrix.array.set(mats.subarray(0, count * 16));
-      mesh.instanceMatrix.needsUpdate = true;
-      const cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5, cz = (minZ + maxZ) * 0.5;
-      geo.boundingSphere = new T.Sphere(
-        new T.Vector3(cx, cy, cz),
-        Math.hypot(maxX - cx, maxY - cy, maxZ - cz) + 2,
-      );
-      mesh.name = name;
-      mesh.castShadow = false;
-      mesh.receiveShadow = true;
-      mesh.frustumCulled = true;
-      mesh.raycast = () => {};
-      scene.add(mesh);
-      return mesh;
+      plantPatchesFlat(scene, geo, stalkMat, mats, count, name, true, 56);
+      return count;
     };
 
-    buildLayer('Meadow seed stalks', buildSeedStalkGeometry(), 1150, 0.08, 0.85, 1.32, 0.88, 1.24);
-    buildLayer('Meadow clover tufts', buildCloverTuftGeometry(), 1050, -0.18, 0.88, 1.38, 0.85, 1.18);
-    buildLayer('Meadow tiny wildflowers', buildMeadowBloomGeometry(), 820, 0.02, 0.85, 1.30, 0.88, 1.22);
+    const mobile = !!window.Kit.isMobile;
+    const sBoost = mobile ? 1.08 : 1;
+    const cBoost = mobile ? 1.10 : 1;
+    buildLayer('Meadow seed stalks', buildSeedStalkGeometry(), mobile ? 560 : 1150, 0.08, 0.85 * sBoost, 1.32 * sBoost, 0.88, 1.24);
+    buildLayer('Meadow clover tufts', buildCloverTuftGeometry(), mobile ? 520 : 1050, -0.18, 0.88 * cBoost, 1.38 * cBoost, 0.85, 1.18);
+    buildLayer('Meadow tiny wildflowers', buildMeadowBloomGeometry(), mobile ? 400 : 820, 0.02, 0.85 * sBoost, 1.30 * sBoost, 0.88, 1.22);
 
     return {
       update(t, tsukiPos) {
@@ -1635,5 +1706,5 @@ window.TsukiGarden = (() => {
     };
   }
 
-  return { plantGeometry, plantMaterial, bindFoliageTrample, plantPatches, plantPatchesFlat, crown, borders, paperLantern, festival, drift, meadowStalks, fireflies, trample, trampleBurst, trampleState };
+  return { plantGeometry, plantMaterial, bindFoliageTrample, plantPatches, plantPatchesFlat, cullFoliage, setAllFoliageVisible, crown, borders, paperLantern, festival, drift, meadowStalks, fireflies, trample, trampleBurst, trampleState };
 })();
