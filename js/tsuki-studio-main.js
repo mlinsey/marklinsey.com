@@ -231,7 +231,7 @@
       },
       {
         label:'More dog news!', pill:'MORE DOG NEWS!', headline:'Good Dog Runs Town!',
-        thought:'More tree & biscuit news!', pillBg:'#b87420',
+        thought:'More tree & treat news!', pillBg:'#b87420',
         sliders:[.95,.86,.96], lamps:[true,true,true,true,true],
       },
     ];
@@ -528,17 +528,17 @@
     // Dedicated uncached materials for cycling bespoke coat styles without mutating Kit.mat().
     const styles=[
       {
-        label:'Jade Wool', thought:'Jade wool — sharp!',
+        label:'Jade Wool', thought:'No coats—floor laundry is comfier!',
         coat:'#2c6a61', trim:'#e0b356', lapel:'#e6c273', cuff:'#1e423d', btn:'#f0c45d',
         pocket:'#265c54', flap:'#317369', stitch:'#f0cb78',
       },
       {
-        label:'Coral Quilted', thought:'Coral quilted? Cozy!',
+        label:'Coral Quilted', thought:'I hate clothes… drop it on the floor!',
         coat:'#d45c42', trim:'#fff1cf', lapel:'#fff4d8', cuff:'#8f3728', btn:'#fff4d8',
         pocket:'#bd4c36', flap:'#e06e54', stitch:'#fff0c9',
       },
       {
-        label:'Biscuit-Pocket Parka', thought:'Biscuit pockets!! Yes!',
+        label:'Treat-Pocket Parka', thought:'Treat pockets!! Okay, maybe!',
         coat:'#c98f3b', trim:'#f6d992', lapel:'#f4dfb0', cuff:'#7d5223', btn:'#e8b64c',
         pocket:'#b0782c', flap:'#d9a14c', stitch:'#fff2cc',
       },
@@ -1009,9 +1009,9 @@
     block(x,z,1.35,true);
     batch(p,[lever,stream,crema,receipt,pinHalo,...steam,...extraSteam,...pins]);
     const cafes=[
-      {label:'SoHo Ethiopian', thought:'Fresh SoHo espresso pull!'},
-      {label:'East Village Gesha', thought:'Smells like espresso!'},
-      {label:'Brooklyn Roaster', thought:'Best crema on the map!'},
+      {label:'SoHo Ethiopian', thought:'Espresso?! Where’s my breakfast?'},
+      {label:'East Village Gesha', thought:'You’re awake—breakfast time!'},
+      {label:'Brooklyn Roaster', thought:'Coffee’s up… feed me!'},
     ];
     let cafeIdx=-1, playAt=-1, lastS=-1, lastT=0;
     function pose(s,t) {

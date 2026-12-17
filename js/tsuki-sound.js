@@ -22,6 +22,8 @@
 
   let lastPipTime = -1;
   let lastStepTime = -1;
+  let lastSniffTime = -1;
+  let lastScratchTime = -1;
   let pawFlip = 1;
   let ambActive = false;
   let ambBuildTimer = null;
@@ -346,6 +348,8 @@
       ctx = new AudioCtx();
       lastPipTime = -1;
       lastStepTime = -1;
+      lastSniffTime = -1;
+      lastScratchTime = -1;
       whiteNoiseBuf = null;
       pinkNoiseBuf = null;
       ambActive = false;
@@ -1008,6 +1012,161 @@
     } catch (_) {}
   }
 
+  function sniff() {
+    if (!isRunning() || isHidden) return;
+    try {
+      const now = ctx.currentTime;
+      if (lastSniffTime >= 0 && now - lastSniffTime < 2.8) return;
+      lastSniffTime = now;
+      const noiseBuf = getWhiteNoiseBuf(ctx);
+      for (let i = 0; i < 2; i++) {
+        const t = now + i * 0.115;
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1550 + i * 220 + Math.random() * 140, t);
+        bp.Q.value = 2.4;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.044, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.052);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(sfxBus);
+        src.start(t, Math.random() * 0.2, 0.06);
+        src.stop(t + 0.065);
+      }
+    } catch (_) {}
+  }
+
+  function scratch() {
+    if (!isRunning() || isHidden) return;
+    try {
+      const now = ctx.currentTime;
+      if (lastScratchTime >= 0 && now - lastScratchTime < 0.16) return;
+      lastScratchTime = now;
+      const noiseBuf = getWhiteNoiseBuf(ctx);
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuf;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(720 + Math.random() * 180, now);
+      lp.Q.value = 1.1;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, now);
+      ng.gain.linearRampToValueAtTime(0.026, now + 0.008);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+      src.connect(lp);
+      lp.connect(ng);
+      ng.connect(sfxBus);
+      src.start(now, Math.random() * 0.25, 0.06);
+      src.stop(now + 0.065);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(138 + Math.random() * 16, now);
+      osc.frequency.exponentialRampToValueAtTime(88, now + 0.048);
+      const tg = ctx.createGain();
+      tg.gain.setValueAtTime(0.0001, now);
+      tg.gain.linearRampToValueAtTime(0.022, now + 0.006);
+      tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.052);
+      osc.connect(tg);
+      tg.connect(sfxBus);
+      osc.start(now);
+      osc.stop(now + 0.058);
+    } catch (_) {}
+  }
+
+  function squeak() {
+    if (muted || isHidden) return;
+    if (!unlock()) return;
+    try {
+      const now = ctx.currentTime;
+      const noiseBuf = getWhiteNoiseBuf(ctx);
+      // Playful rubber squeaky-toy "squeak-squeak!" chirp pair.
+      for (let i = 0; i < 2; i++) {
+        const t = now + i * 0.118;
+        const pMul = i === 0 ? 1 : 1.07;
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1920 * pMul, t);
+        osc.frequency.exponentialRampToValueAtTime(2740 * pMul, t + 0.036);
+        osc.frequency.exponentialRampToValueAtTime(1660 * pMul, t + 0.088);
+
+        const harm = ctx.createOscillator();
+        harm.type = 'triangle';
+        harm.frequency.setValueAtTime(3840 * pMul, t);
+        harm.frequency.exponentialRampToValueAtTime(5100 * pMul, t + 0.036);
+        harm.frequency.exponentialRampToValueAtTime(3120 * pMul, t + 0.088);
+
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(2450 * pMul, t);
+        bp.Q.value = 1.8;
+
+        const g1 = ctx.createGain();
+        g1.gain.setValueAtTime(0.0001, t);
+        g1.gain.linearRampToValueAtTime(0.088, t + 0.011);
+        g1.gain.exponentialRampToValueAtTime(0.0001, t + 0.095);
+
+        const g2 = ctx.createGain();
+        g2.gain.setValueAtTime(0.0001, t);
+        g2.gain.linearRampToValueAtTime(0.024, t + 0.01);
+        g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.075);
+
+        osc.connect(g1);
+        harm.connect(g2);
+        g1.connect(bp);
+        g2.connect(bp);
+        bp.connect(sfxBus);
+
+        osc.start(t);
+        harm.start(t);
+        osc.stop(t + 0.105);
+        harm.stop(t + 0.09);
+
+        // Soft rubber air-squeeze puff.
+        const air = ctx.createBufferSource();
+        air.buffer = noiseBuf;
+        const abp = ctx.createBiquadFilter();
+        abp.type = 'bandpass';
+        abp.frequency.value = 2600;
+        abp.Q.value = 2.2;
+        const ag = ctx.createGain();
+        ag.gain.setValueAtTime(0.0001, t);
+        ag.gain.linearRampToValueAtTime(0.022, t + 0.008);
+        ag.gain.exponentialRampToValueAtTime(0.0001, t + 0.048);
+        air.connect(abp);
+        abp.connect(ag);
+        ag.connect(sfxBus);
+        air.start(t, Math.random() * 0.2, 0.055);
+        air.stop(t + 0.06);
+      }
+    } catch (_) {}
+  }
+
+  function ballGrab() {
+    if (!isRunning() || isHidden) return;
+    try {
+      const now = ctx.currentTime;
+      // Soft quick rubber chomp + tiny happy mini-squeak blip.
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(2060, now + 0.02);
+      osc.frequency.exponentialRampToValueAtTime(2560, now + 0.048);
+      osc.frequency.exponentialRampToValueAtTime(1820, now + 0.078);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now + 0.02);
+      g.gain.linearRampToValueAtTime(0.052, now + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.084);
+      osc.connect(g);
+      g.connect(sfxBus);
+      osc.start(now + 0.02);
+      osc.stop(now + 0.09);
+    } catch (_) {}
+  }
+
   window.TsukiSound = {
     unlock,
     isRunning,
@@ -1026,5 +1185,9 @@
     ballToss,
     tourStart,
     exhibit,
+    sniff,
+    scratch,
+    squeak,
+    ballGrab,
   };
 })();

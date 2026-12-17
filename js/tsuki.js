@@ -1920,12 +1920,57 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     });
     add(ball, new T.TubeGeometry(new T.CatmullRomCurve3(seam, true), 48, .009, 5, true), mat('#ffffcf'));
   }
-  let throwFrom = benchEnd, throwTo = benchEnd, throwTime = 1;
+  let throwFromX = 3.65, throwToX = 3.65, throwFrom = benchEnd, throwTo = benchEnd, throwTime = 1;
   let ballSeen = false, wantsToNoseBall = false;
   let ballGazeYaw = 0, spottedAt = -Infinity;
+  let carryingBall = false, ballGrabT = 1, ballSqueakTime = 0, squeakCount = 0;
+  const ballGrabFrom = new T.Vector3();
+  const mouthPos = new T.Vector3();
+  const mouthQuat = new T.Quaternion();
   const ballSight = new T.Raycaster();
+  function syncCarriedBall(dt = 0) {
+    if (!carryingBall) {
+      ball.scale.setScalar(1);
+      return;
+    }
+    const squeakPulse = ballSqueakTime > 0 ? Math.sin(Math.PI * Math.sqrt(1 - ballSqueakTime / 0.34)) : 0;
+    let hasMouth = false;
+    if (actor && typeof actor.mouthPose === 'function') {
+      hasMouth = actor.mouthPose(mouthPos, mouthQuat);
+    } else if (head) {
+      head.getWorldPosition(mouthPos);
+      head.getWorldQuaternion(mouthQuat);
+      mouthPos.add(new T.Vector3(0, -0.06, 0.34).applyQuaternion(mouthQuat));
+      hasMouth = true;
+    }
+    if (hasMouth) {
+      ballGrabT = Math.min(1, ballGrabT + dt / 0.16);
+      ball.position.lerpVectors(ballGrabFrom, mouthPos, smooth(0, 1, ballGrabT));
+      if (!reducedMotion) ball.quaternion.copy(mouthQuat);
+      const sq = reducedMotion ? 0 : squeakPulse;
+      ball.scale.set(0.68 * (1 + 0.18 * sq), 0.68 * (1 - 0.26 * sq), 0.68 * (1 + 0.14 * sq));
+    }
+  }
+  function pickupBall() {
+    if (carryingBall) return;
+    carryingBall = true;
+    ballGrabT = reducedMotion ? 1 : 0;
+    ballGrabFrom.copy(ball.position);
+    ballGazeYaw = 0;
+    wantsToNoseBall = false;
+    throwTime = 1;
+    if (reducedMotion && typeof hero !== 'undefined') {
+      hero.updateMatrixWorld(true);
+      syncCarriedBall(0);
+    }
+    Sound?.ballGrab();
+    excitedUntil = Math.max(excitedUntil, clock + 3.0);
+    showThought('Got my squeaky ball!', 2.6);
+    announcement.textContent = 'Tsuki grabs the squeaky tennis ball!';
+  }
   function noticeBall(byHand) {
     ballGazeYaw = 0;
+    if (carryingBall) return;
     const dx = ball.position.x - player.x, dz = ball.position.z - player.z;
     const distance = Math.hypot(dx, dz);
     if (distance > 10) {
@@ -1933,6 +1978,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       wantsToNoseBall = false;
     }
     if (distance > 8 || active || !player.grounded || throwTime < 1 || target?.ballChase) return;
+    if (distance < 0.78 && ballSeen) {
+      pickupBall();
+      return;
+    }
     const bearing = Math.atan2(dx, -dz);
     const yaw = angle(player.heading - bearing);
     if (Math.abs(yaw) > Math.PI * .36 || !walkingPath.hasSightline(player, ball.position)) return;
@@ -1955,8 +2004,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     ballGazeYaw = clamp(yaw, -.95, .95);
     if (!wantsToNoseBall || byHand || target || player.idle < .4 || clock - spottedAt < .4) return;
     wantsToNoseBall = false;
-    if (distance < .95) {
-      actor?.notice('sniff', ball.position.x, ball.position.z);
+    if (distance < 1.05) {
+      pickupBall();
     } else {
       setTarget(ball.position.x, ball.position.z);
       if (target) target.ballApproach = true;
@@ -1967,29 +2016,59 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
   function tossBall() {
     if (!canThrowBall()) return false;
-    const end = throwTo === benchEnd ? laneEnd : benchEnd;
-    const direction = Math.sign(end - throwTo);
-    setTarget(ball.position.x, end - direction * .75, direction > 0 ? Math.PI : 0);
+    const wasCarrying = carryingBall;
+    const startX = wasCarrying ? player.x + Math.sin(player.heading) * 0.45 : ball.position.x;
+    const startZ = wasCarrying ? player.z - Math.cos(player.heading) * 0.45 : ball.position.z;
+    let endX = 3.65, endZ = Math.abs(startZ - benchEnd) < 4 ? laneEnd : benchEnd;
+    const nearLane = Math.abs(startX - 3.65) < 4.5 && startZ >= benchEnd - 3 && startZ <= laneEnd + 3;
+    if (!nearLane) {
+      const fx = Math.sin(player.heading), fz = -Math.cos(player.heading);
+      let foundSpot = null;
+      for (let d = 7.0; d >= 2.5; d -= 0.75) {
+        const cx = player.x + fx * d, cz = player.z + fz * d;
+        if (townEdge(cx, cz) > 0.9) continue;
+        const dest = walkingPath.destinationFor({ x: cx, z: cz });
+        if (dest && Math.hypot(dest.x - player.x, dest.z - player.z) >= 2.0) {
+          foundSpot = dest;
+          break;
+        }
+      }
+      if (!foundSpot) return false;
+      endX = foundSpot.x;
+      endZ = foundSpot.z;
+    }
+    const dx = endX - startX, dz = endZ - startZ;
+    const len = Math.hypot(dx, dz) || 1;
+    const stopX = endX - (dx / len) * .75, stopZ = endZ - (dz / len) * .75;
+    setTarget(stopX, stopZ, Math.atan2(dx, -dz));
     if (!target) return false;
+    carryingBall = false;
+    ballSqueakTime = 0;
+    ball.scale.setScalar(1);
+    ball.position.set(startX, height(startX, startZ) + ballRadius + .03, startZ);
     target.ballChase = true;
     ballSeen = true;
     focusOnArrive = null;
-    throwFrom = throwTo;
-    throwTo = end;
+    throwFromX = startX;
+    throwToX = endX;
+    throwFrom = startZ;
+    throwTo = endZ;
     throwTime = 0;
     Sound?.ballToss();
+    excitedUntil = Math.max(excitedUntil, clock + 2.6);
     showThought('Got it!!', 2.4);
     announcement.textContent = 'Tsuki chases the tennis ball!';
     return true;
   }
   function updateBall(dt) {
-    if (throwTime >= 1) return;
+    if (carryingBall || throwTime >= 1) return;
     throwTime = Math.min(1, throwTime + dt / 1.4);
     const progress = 1 - (1 - throwTime) ** 1.65;
+    const x = T.MathUtils.lerp(throwFromX, throwToX, progress);
     const z = T.MathUtils.lerp(throwFrom, throwTo, progress);
     const bounce = reducedMotion ? 0 : Math.abs(Math.sin(throwTime * Math.PI * 3)) * (1 - throwTime) ** 2;
-    if (!reducedMotion) ball.rotation.x += (z - ball.position.z) / ballRadius;
-    ball.position.set(ball.position.x, height(ball.position.x, z) + ballRadius + .03 + bounce, z);
+    if (!reducedMotion) ball.rotation.x += Math.hypot(x - ball.position.x, z - ball.position.z) / ballRadius;
+    ball.position.set(x, height(x, z) + ballRadius + .03 + bounce, z);
   }
 
   // ---------- bones: eight things Tsuki can dig up ----------
@@ -2232,13 +2311,102 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   let wasWatchingPond = false;
   let stepSoundAccum = 0;
   let routing = false;
+  let excitedUntil = 0;
+  let sniffCheckAt = -1;
+  let activeSniff = null;
+  let sniffWindowUntil = 0;
+  let sniffCooldownUntil = 0;
+  let grassWalkSince = 0;
+  const sniffProps = [];
+  for (let i = 0; i < flowerSpots.length; i += 5) {
+    sniffProps.push({ x: flowerSpots[i].x, z: flowerSpots[i].z, kind: 'flower' });
+  }
+  for (const post of signboards) {
+    const p = post.parent?.position;
+    if (p) sniffProps.push({ x: p.x, z: p.z, kind: 'scent' });
+  }
+  if (rocks && Array.isArray(rocks.lobes)) {
+    for (const lobe of rocks.lobes) {
+      if (!lobe.isSlab) sniffProps.push({ x: lobe.cx, z: lobe.cz, kind: 'scent' });
+    }
+  }
+  function findSniffInterest(dt) {
+    if (reducedMotion || !player.grounded || player.climb || greeting || ballGazeYaw || player.speed <= 0.45 || player.speed >= 4.9) {
+      activeSniff = null;
+      grassWalkSince = 0;
+      return null;
+    }
+    if (clock < sniffCheckAt) return activeSniff;
+    sniffCheckAt = clock + 0.18;
+    // Priority 1: nearest unfound biscuit within 4.8m ahead of Tsuki.
+    let bestBiscuit = null, bestBDist = 4.8;
+    for (let i = 0; i < FACTS.length; i++) {
+      if (found.has(i)) continue;
+      const f = FACTS[i];
+      const dx = f.x - player.x, dz = f.z - player.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= bestBDist || d < 0.25) continue;
+      const rel = angle(player.heading - Math.atan2(dx, -dz));
+      if (Math.abs(rel) < 1.35) {
+        bestBDist = d;
+        bestBiscuit = { yaw: clamp(rel, -0.62, 0.62), strength: 1.0, kind: 'biscuit' };
+      }
+    }
+    if (bestBiscuit) {
+      activeSniff = bestBiscuit;
+      grassWalkSince = 0;
+      if (bestBDist < 3.2 && !active) showThought('Smells like a treat!', 2.2, 'sniff-biscuit', 25);
+      return activeSniff;
+    }
+    // Priority 2: flowers, rocks, and signposts on a natural curiosity cadence.
+    if (clock < sniffWindowUntil || clock >= sniffCooldownUntil) {
+      let bestProp = null, bestPDist = 3.1;
+      for (let i = 0; i < sniffProps.length; i++) {
+        const sp = sniffProps[i];
+        const dx = sp.x - player.x, dz = sp.z - player.z;
+        const d = Math.hypot(dx, dz);
+        if (d >= bestPDist || d < 0.35) continue;
+        const rel = angle(player.heading - Math.atan2(dx, -dz));
+        if (Math.abs(rel) < 1.2) {
+          bestPDist = d;
+          bestProp = { yaw: clamp(rel, -0.62, 0.62), strength: 0.85, kind: sp.kind };
+        }
+      }
+      if (bestProp) {
+        if (clock >= sniffWindowUntil) {
+          sniffWindowUntil = clock + 2.2;
+          sniffCooldownUntil = clock + 6.0;
+        }
+        activeSniff = bestProp;
+        grassWalkSince = 0;
+        return activeSniff;
+      }
+    }
+    // Priority 3: occasional spontaneous meadow grass sniff during leisurely walks.
+    if (player.speed < 3.8 && surfaceKind(player.x, player.z, player.y) === 'grass') {
+      if (!grassWalkSince) grassWalkSince = clock;
+      if (clock < sniffWindowUntil && activeSniff?.kind === 'grass') return activeSniff;
+      if (clock >= sniffCooldownUntil && clock - grassWalkSince >= 7.0) {
+        sniffWindowUntil = clock + 1.8;
+        sniffCooldownUntil = clock + 8.5;
+        grassWalkSince = clock;
+        activeSniff = { yaw: 0, strength: 0.72, kind: 'grass' };
+        return activeSniff;
+      }
+    } else {
+      grassWalkSince = 0;
+    }
+    activeSniff = null;
+    return null;
+  }
   let thoughtUntil = 0;
   const thoughtCooldowns = new Map();
   const COURTYARD_THOUGHTS = {
-    ownthread: 'Needs biscuit pockets!',
+    ownthread: 'Needs treat pockets!',
     'lantern-reader': 'More tree news!',
     'lantern-podcasts': '10-min morning briefing!',
-    beanmap: 'Smells like espresso!',
+    beanmap: 'Smells like espresso… breakfast?!',
+    ebb: 'Trying to lose weight? I’ll eat it!',
     crossboard: 'That knight switched sides!',
     tsukiland: 'I can see my house!',
     blog: 'Mark’s workshop notes!',
@@ -2255,6 +2423,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   };
   Object.defineProperty(state, 'mood', { get: () => moodState.target, enumerable: true });
   Object.defineProperty(state, 'mobileDprCap', { get: () => mobileDprCap, enumerable: true });
+  Object.defineProperty(state, 'carryingBall', { get: () => carryingBall, enumerable: true });
+  Object.defineProperty(state, 'squeaking', { get: () => ballSqueakTime > 0, enumerable: true });
   let target = null;
   let arrivalYaw = null;
   let focusOnArrive = null;
@@ -2481,6 +2651,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const ownthread = marks.find(m => m.id === 'ownthread') || marks[0];
       greeting = false;
       tourCta.hidden = true;
+      excitedUntil = Math.max(excitedUntil, clock + 2.6);
       if (ownthread) goTo(ownthread, false);
       showThought('Follow me!', 2.4);
       if (event.detail) tourCta.blur();
@@ -2675,6 +2846,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (!welcoming || requested) {
         Sound?.arrive(mark.id);
         if (!routing) {
+          excitedUntil = Math.max(excitedUntil, clock + 2.4);
           const arrivalThought = COURTYARD_THOUGHTS[mark.id];
           if (arrivalThought) showThought(arrivalThought, 2.8, 'arrive-' + mark.id, 12);
         }
@@ -2695,6 +2867,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     updateHud();
     Sound?.bone(found.size, FACTS.length);
+    excitedUntil = Math.max(excitedUntil, clock + 3.0);
     showThought(found.size === FACTS.length ? 'All 8 biscuits!!' : 'Biscuit!!', 2.8);
     showFind('Bone ' + found.size + '/' + FACTS.length + (found.size === FACTS.length ? ' · Every bone found!' : ' · Look what you two dug up'), FACTS[index].fact);
   }
@@ -2839,6 +3012,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (res) {
       if (reducedMotion && typeof targetMark.exhibit.tick === 'function') targetMark.exhibit.tick(6, clock);
       Sound?.exhibit(res.sound || targetMark.id, res.step ?? 0);
+      excitedUntil = Math.max(excitedUntil, clock + 2.4);
       if (res.thought) showThought(res.thought, 2.8);
       announcement.textContent = targetMark.name + ': ' + (res.label || res.thought || 'Exhibit updated');
     }
@@ -2847,6 +3021,20 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   function bark() {
     if (barkTime > 0.12) return;
     barkTime = 0.34;
+    excitedUntil = Math.max(excitedUntil, clock + 2.4);
+    if (carryingBall) {
+      ballSqueakTime = 0.34;
+      scatterDucks();
+      Sound?.squeak();
+      if (active?.exhibit?.interact) {
+        interactActiveExhibit(active);
+      } else {
+        const lines = ['Squeak!!', 'Squeak squeak!!', 'My squeaky ball!'];
+        showThought(lines[squeakCount++ % lines.length], 2.2);
+        announcement.textContent = 'Tsuki squeaks her tennis ball!';
+      }
+      return;
+    }
     actor?.bark();
     if (!target?.ballChase && Math.hypot(player.x - ball.position.x, player.z - ball.position.z) < 2.75) tossBall();
     scatterDucks();
@@ -2903,7 +3091,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const atGoal = target.path.length === 1 && dist < (target.ballApproach ? .9 : .25);
       if (target.ballChase && throwTime < 1) {
         // Let the ball pass her first, then follow just behind its moving position.
-        const ahead = (ball.position.z - player.z) * Math.sign(throwTo - throwFrom) - .75;
+        const tdx = throwToX - throwFromX, tdz = throwTo - throwFrom;
+        const tLen = Math.hypot(tdx, tdz) || 1;
+        const ahead = ((ball.position.x - player.x) * tdx + (ball.position.z - player.z) * tdz) / tLen - .75;
         pursuitSpeed = Math.min(pursuitSpeed, Math.max(0, ahead) / Math.max(dt, .001));
       }
       if (target.ballChase && throwTime < 1 && (!pursuitSpeed || atGoal)) {
@@ -2918,7 +3108,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         }
         if (target.ballChase || target.ballApproach) {
           player.heading = Math.atan2(ball.position.x - player.x, player.z - ball.position.z);
-          actor?.notice('sniff', ball.position.x, ball.position.z);
+          pickupBall();
         }
         target = null;
         player.vx = 0;
@@ -3164,6 +3354,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     setActive(nearest, !!nearest && target?.landmarkId === nearest.id);
     noticeBall(byHand);
     barkTime = Math.max(0, barkTime - dt);
+    ballSqueakTime = Math.max(0, ballSqueakTime - dt);
     if (nearest && focusOnArrive === nearest.id && !target) {
       focusOnArrive = null;
       focusProjectLink();
@@ -3267,9 +3458,23 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       climbPitchQ.setFromAxisAngle(pitchAxis, pitch);
       slope.premultiply(climbPitchQ);
     }
-    if (actor) actor.pose(player, dt, {gazeYaw: greeting ? -.31 : gazeYaw, greeting, butterfly, normal, climb: player.climb});
+    const sniff = findSniffInterest(dt);
+    const squeakPulse = ballSqueakTime > 0 ? Math.sin(Math.PI * Math.sqrt(1 - ballSqueakTime / 0.34)) : 0;
+    if (actor) actor.pose(player, dt, {
+      gazeYaw: greeting ? -.31 : gazeYaw, greeting, butterfly, normal, climb: player.climb,
+      watching: watchingPond || Math.abs(ballGazeYaw) > 0.05,
+      curious: !!(active && !greeting),
+      excited: excitedUntil > clock,
+      sniff,
+      carryingBall,
+      squeak: reducedMotion ? 0 : squeakPulse,
+      onSniff: () => Sound?.sniff(),
+      onScratch: () => Sound?.scratch(),
+    });
     hero.rotation.set(0, Math.PI - player.heading, 0);
     hero.quaternion.premultiply(slope);
+    hero.updateMatrixWorld(true);
+    syncCarriedBall(dt);
     if (actor) {
       for (const {joint, pad} of paws) {
         joint.getWorldPosition(pad.position);
@@ -3814,7 +4019,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const roof = under && under.closest('.mark');
     if (under === canvas || roof) {
       aimRay(mouse.x, mouse.y);
-      ball = !roof && !press?.dragged && aimsAtBall();
+      ball = !press?.dragged && aimsAtBall();
       if (!ball && !press?.dragged && (under === canvas || roof === active?.button)) {
         overExhibit = pickActiveExhibit();
       }
@@ -3893,6 +4098,17 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         }
       }
     }
+    if (!dragged && !orbit) {
+      const hitEl = isMouse ? document.elementFromPoint(event.clientX, event.clientY) : surface;
+      if (!isMouse || hitEl === canvas || hitEl?.closest('.mark')) {
+        aimRay(event.clientX, event.clientY);
+        if (aimsAtBall()) {
+          suppressClick = true;
+          Sound?.unlock();
+          if (tossBall()) return;
+        }
+      }
+    }
     if (surface !== canvas && !dragged) {
       if (surface.matches('.mark')) {
         aimRay(event.clientX, event.clientY);
@@ -3907,10 +4123,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     if (isMouse && document.elementFromPoint(event.clientX, event.clientY) !== canvas) return;
     aimRay(event.clientX, event.clientY);
-    if (!dragged && aimsAtBall()) {
-      Sound?.unlock();
-      if (tossBall()) return;
-    }
     const {sign, point} = pickStreet(null, dragged);
     if (sign) {
       followSign(sign);
@@ -3943,6 +4155,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     welcomeThoughtShown = false;
     wasWatchingPond = false;
     stepSoundAccum = 0;
+    excitedUntil = 0;
+    sniffCheckAt = -1;
+    activeSniff = null;
+    sniffWindowUntil = 0;
+    sniffCooldownUntil = 0;
+    grassWalkSince = 0;
     arrival = clock;
     arrivalYaw = null;
     Object.assign(player, startPose);
@@ -3971,7 +4189,19 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     setActive(from || null, true);
     routing = false;
     hideThought();
-    if (greeting) showTalk(null);
+    if (greeting) {
+      carryingBall = false;
+      ballSqueakTime = 0;
+      ballGrabT = 1;
+      ballSeen = false;
+      wantsToNoseBall = false;
+      throwFromX = throwToX = 3.65;
+      throwFrom = throwTo = benchEnd;
+      throwTime = 1;
+      ball.scale.setScalar(1);
+      ball.position.set(3.65, height(3.65, benchEnd) + ballRadius + .03, benchEnd);
+      showTalk(null);
+    }
     if (mill) {
       hideTalk();
       stage.classList.add('has-moved');

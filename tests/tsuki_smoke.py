@@ -1170,9 +1170,14 @@ def check_ball_sighting(browser, motion):
     page.wait_for_function("__play.player.idle > .3")
     page.evaluate("stand(-1, 6)")
     page.wait_for_function("woofs.length === 2 && __play.target?.ballApproach")
-    page.wait_for_function("!__play.target && __play.actor.current === 'sniff'")
+    page.wait_for_function("!__play.target && __play.carryingBall")
     assert page.evaluate("Math.hypot(ball.position.x - __play.player.x, ball.position.z - __play.player.z) < 1.4")
-    assert page.evaluate("z => ball.position.z === z && woofs.length === 2 && !window.__audioContexts", start_z)
+    # Walking away keeps carrying the ball in her mouth, with zero audio contexts created.
+    before_z = page.evaluate("ball.position.z")
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("z => Math.abs(ball.position.z - z) > 0.4", arg=before_z)
+    page.keyboard.up("ArrowUp")
+    assert page.evaluate("() => __play.carryingBall && woofs.length === 2 && !window.__audioContexts")
 
 
 def check_ball_chase(browser, motion):
@@ -1197,7 +1202,7 @@ def check_ball_chase(browser, motion):
                         trace.earlyDrift = Math.max(trace.earlyDrift, Math.abs(player.z - playerZ));
                     }
                 } else if (trace.seen) {
-                    trace.catch = {z: ball.position.z, clip: actor.current,
+                    trace.catch = {z: ball.position.z, carrying: __play.carryingBall,
                         gap: Math.hypot(ball.position.x - player.x, ball.position.z - player.z)};
                     return;
                 }
@@ -1216,12 +1221,18 @@ def check_ball_chase(browser, motion):
         assert page.evaluate("ball.rotation.x === 0")
     else:
         assert page.evaluate("throwTrace.peak > .35 && ball.rotation.x > 0")
-    assert page.evaluate("throwTrace.catch.gap < 1.2")
+    assert page.evaluate("throwTrace.catch.gap < 1.2 && throwTrace.catch.carrying")
 
-    # Throw it back from the fountain side. Tsuki watches it pass, follows it
-    # home, and noses the resting ball instead of racing ahead and sniffing air.
+    # Barking while carrying the ball squeaks it in her mouth instead of throwing or normal barking.
+    page.wait_for_timeout(180)
+    page.keyboard.press("b")
+    page.wait_for_function("__play.squeaking && __play.carryingBall && !__play.actor.barking")
+    assert page.evaluate("!__play.target")
+    page.wait_for_function("!__play.squeaking")
+
+    # Tap the carried ball to throw it back from the fountain side; Tsuki catches and carries it again.
     page.evaluate("""() => {
-        Object.assign(__play.player, {x: ball.position.x + .4, z: ball.position.z - 5, heading: Math.PI});
+        Object.assign(__play.player, {x: 3.65 + .4, z: 14.35 - 5, heading: Math.PI});
         Object.assign(__play.cam, {yaw: Math.PI, face: null, hold: 3});
         watchThrow();
     }""")
@@ -1232,18 +1243,20 @@ def check_ball_chase(browser, motion):
     }""")
     page.touchscreen.tap(x, y)
     page.wait_for_function("throwTrace.catch")
-    assert page.evaluate("throwTrace.earlyDrift < .05")
-    assert page.evaluate("z => throwTrace.catch.z === z && throwTrace.catch.clip === 'sniff'", home_z)
-    assert page.evaluate("throwTrace.catch.gap < 1.2")
+    assert page.evaluate("throwTrace.catch.carrying && throwTrace.catch.gap < 1.2")
+    page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
 
     # Steering takes control back immediately on another throw.
-    page.keyboard.press("b")
+    x, y = page.evaluate("""() => {
+        const p = ball.position.clone().project(__play.camera);
+        return [(p.x + 1) * innerWidth / 2, (1 - p.y) * innerHeight / 2];
+    }""")
+    page.touchscreen.tap(x, y)
     page.wait_for_function("__play.target?.ballChase")
     page.keyboard.down("ArrowRight")
     page.wait_for_function("!__play.target")
     page.keyboard.up("ArrowRight")
-    page.wait_for_function("z => ball.position.z === z", arg=end_z)
-    assert page.evaluate("Math.abs(__play.player.z - ball.position.z) > 3")
+    page.wait_for_function("() => !__play.carryingBall && Math.hypot(__play.player.x - ball.position.x, __play.player.z - ball.position.z) > 2")
 
 
 def check_pond(browser, motion):

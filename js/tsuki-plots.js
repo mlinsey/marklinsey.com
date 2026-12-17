@@ -2,11 +2,11 @@
 // each building's doorstep. Positive local z points out towards the promenade.
 window.TsukiPlots = (() => {
   const entries = {
-    ownthread: ['Ownthread', 'Buttonwood Yard', '#bf7c87', '“That coat, in my size, with bigger pockets.” I built a studio where you can design clothes that way. Tsuki wants biscuit pockets.'],
-    beanmap: ['Espresso Map', 'Roaster’s Row', '#a66242', 'What’s in the grinder? I like to know before I walk across town. So I started mapping espresso beans and machines in Manhattan.'],
+    ownthread: ['Ownthread', 'Buttonwood Yard', '#bf7c87', '“That coat, in my size, with bigger pockets.” I built a studio where you can design clothes that way. Tsuki hates wearing clothes—she’d rather sleep on my laundry on the floor—unless there are treat pockets.'],
+    beanmap: ['Espresso Map', 'Roaster’s Row', '#a66242', 'What’s in the grinder? I like to know before I walk across town. For Tsuki, the smell of espresso just means I’m waking up—so where’s her breakfast?'],
     tsukiland: ['TsukiLand', 'Overlook Square', '#4e8f84', 'I wanted you to meet my projects the way Tsuki meets a new neighborhood. On foot, nose down, stopping at every interesting door.'],
     blog: ['The Gazette', 'Press Garden', '#bb604f', 'This is where I write about making things, especially the bits that go sideways. Tsuki, can I quote you for the morning edition?'],
-    ebb: ['Ebb', 'Tidewatch Pier', '#0e8fa3', 'A daily weigh-in bobs up and down like a buoy. I built Ebb, my private iPhone journal, to see which way the tide is going.'],
+    ebb: ['Ebb', 'Tidewatch Pier', '#0e8fa3', 'A daily weigh-in bobs up and down like a buoy. I built Ebb, my private iPhone journal, to see which way the tide is going. Tsuki loves eating and is always happy to eat more of my food if I’m trying to lose weight.'],
     launchmas: ['Launchmas', 'Holly Lane', '#b74a3c', 'I call my series of project launches Launchmas. Here are three stops on the tour. Tsuki, you can pick the first one.'],
     github: ['The Source Well', 'Octopus Spring', '#79819f', 'Curious how I got a whole town into your browser? You can read the code for the windmill, the well and Tsuki.'],
     'lantern-reader': ['Lantern Reader', 'Lamplighter’s Walk', '#d09446', 'My news reader lets you set the rules in plain English. Tsuki tried “More local news.” Then “By local I mean this tree.”'],
