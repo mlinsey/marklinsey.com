@@ -3864,10 +3864,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     press.lastX = event.clientX;
   });
-  function deferSoundUnlock() {
-    if (Sound && !Sound.isMuted() && !Sound.isRunning()) {
-      setTimeout(() => Sound?.unlock(), 0);
-    }
+  let unlockTimer = 0;
+  function scheduleSoundUnlock(delayMs = 450) {
+    if (unlockTimer || !Sound || Sound.isMuted() || Sound.isRunning()) return;
+    unlockTimer = setTimeout(() => {
+      unlockTimer = 0;
+      if (!Sound.isMuted() && !Sound.isRunning()) Sound.unlock();
+    }, delayMs);
   }
   stage.addEventListener('pointerup', event => {
     if (press?.id !== event.pointerId) return;
@@ -3899,27 +3902,27 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
           followSign(sign);
         }
       }
-      deferSoundUnlock();
+      scheduleSoundUnlock(450);
       return;
     }
     if (isMouse && document.elementFromPoint(event.clientX, event.clientY) !== canvas) return;
     aimRay(event.clientX, event.clientY);
-    if (!dragged && aimsAtBall() && tossBall()) {
-      deferSoundUnlock();
-      return;
+    if (!dragged && aimsAtBall()) {
+      Sound?.unlock();
+      if (tossBall()) return;
     }
     const {sign, point} = pickStreet(null, dragged);
     if (sign) {
       followSign(sign);
-      if (!dragged) deferSoundUnlock();
+      if (!dragged) scheduleSoundUnlock(450);
       return;
     }
     if (point) {
       setTarget(point.x, point.z);
       focusOnArrive = null;
       if (isMouse && target) walkFeedback.confirm(point);
+      if (!dragged && Math.hypot(point.x - player.x, point.z - player.z) > 2.5) scheduleSoundUnlock(450);
     }
-    if (!dragged) deferSoundUnlock();
   });
   stage.addEventListener('pointerleave', () => { mouse = null; });
   function cancelPress(event) {
