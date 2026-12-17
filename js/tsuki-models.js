@@ -4,21 +4,70 @@ window.TownModels = (() => {
   const T = window.THREE;
   const meshes = new Map();
   const transfers = new Map();
-  function progress(name, loaded, total) {
-    transfers.set(name, {loaded, total});
+  function renderProgress() {
+    const node = document.querySelector('#progress');
+    if (!node || !transfers.size) return;
     const parts = [...transfers.values()];
     const bytes = parts.reduce((sum, part) => sum + part.loaded, 0);
     const known = parts.length === 2 && parts.every(part => part.total > 0);
     // Compressed responses report decoded bytes against the encoded length,
     // so hold at 99% until the town replaces the card.
-    document.querySelector('#progress').textContent = known
+    node.textContent = known
       ? Math.min(99, Math.floor(100 * bytes / parts.reduce((sum, part) => sum + part.total, 0))) + '%'
       : (bytes / 1000000).toFixed(1) + ' MB';
+  }
+  function progress(name, loaded, total) {
+    transfers.set(name, {loaded, total});
+    renderProgress();
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', renderProgress, {once: true});
+  }
+  function decodeBase64(b64) {
+    if (typeof Uint8Array.fromBase64 === 'function') {
+      return Uint8Array.fromBase64(b64);
+    }
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+  function consumePreload(name) {
+    const preloads = window.__tsukiPreload;
+    const entry = preloads && preloads[name];
+    if (!entry) return null;
+    delete preloads[name];
+    if (entry.loaded > 0 || entry.total > 0) {
+      progress(name, entry.loaded, entry.total);
+    }
+    if (entry.done) {
+      const buf = entry.buffer;
+      entry.buffer = null;
+      progress(name, buf.byteLength, entry.total || buf.byteLength);
+      return Promise.resolve(buf);
+    }
+    if (entry.error) {
+      return Promise.reject(entry.error);
+    }
+    return new Promise((resolve, reject) => {
+      entry.onprogress = (loaded, total) => progress(name, loaded, total);
+      entry.onload = buf => {
+        entry.buffer = null;
+        progress(name, buf.byteLength, entry.total || buf.byteLength);
+        resolve(buf);
+      };
+      entry.onerror = err => reject(err);
+    });
   }
   async function fetchGLB(name, byteKey) {
     const loader = new window.TsukiGLTFLoader();
     if (location.protocol !== 'file:') {
       try {
+        const preloaded = consumePreload(name);
+        if (preloaded) {
+          const buffer = await preloaded;
+          return await loader.parseAsync(buffer, '');
+        }
         return await loader.loadAsync('assets/' + name + '.glb', event =>
           progress(name, event.loaded, event.total));
       } catch (error) {
@@ -35,7 +84,7 @@ window.TownModels = (() => {
       script.src = 'assets/' + name + '-file.js';
       document.head.append(script);
     });
-    const bytes = Uint8Array.from(atob(window[byteKey]), c => c.charCodeAt(0));
+    const bytes = decodeBase64(window[byteKey]);
     progress(name, bytes.length, bytes.length);
     delete window[byteKey];
     return loader.parseAsync(bytes.buffer, '');

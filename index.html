@@ -7,9 +7,55 @@
   <title>Mark Linsey · TsukiLand</title>
   <meta name="description" content="TsukiLand — Mark Linsey's homepage: a hilltop town with explorable project grounds, explored as Tsuki the French bulldog.">
   <link rel="icon" href="assets/icon.svg">
+  <script>if (location.hash === '#list') location.replace('list.html');</script>
+  <link rel="preload" href="js/vendor/three.min.js" as="script">
+  <link rel="preload" href="js/vendor/tsuki-gltf.min.js" as="script">
+  <link rel="preload" href="assets/tsuki-art.js" as="script">
+  <link rel="preload" href="js/tsuki.js" as="script">
+  <link rel="preload" href="assets/mark-dialogue.webp" as="image">
+  <script>
+    if (location.hash !== '#list') {
+      const preloads = window.__tsukiPreload = {};
+      // Consume the preloaded portrait immediately so slow connections keep it
+      // warm in the image cache without triggering an unused-preload warning.
+      const portrait = new Image();
+      portrait.src = 'assets/mark-dialogue.webp';
+      preloads.portrait = portrait;
+      if (location.protocol !== 'file:') {
+        for (const name of ['town', 'tsuki']) {
+          const entry = { loaded: 0, total: 0, done: false, buffer: null, error: null, onprogress: null, onload: null, onerror: null };
+          const xhr = new XMLHttpRequest();
+          xhr.open('GET', 'assets/' + name + '.glb', true);
+          xhr.responseType = 'arraybuffer';
+          xhr.onprogress = e => {
+            entry.loaded = e.loaded;
+            entry.total = e.lengthComputable ? e.total : 0;
+            if (entry.onprogress) entry.onprogress(entry.loaded, entry.total);
+          };
+          xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300 && xhr.response) {
+              entry.done = true;
+              entry.buffer = xhr.response;
+              entry.loaded = xhr.response.byteLength;
+              if (!entry.total) entry.total = entry.loaded;
+              if (entry.onload) entry.onload(entry.buffer);
+            } else {
+              entry.error = new Error('HTTP ' + xhr.status);
+              if (entry.onerror) entry.onerror(entry.error);
+            }
+          };
+          xhr.onerror = xhr.onabort = () => {
+            entry.error = new Error('Network error loading ' + name + '.glb');
+            if (entry.onerror) entry.onerror(entry.error);
+          };
+          preloads[name] = entry;
+          xhr.send();
+        }
+      }
+    }
+  </script>
   <link rel="stylesheet" href="css/play.css">
   <link rel="stylesheet" href="css/mark-portrait.css">
-  <script>if (location.hash === '#list') location.replace('list.html');</script>
   <style>
     :root {
       --ink: #95bcb7; --panel: rgb(28 46 43 / 0.94); --line: rgb(235 220 178 / 0.42);
