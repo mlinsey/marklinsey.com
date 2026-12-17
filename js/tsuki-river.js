@@ -81,15 +81,17 @@ window.MillBrook = (() => {
       vec3 sDir = normalize(sunDir);
       vec3 hVec = normalize(sDir + ray);
       float ndh = max(dot(wNorm, hVec), 0.0);
-      float broad = pow(ndh, 24.0);
-      float g1 = sin(p.x * 11.3 + p.y * 8.7 + t * 2.6 + sin(p.y * 5.2 - t * 1.7));
-      float g2 = cos(p.x * 15.7 - p.y * 13.1 - t * 2.1 + cos(p.x * 6.4 + t * 1.4));
-      float sparkle = smoothstep(0.74, 0.96, g1 * g2 * 0.5 + 0.5) * pow(ndh, 7.0);
+      float broad = pow(ndh, 42.0);
+      vec2 sp = vec2(p.x * 2.1 + sin(p.y * 1.9 + t * 1.1) * 0.45, p.y * 0.95 - t * 0.42);
+      float v1 = _voronoi(sp, t * 1.35);
+      float v2 = _voronoi(sp * 1.65 + vec2(3.1, -1.7), -t * 1.15);
+      float ridge = smoothstep(0.68, 0.86, v1 * 0.55 + v2 * 0.50);
+      float sparkle = ridge * pow(ndh, 16.0);
       vec3 dayCol = mix(vec3(1.0, 0.98, 0.90), sunTint * vec3(1.12, 1.0, 0.78), 0.55);
-      vec3 moonCol = vec3(0.68, 0.80, 1.0);
+      vec3 moonCol = vec3(0.72, 0.84, 1.0);
       vec3 glintCol = mix(dayCol, moonCol, dusk * 0.85);
-      float strength = mix(1.0, 0.78, dusk);
-      return glintCol * (broad * 0.34 + sparkle * 0.82) * strength;
+      float strength = mix(0.95, 0.48, dusk);
+      return glintCol * (broad * 0.28 + sparkle * 0.72) * strength;
     }
   `;
   function build(scene) {
@@ -277,7 +279,7 @@ window.MillBrook = (() => {
 
           // Crisp sun-glint sparkles + warm lantern sheen under Mill Bridge at dusk.
           outgoingLight += _waterGlints(_ray, _wNorm, uSunDir, uSunTint, uDusk, vWorldPos.xz * 0.55, uBrookTime)
-            * (1.0 - _foam * 0.5) * (0.35 + 0.65 * _lit);
+            * (1.0 - _foam * 0.5) * (0.14 + 0.86 * _lit);
           float _bridgeNear = 1.0 - smoothstep(1.5, 7.5, abs(vWorldPos.z - 25.5));
           float _lanternRipple = smoothstep(0.35, 0.95, sin(vWorldPos.z * 6.0 - uBrookTime * 2.8 + _wave * 1.4) * 0.5 + 0.5);
           outgoingLight += vec3(0.95, 0.66, 0.28) * (_bridgeNear * (0.14 + 0.22 * _lanternRipple) * uDusk * (1.0 - _foam * 0.5));
@@ -530,9 +532,8 @@ window.MillBrook = (() => {
 
           // Crisp sun-glint sparkles + warm lantern/firefly reflection sheen at dusk.
           outgoingLight += _waterGlints(_ray, _wNorm, uSunDir, uSunTint, uDusk, pond * 0.95, lakeTime)
-            * (1.0 - _foam * 0.5) * (0.35 + 0.65 * _lit);
-          float _duskShimmer = smoothstep(0.62, 0.96, sin(pond.x * 5.2 + lakeTime * 1.4) * cos(pond.y * 4.8 - lakeTime * 1.1) * 0.5 + 0.5);
-          outgoingLight += vec3(0.96, 0.70, 0.30) * (_duskShimmer * 0.14 * uDusk * (1.0 - _foam * 0.6));
+            * (1.0 - _foam * 0.5) * (0.18 + 0.82 * _lit);
+          outgoingLight += vec3(0.96, 0.70, 0.30) * ((_caust.y * 0.65 + _caust.x * 0.25) * 0.14 * uDusk * (1.0 - _foam * 0.6));
           outgoingLight = mix(outgoingLight, _foamCol * mix(0.96, 0.74, uDusk), _foam * 0.28);
           #include <output_fragment>
         `)
