@@ -2,24 +2,27 @@
 // The skyline dips between peaks so the painted valley shows through the passes.
 window.buildHighlands = function (scene, height, edge, bounds, reserved) {
   'use strict';
-  const { T, G, add, solids, toon } = window.Kit;
+  const { T, G, add, solids, toon, composeShader, atmosphere } = window.Kit;
   const { mulberry, clamp } = window.Play.kit;
   const rand = mulberry(8028);
   const group = G(scene);
   group.name = 'Highlands';
   const tau = 2 * Math.PI;
   const point = (a, r) => [bounds.x + bounds.rx * r * Math.cos(a), bounds.z + bounds.rz * r * Math.sin(a)];
-  const positions = [], colors = [];
+  const positions = [], colors = [], peakData = [];
   const triangle = (a, b, c, tint) => {
     positions.push(...a, ...b, ...c);
     for (let i = 0; i < 3; i++) colors.push(tint.r, tint.g, tint.b);
   };
-  function geometry() {
+  function geometry(withPeakData = false) {
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
     geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    if (withPeakData && peakData.length) {
+      geo.setAttribute('aPeakData', new T.Float32BufferAttribute(peakData, 3));
+    }
     geo.computeVertexNormals();
-    positions.length = colors.length = 0;
+    positions.length = colors.length = peakData.length = 0;
     return geo;
   }
 
@@ -44,9 +47,11 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
     const exposure = clamp(normal.dot(light) * .58 + .42, 0, 1);
     const y = (a[1] + b[1] + c[1]) / 3;
     const snowy = y + normal.y * 8 + Math.sin(a[0] * .3) * 2.8 + rand() * 7 > 36;
+    const hazeMix = clamp((27 - y) / 25, .10, .94);
     tint.copy(snowy ? shade : faces).lerp(snowy ? ice : ridges, exposure);
-    tint.lerp(haze, clamp((27 - y) / 25, .10, .94));
+    tint.lerp(haze, hazeMix);
     triangle(a, b, c, tint);
+    for (let i = 0; i < 3; i++) peakData.push(snowy ? 1 : 0, exposure, hazeMix);
   }
   const range = [];
   for (let i = 0; i < 540; i++) {
@@ -74,7 +79,66 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
       facet(row[j], next[j - 1], next[j]);
     }
   });
-  const mountains = add(group, geometry(), new T.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false }));
+  const mtnMat = composeShader(
+    new T.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false }),
+    'snowline-mood',
+    shader => {
+      shader.uniforms.uSkyTint = atmosphere.uSkyTint;
+      shader.uniforms.uHazeTint = atmosphere.uHazeTint;
+      shader.uniforms.uSunTint = atmosphere.uSunTint;
+      shader.uniforms.uSunDir = atmosphere.uSunDir;
+      shader.uniforms.uDusk = atmosphere.uDusk;
+      shader.vertexShader = 'attribute vec3 aPeakData;\nvarying vec3 vPeakData;\nvarying vec3 vMtnNormal;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', `
+          #include <begin_vertex>
+          vPeakData = aPeakData;
+          vMtnNormal = normalize((modelMatrix * vec4(normal, 0.0)).xyz);
+        `);
+      shader.fragmentShader = `
+        uniform vec3 uSkyTint;
+        uniform vec3 uHazeTint;
+        uniform vec3 uSunTint;
+        uniform vec3 uSunDir;
+        uniform float uDusk;
+        varying vec3 vPeakData;
+        varying vec3 vMtnNormal;
+      ` + shader.fragmentShader.replace('#include <output_fragment>', `
+        if (uDusk > 0.002) {
+          float _snowy = clamp(vPeakData.x, 0.0, 1.0);
+          float _bakedExp = clamp(vPeakData.y, 0.0, 1.0);
+          float _hazeMix = clamp(vPeakData.z, 0.0, 1.0);
+          float _liveExp = clamp(dot(normalize(vMtnNormal), normalize(uSunDir)) * 0.58 + 0.42, 0.0, 1.0);
+          float _exp = mix(_bakedExp, _liveExp, 0.55);
+
+          float _tGolden = smoothstep(0.0, 0.38, uDusk);
+          float _tDusk = smoothstep(0.38, 1.0, uDusk);
+
+          vec3 _sunWarm = clamp(uSunTint, vec3(0.70), vec3(1.25));
+          vec3 _goldRockShade = vec3(0.30, 0.27, 0.45);
+          vec3 _goldRockLit = vec3(0.76, 0.52, 0.50) * mix(vec3(1.0), _sunWarm, 0.55);
+          vec3 _goldSnowShade = vec3(0.56, 0.50, 0.70);
+          vec3 _goldSnowLit = vec3(1.00, 0.77, 0.58) * mix(vec3(1.0), _sunWarm, 0.65);
+          vec3 _goldSurf = mix(mix(_goldRockShade, _goldRockLit, _exp), mix(_goldSnowShade, _goldSnowLit, _exp), _snowy);
+          vec3 _goldHaze = mix(vec3(0.95, 0.73, 0.53), uHazeTint, 0.55);
+          vec3 _goldenCol = mix(_goldSurf, _goldHaze, _hazeMix);
+
+          vec3 _skyCool = mix(vec3(1.0), clamp(uSkyTint, vec3(0.35), vec3(1.15)), 0.45);
+          vec3 _duskRockShade = vec3(0.11, 0.14, 0.28) * _skyCool;
+          vec3 _duskRockLit = vec3(0.24, 0.27, 0.47) * _skyCool;
+          vec3 _duskSnowShade = vec3(0.25, 0.31, 0.50);
+          vec3 _duskSnowLit = vec3(0.62, 0.72, 0.90);
+          vec3 _duskSurf = mix(mix(_duskRockShade, _duskRockLit, _exp), mix(_duskSnowShade, _duskSnowLit, _exp), _snowy);
+          vec3 _duskHaze = mix(vec3(0.18, 0.22, 0.39), uHazeTint, 0.45);
+          vec3 _duskCol = mix(_duskSurf, _duskHaze, _hazeMix);
+
+          outgoingLight = mix(outgoingLight, _goldenCol, _tGolden);
+          outgoingLight = mix(outgoingLight, _duskCol, _tDusk);
+        }
+        #include <output_fragment>
+      `);
+    }
+  );
+  const mountains = add(group, geometry(true), mtnMat);
   mountains.name = 'Snowline';
   mountains.castShadow = mountains.receiveShadow = false;
 

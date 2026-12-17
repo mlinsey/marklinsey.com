@@ -20,6 +20,14 @@ window.Kit = (() => {
   const atmosphere = {
     uTime: { value: 0 },
     uSunDir: { value: new T.Vector3(-40, 43, -10).normalize() },
+    uShadowTint: { value: new T.Color(0.76, 0.85, 1.06) },
+    uSunTint: { value: new T.Color(1.06, 1.02, 0.93) },
+    uRimColor: { value: new T.Color(0.20, 0.17, 0.11) },
+    uHazeTint: { value: new T.Color(0.97, 0.91, 0.78) },
+    uSkyTint: { value: new T.Color(1.0, 1.0, 1.0) },
+    uDusk: { value: 0.0 },
+    uSunbeam: { value: 0.65 },
+    uHaloBoost: { value: 1.0 },
   };
   anim(t => { atmosphere.uTime.value = t; });
 
@@ -44,16 +52,38 @@ window.Kit = (() => {
   const ramp = new T.DataTexture(shades, 128, 1, T.RGBAFormat);
   ramp.minFilter = ramp.magFilter = T.LinearFilter;
   ramp.needsUpdate = true;
-  const toon = (options = {}) => {
-    const { rim = 0.85, cloudShadow = 0.42, fogScale = 1.0, ...matOpts } = options;
+  const toon = (options = {}, extra = null) => {
+    const cfg = (options && typeof options === 'object' && !options.isColor)
+      ? options
+      : { color: options, ...(extra || {}) };
+    const { rim = 0.85, cloudShadow = 0.42, fogScale = 1.0, groundAO = false, ...matOpts } = cfg;
     const material = new T.MeshToonMaterial({ ...matOpts, gradientMap: ramp });
-    return composeShader(material, 'toon-grade', shader => {
+    const aoCfg = groundAO
+      ? (typeof groundAO === 'object'
+        ? { height: groundAO.height ?? 0.45, strength: groundAO.strength ?? 0.30, minY: groundAO.minY ?? -0.5 }
+        : { height: typeof groundAO === 'number' ? groundAO : 0.45, strength: 0.30, minY: -0.5 })
+      : null;
+    if (aoCfg) material.userData.groundAO = aoCfg;
+    return composeShader(material, aoCfg ? 'toon-grade-ao' : 'toon-grade', shader => {
       shader.uniforms.uTime = atmosphere.uTime;
       shader.uniforms.uSunDir = atmosphere.uSunDir;
+      shader.uniforms.uShadowTint = atmosphere.uShadowTint;
+      shader.uniforms.uSunTint = atmosphere.uSunTint;
+      shader.uniforms.uRimColor = atmosphere.uRimColor;
+      shader.uniforms.uHazeTint = atmosphere.uHazeTint;
+      shader.uniforms.uSkyTint = atmosphere.uSkyTint;
+      shader.uniforms.uDusk = atmosphere.uDusk;
       shader.uniforms.uRim = { value: rim };
       shader.uniforms.uCloudShadow = { value: cloudShadow };
       shader.uniforms.uFogScale = { value: fogScale };
-      shader.vertexShader = 'varying vec3 vWorldPos;\n' + shader.vertexShader.replace(
+      if (aoCfg) {
+        shader.uniforms.uGroundAOHeight = { value: aoCfg.height };
+        shader.uniforms.uGroundAOStrength = { value: aoCfg.strength };
+        shader.uniforms.uGroundAOMinY = { value: aoCfg.minY };
+      }
+      shader.vertexShader = (aoCfg
+        ? 'uniform float uGroundAOMinY;\nvarying vec3 vWorldPos;\nvarying float vGroundH;\n'
+        : 'varying vec3 vWorldPos;\n') + shader.vertexShader.replace(
         '#include <project_vertex>', `
           #include <project_vertex>
           vec4 _wp = vec4(transformed, 1.0);
@@ -61,30 +91,51 @@ window.Kit = (() => {
             _wp = instanceMatrix * _wp;
           #endif
           vWorldPos = (modelMatrix * _wp).xyz;
+          ${aoCfg ? `
+          float _aoSy = length(modelMatrix[1].xyz);
+          #ifdef USE_INSTANCING
+            _aoSy *= length(instanceMatrix[1].xyz);
+          #endif
+          vGroundH = (transformed.y - uGroundAOMinY) * _aoSy;
+          ` : ''}
         `);
       shader.fragmentShader = `
         uniform float uTime;
         uniform vec3 uSunDir;
+        uniform vec3 uShadowTint;
+        uniform vec3 uSunTint;
+        uniform vec3 uRimColor;
+        uniform vec3 uHazeTint;
+        uniform vec3 uSkyTint;
+        uniform float uDusk;
         uniform float uRim;
         uniform float uCloudShadow;
         uniform float uFogScale;
+        ${aoCfg ? 'uniform float uGroundAOHeight;\nuniform float uGroundAOStrength;\nvarying float vGroundH;\n' : ''}
         varying vec3 vWorldPos;
       ` + shader.fragmentShader
         .replace('#include <output_fragment>', `
           vec3 _dl = reflectedLight.directDiffuse;
           float _lit = clamp((_dl.r + _dl.g + _dl.b) / max(0.001, (diffuseColor.r + diffuseColor.g + diffuseColor.b) * 0.72), 0.0, 1.0);
-          outgoingLight *= mix(vec3(0.76, 0.85, 1.06), vec3(1.06, 1.02, 0.93), smoothstep(0.15, 0.78, _lit));
+          outgoingLight *= mix(uShadowTint, uSunTint, smoothstep(0.15, 0.78, _lit));
           vec3 _vd = normalize(vViewPosition);
           float _fr = pow(1.0 - clamp(abs(dot(normal, _vd)), 0.0, 1.0), 3.0);
-          float _skyUp = smoothstep(-0.25, 0.75, (vec4(normal, 0.0) * viewMatrix).y);
-          outgoingLight += (vec3(0.20, 0.17, 0.11) * (0.35 + 0.65 * _lit) + vec3(0.07, 0.12, 0.17) * _skyUp) * _fr * uRim;
+          float _worldNy = (vec4(normal, 0.0) * viewMatrix).y;
+          float _skyUp = smoothstep(-0.25, 0.75, _worldNy);
+          outgoingLight += (uRimColor * (0.35 + 0.65 * _lit) + (vec3(0.07, 0.12, 0.17) * uSkyTint) * _skyUp) * _fr * uRim;
           if (uCloudShadow > 0.001) {
             vec2 _cUv = vWorldPos.xz * 0.022 + vec2(uTime * 0.014, uTime * 0.008);
             float _cw1 = sin(_cUv.x * 2.1 + sin(_cUv.y * 1.7)) * 0.5 + 0.5;
             float _cw2 = cos(_cUv.x * 1.1 - _cUv.y * 2.3 + 1.4) * 0.5 + 0.5;
             float _cld = smoothstep(0.38, 0.86, _cw1 * 0.6 + _cw2 * 0.4);
-            outgoingLight *= 1.0 - _cld * 0.13 * uCloudShadow * (0.35 + 0.65 * _lit);
+            outgoingLight *= 1.0 - _cld * 0.13 * uCloudShadow * (0.35 + 0.65 * _lit) * (1.0 - 0.65 * uDusk);
           }
+          ${aoCfg ? `
+          float _aoH = smoothstep(0.0, max(0.001, uGroundAOHeight), max(0.0, vGroundH));
+          float _aoFace = 1.0 - smoothstep(0.65, 0.95, _worldNy);
+          float _aoAmt = (1.0 - _aoH) * uGroundAOStrength * _aoFace;
+          outgoingLight *= mix(vec3(1.0), clamp(uShadowTint, 0.45, 0.95) * 0.58, _aoAmt);
+          ` : ''}
           #include <output_fragment>
         `)
         .replace('#include <fog_fragment>', `
@@ -93,12 +144,54 @@ window.Kit = (() => {
             float elevFade = 1.0 - smoothstep(1.5, 22.0, vWorldPos.y) * 0.35;
             vec3 viewRay = normalize(vWorldPos - cameraPosition);
             float sunAlign = pow(max(0.0, dot(viewRay, uSunDir)), 3.0);
-            vec3 horizonHaze = mix(fogColor, vec3(0.97, 0.91, 0.78), 0.22 + 0.28 * sunAlign);
+            vec3 horizonHaze = mix(fogColor, uHazeTint, 0.22 + 0.28 * sunAlign);
             gl_FragColor.rgb = mix(gl_FragColor.rgb, horizonHaze, clamp(fogFactor * elevFade * uFogScale, 0.0, 1.0));
           #endif
         `);
     });
   };
+  function applyGroundAO(mesh, height = 0.45, strength = 0.30) {
+    if (!mesh || !mesh.geometry) return mesh;
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    const minY = mesh.geometry.boundingBox ? mesh.geometry.boundingBox.min.y : -0.5;
+    const apply = m => {
+      if (!m || !m.isMeshToonMaterial || m.userData.groundAO) return m;
+      const cloned = m.clone();
+      cloned.onBeforeCompile = m.onBeforeCompile;
+      cloned.customProgramCacheKey = m.customProgramCacheKey;
+      cloned.userData = { ...m.userData, groundAO: { height, strength, minY } };
+      return composeShader(cloned, 'ground-ao', shader => {
+        shader.uniforms.uGroundAOHeight = { value: height };
+        shader.uniforms.uGroundAOStrength = { value: strength };
+        shader.uniforms.uGroundAOMinY = { value: minY };
+        shader.uniforms.uGroundShadowTint = atmosphere.uShadowTint;
+        shader.vertexShader = 'uniform float uGroundAOMinY;\nvarying float vGroundH;\n' + shader.vertexShader.replace(
+          '#include <project_vertex>', `
+            #include <project_vertex>
+            float _aoSy = length(modelMatrix[1].xyz);
+            #ifdef USE_INSTANCING
+              _aoSy *= length(instanceMatrix[1].xyz);
+            #endif
+            vGroundH = (transformed.y - uGroundAOMinY) * _aoSy;
+          `);
+        shader.fragmentShader = `
+          uniform float uGroundAOHeight;
+          uniform float uGroundAOStrength;
+          uniform vec3 uGroundShadowTint;
+          varying float vGroundH;
+        ` + shader.fragmentShader.replace('#include <output_fragment>', `
+          float _aoWny = (vec4(normal, 0.0) * viewMatrix).y;
+          float _aoH = smoothstep(0.0, max(0.001, uGroundAOHeight), max(0.0, vGroundH));
+          float _aoFace = 1.0 - smoothstep(0.65, 0.95, _aoWny);
+          float _aoAmt = (1.0 - _aoH) * uGroundAOStrength * _aoFace;
+          outgoingLight *= mix(vec3(1.0), clamp(uGroundShadowTint, 0.45, 0.95) * 0.58, _aoAmt);
+          #include <output_fragment>
+        `);
+      });
+    };
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(apply) : apply(mesh.material);
+    return mesh;
+  }
   // Open a soft-edged sightline through foreground scenery without moving
   // the visitor's camera. Ordered Bayer screen-door coverage keeps depth and shadows intact.
   const sightTarget = new T.Vector3();
@@ -166,6 +259,9 @@ window.Kit = (() => {
     sg.globalCompositeOperation = 'destination-in';
     const fade = sg.createLinearGradient(0, 0, pad, 0);
     fade.addColorStop(0, 'rgba(255,255,255,0)');
+    fade.addColorStop(0.25, 'rgba(255,255,255,0.156)');
+    fade.addColorStop(0.5, 'rgba(255,255,255,0.5)');
+    fade.addColorStop(0.75, 'rgba(255,255,255,0.844)');
     fade.addColorStop(1, 'rgba(255,255,255,1)');
     sg.fillStyle = fade;
     sg.fillRect(0, 0, pad, H);
@@ -174,6 +270,7 @@ window.Kit = (() => {
     tex.wrapS = T.RepeatWrapping;
     tex.wrapT = T.ClampToEdgeWrapping;
     tex.magFilter = T.LinearFilter;
+    tex.minFilter = T.LinearMipmapLinearFilter;
     tex.anisotropy = 4;
     tex.needsUpdate = true;
     return tex;
@@ -215,16 +312,16 @@ window.Kit = (() => {
       for (let i = 0; i < 4; i++) rect(g, b, 0, i * 8 + 7, 32, 1);
     },
   };
-  const skin = (kind, a, b, rx = 1, ry = 1) => memo([kind, a, b, rx, ry].join(), () => {
+  const skin = (kind, a, b, rx = 1, ry = 1, groundAO = false) => memo([kind, a, b, rx, ry, groundAO ? 'ao' : ''].join(), () => {
     const source = { stone: 'masonry', brick: 'masonry', plank: 'oak', shingle: 'slate', cobble: 'paving' }[kind];
-    if (source) return toon({ color: a, map: paintedTexture(source, rx, ry) });
+    if (source) return toon({ color: a, map: paintedTexture(source, rx, ry), groundAO });
     const [c, g] = canvasOf(128, 128);
     g.scale(4, 4);
     PAINT[kind](g, a, b || dark(a, 0.25));
     const tex = pixelTexture(c);
     tex.wrapS = tex.wrapT = T.RepeatWrapping;
     tex.repeat.set(rx, ry);
-    return toon({ map: tex });
+    return toon({ map: tex, groundAO });
   });
   // One-off pixel art on a flat material.
   const art = (w, h, draw, lit = true) => {
@@ -316,8 +413,9 @@ window.Kit = (() => {
 
   // A textured block whose front face sits at z = 0 unless told otherwise.
   function block(g, w, h, d, kind, a, b, x = 0, y = 0, z = 0) {
-    const front = skin(kind, a, b, Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
-    const side = skin(kind, a, b, Math.max(1, Math.round(d / 2)), Math.max(1, Math.round(h / 2)));
+    const ao = y <= 0.05;
+    const front = skin(kind, a, b, Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)), ao);
+    const side = skin(kind, a, b, Math.max(1, Math.round(d / 2)), Math.max(1, Math.round(h / 2)), ao);
     const top = mat(dark(a, 0.15));
     const m = add(g, UNIT, [side, side, top, top, front, front], x, y + h / 2, z - d / 2);
     m.scale.set(w, h, d);
@@ -349,42 +447,98 @@ window.Kit = (() => {
   };
   // Arched glass, stone reveals and leadwork, drawn at sign resolution so
   // close approaches show the reflected sky and the bevel around the glass.
-  const WINDOW = (frame, lit) => memo('win' + frame + lit, () => art(120, 144, g => {
-    const arch = (x, y, w, h, r) => {
+  const WINDOW = (frame, lit) => memo('win' + frame + lit, () => {
+    const material = art(120, 144, g => {
+      const arch = (x, y, w, h, r) => {
+        g.beginPath();
+        g.moveTo(x, y + h);
+        g.lineTo(x, y + r);
+        g.quadraticCurveTo(x + w * 0.1, y, x + w / 2, y);
+        g.quadraticCurveTo(x + w * 0.9, y, x + w, y + r);
+        g.lineTo(x + w, y + h);
+        g.closePath();
+        g.fill();
+      };
+      g.fillStyle = '#514946';
+      arch(4, 3, 112, 130, 35);
+      g.fillStyle = frame;
+      arch(7, 4, 106, 123, 32);
+      g.fillStyle = '#5b5248';
+      arch(14, 12, 92, 109, 27);
+      const pane = g.createLinearGradient(0, 16, 42, 120);
+      pane.addColorStop(0, lit ? '#ffe5ab' : '#54838c');
+      pane.addColorStop(0.53, lit ? '#ebbd78' : '#95c6c4');
+      pane.addColorStop(1, lit ? '#ab7953' : '#546d72');
+      g.fillStyle = pane;
+      arch(18, 16, 84, 101, 23);
+      g.save();
+      g.clip();
+      g.fillStyle = 'rgba(249,245,210,.27)';
       g.beginPath();
-      g.moveTo(x, y + h);
-      g.lineTo(x, y + r);
-      g.quadraticCurveTo(x + w * 0.1, y, x + w / 2, y);
-      g.quadraticCurveTo(x + w * 0.9, y, x + w, y + r);
-      g.lineTo(x + w, y + h);
-      g.closePath();
-      g.fill();
-    };
-    g.fillStyle = '#514946';
-    arch(4, 3, 112, 130, 35);
-    g.fillStyle = frame;
-    arch(7, 4, 106, 123, 32);
-    g.fillStyle = '#5b5248';
-    arch(14, 12, 92, 109, 27);
-    const pane = g.createLinearGradient(0, 16, 42, 120);
-    pane.addColorStop(0, lit ? '#ffe5ab' : '#54838c');
-    pane.addColorStop(0.53, lit ? '#ebbd78' : '#95c6c4');
-    pane.addColorStop(1, lit ? '#ab7953' : '#546d72');
-    g.fillStyle = pane;
-    arch(18, 16, 84, 101, 23);
-    g.save();
-    g.clip();
-    g.fillStyle = 'rgba(249,245,210,.27)';
-    g.beginPath();
-    g.moveTo(64, 12); g.lineTo(91, 12); g.lineTo(20, 104); g.lineTo(15, 80); g.fill();
-    g.fillStyle = '#6a6055';
-    g.fillRect(58, 12, 5, 112); g.fillRect(10, 52, 100, 5); g.fillRect(12, 86, 100, 4);
-    g.fillStyle = light(frame);
-    g.fillRect(57, 12, 2, 112); g.fillRect(10, 51, 100, 2);
-    g.restore();
-    rect(g, '#735844', 0, 127, 120, 11);
-    rect(g, '#c8ae83', 0, 126, 120, 4);
-  }));
+      g.moveTo(64, 12); g.lineTo(91, 12); g.lineTo(20, 104); g.lineTo(15, 80); g.fill();
+      g.fillStyle = '#6a6055';
+      g.fillRect(58, 12, 5, 112); g.fillRect(10, 52, 100, 5); g.fillRect(12, 86, 100, 4);
+      g.fillStyle = light(frame);
+      g.fillRect(57, 12, 2, 112); g.fillRect(10, 51, 100, 2);
+      g.restore();
+      rect(g, '#735844', 0, 127, 120, 11);
+      rect(g, '#c8ae83', 0, 126, 120, 4);
+    });
+    return composeShader(material, 'window-glow', shader => {
+      shader.uniforms.uWinTime = atmosphere.uTime;
+      shader.uniforms.uWinDusk = atmosphere.uDusk;
+      shader.uniforms.uWinLit = { value: lit ? 1.0 : 0.0 };
+      shader.vertexShader = 'varying vec2 vWinUv;\nvarying vec3 vWinWorld;\n' + shader.vertexShader.replace(
+        '#include <project_vertex>', `
+          #include <project_vertex>
+          vWinUv = uv;
+          vec4 _wwp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            _wwp = instanceMatrix * _wwp;
+          #endif
+          vWinWorld = (modelMatrix * _wwp).xyz;
+        `);
+      shader.fragmentShader = `
+        uniform float uWinTime;
+        uniform float uWinDusk;
+        uniform float uWinLit;
+        varying vec2 vWinUv;
+        varying vec3 vWinWorld;
+      ` + shader.fragmentShader.replace('#include <output_fragment>', `
+        if (uWinDusk > 0.005) {
+          float _px = vWinUv.x * 120.0;
+          float _py = (1.0 - vWinUv.y) * 144.0;
+          float _inX = smoothstep(17.5, 20.5, _px) * (1.0 - smoothstep(99.5, 102.5, _px));
+          float _inBot = 1.0 - smoothstep(114.5, 117.5, _py);
+          vec2 _archD = vec2((_px - 60.0) / 41.5, (min(_py, 39.0) - 39.0) / 22.5);
+          float _inArch = 1.0 - smoothstep(0.92, 1.02, dot(_archD, _archD));
+          float _mullV = smoothstep(2.2, 4.4, abs(_px - 60.0));
+          float _mullH1 = smoothstep(2.2, 4.4, abs(_py - 54.0));
+          float _mullH2 = smoothstep(1.8, 3.6, abs(_py - 88.0));
+          float _paneMask = _inX * _inBot * _inArch * _mullV * _mullH1 * _mullH2;
+          float _revealMask = smoothstep(12.0, 18.0, _px) * (1.0 - smoothstep(102.0, 108.0, _px))
+            * smoothstep(112.0, 120.0, _py) * (1.0 - smoothstep(125.0, 132.0, _py));
+          float _winSeed = fract(sin(dot(floor(vWinWorld.xz * 0.5), vec2(12.9898, 78.233))) * 43758.5453);
+          float _goldenRefl = smoothstep(0.06, 0.42, uWinDusk) * (1.0 - smoothstep(0.55, 0.95, uWinDusk));
+          float _duskLamp = smoothstep(0.16, 0.88, uWinDusk);
+          float _shimmer = 0.95 + 0.05 * sin(uWinTime * (1.9 + _winSeed * 0.8) + _winSeed * 6.2831);
+          float _vGrad = clamp((_py - 20.0) / 96.0, 0.0, 1.0);
+          float _centerWarm = 1.0 - clamp(length(vec2((_px - 60.0) / 48.0, (_py - 82.0) / 62.0)), 0.0, 1.0);
+          vec3 _honeyTop = vec3(0.96, 0.58, 0.22);
+          vec3 _honeyCore = vec3(1.26, 0.90, 0.42);
+          vec3 _warmPane = mix(_honeyTop, _honeyCore, clamp(_vGrad * 0.55 + _centerWarm * 0.55, 0.0, 1.0));
+          _warmPane *= (0.86 + 0.22 * _winSeed + 0.12 * uWinLit) * _shimmer;
+          vec3 _goldPane = mix(vec3(0.92, 0.62, 0.34), vec3(1.12, 0.84, 0.48), 1.0 - _vGrad);
+          outgoingLight = mix(outgoingLight, _goldPane, _paneMask * _goldenRefl * (0.34 + 0.22 * uWinLit));
+          float _lampStrength = _duskLamp * (0.86 + 0.14 * uWinLit);
+          outgoingLight = mix(outgoingLight, _warmPane, _paneMask * _lampStrength);
+          outgoingLight += _warmPane * _paneMask * _duskLamp * (0.28 + 0.14 * uWinLit);
+          outgoingLight += vec3(0.28, 0.17, 0.06) * _revealMask * _duskLamp;
+        }
+        #include <output_fragment>
+      `);
+    });
+  });
   const win = (g, x, y, z = 0.04, ry = 0, s = 1, frame = '#fff6dc', lit = false) => {
     const m = PL(g, WINDOW(frame, lit), 0.95 * s, 1.07 * s, x, y, z, ry);
     return m;
@@ -536,14 +690,28 @@ window.Kit = (() => {
     return pixelTexture(c);
   });
   function lanternHalo(size = 1.25, color = '#ffe59a', phase = 0) {
-    const matHalo = memo('halo-' + color, () => new T.SpriteMaterial({
-      map: haloTexture(), color, blending: T.AdditiveBlending,
-      depthWrite: false, transparent: true, opacity: 0.68, toneMapped: false,
-    }));
+    const matHalo = memo('halo-' + color, () => {
+      const baseColor = new T.Color(color);
+      const m = new T.SpriteMaterial({
+        map: haloTexture(), color: baseColor.clone(), blending: T.AdditiveBlending,
+        depthWrite: false, transparent: true, opacity: 0.68, toneMapped: false,
+      });
+      anim(() => {
+        const boost = Math.max(0.2, atmosphere.uHaloBoost.value);
+        m.opacity = Math.min(1.0, 0.68 * Math.pow(boost, 0.65));
+        const colBoost = 1 + Math.max(0, boost - 1) * 0.42;
+        m.color.copy(baseColor).multiplyScalar(colBoost);
+      });
+      return m;
+    });
     const sprite = new T.Sprite(matHalo);
+    sprite.raycast = () => {};
     sprite.scale.setScalar(size);
     anim(t => {
-      sprite.scale.setScalar(size * (1 + 0.065 * Math.sin(t * 2.8 + phase)));
+      const boost = Math.max(0.2, atmosphere.uHaloBoost.value);
+      const sizeBoost = 1 + (boost - 1) * 0.42;
+      const pulseAmp = 0.065 * (1 + Math.max(0, boost - 1) * 0.35);
+      sprite.scale.setScalar(size * sizeBoost * (1 + pulseAmp * Math.sin(t * 2.8 + phase)));
     });
     return sprite;
   }
@@ -642,7 +810,7 @@ window.Kit = (() => {
       const extent = geo.boundingBox.getSize(new T.Vector3()).multiply(m.scale);
       if (Math.max(extent.x, extent.y, extent.z) < .3) m.castShadow = false;
       if (!m.material.isMeshToonMaterial || m.material.map || m.material.vertexColors ||
-          m.material.transparent || m.scale.x * m.scale.y * m.scale.z <= 0) continue;
+          m.material.transparent || m.material.userData.groundAO || m.scale.x * m.scale.y * m.scale.z <= 0) continue;
       const key = m.castShadow;
       if (!buckets.has(key)) buckets.set(key, []);
       buckets.get(key).push(m);
@@ -707,5 +875,5 @@ window.Kit = (() => {
       add(group, geo, paint).castShadow = shadow;
     }
   }
-  return { T, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
+  return { T, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
 })();
