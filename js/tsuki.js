@@ -39,12 +39,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     zone, x, marks, rows: Array.from({ length: Math.ceil(marks.length / 2) }, (_, i) => firstRow - i * spacing),
   });
   const mainMarks = SITE.landmarks.filter(m => m.district === 'main');
-  // Keep the original Gazette/tailor pair when both are open. Otherwise
-  // keep Ebb and Espresso Map at the entrance, with the tailor on the next block.
-  const onMain = id => mainMarks.some(mark => mark.id === id);
-  const streetOrder = onMain('blog') && onMain('ownthread')
-    ? ['blog', 'ownthread']
-    : ['ebb', 'beanmap', 'tsukiland', 'ownthread'];
+  // Lead with Ownthread at the end of the entrance path, followed by
+  // Lantern Reader across Main Street, then Lantern Podcasts and Espresso Map.
+  const streetOrder = ['ownthread', 'lantern-reader', 'lantern-podcasts', 'beanmap', 'blog', 'github'];
   const streetRank = mark => {
     const rank = streetOrder.indexOf(mark.id);
     return rank < 0 ? streetOrder.length : rank;
@@ -63,20 +60,122 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const north = Math.min(windmillZ - 9, lastRow - 26);
   const town = { x: 0, z: (46 + north) / 2, rx: 112, rz: (46 - north) / 2 };
   const entrance = {x: 0, z: 21, heading: 1.18};
+  const startSpot = { x: entrance.x - 6.6 * Math.sin(entrance.heading), z: entrance.z + 6.6 * Math.cos(entrance.heading) };
   const POND = { x: -12, z: 35, r: 3.4 };
+  const FACTS = [
+    [-4.8, 12.2, 'Tsuki dug up an old logbook. I made Ebb so I could bring my years of entries with me to a new app.'],
+    [-5, -10.5, 'You two can help with this house rule. I like taking machinery out when I can. Tsuki, let’s start by putting that wrench down.'],
+    [5, -30, 'Good nose, Tsuki. Espresso Map started with over a thousand Manhattan coffee permits, checking the house bean and espresso machine one counter at a time.'],
+    [-50, 25.5, 'Hear that hum, you two? My Mac mini runs the checks for every project in town. Good ears, Tsuki.'],
+    [-74, -5, 'Good ears, Tsuki. Lantern Podcasts grew out of Lantern Reader after beta testers asked to listen to their morning briefing — five stories and five reactions in ten minutes.'],
+    [74, 13.6, 'Good digging, Tsuki. Crossboard runs on a custom Fairy-Stockfish fork so chess, shogi and xiangqi armies can play by each other’s rules on one board.'],
+    [85, -15, 'You found a Launchmas shipping list. I built this series of launches to ship playable tools one after another instead of leaving them half-built on a shelf.'],
+    [60, 25.5, 'Here’s my house rule for you both. Two different models review each change. By round five, Tsuki, I figure the review itself has a bug.'],
+  ].map(([x, z, fact]) => ({ x, z, fact }));
   const smooth = (a, b, x) => {
     const t = clamp((x - a) / (b - a), 0, 1);
     return t * t * (3 - 2 * t);
   };
   const edge = (x, z) => Math.hypot((x - EDGE.x) / EDGE.rx, (z - EDGE.z) / EDGE.rz);
   const brook = window.MillBrook;
+  // Walkable grassy hills and knolls tucked throughout the town's meadows.
+  const LITTLE_HILLS = [
+    // Main Street south & pond meadows (immediately visible past the entrance)
+    [13.0, 33.5, 6.8, 5.8, 1.50, 0.35, 1.1],
+    [26.0, 36.5, 7.8, 6.6, 1.80, -0.25, 2.4],
+    [-23.0, 39.5, 6.6, 5.6, 1.40, 0.50, 3.7],
+    [4.5, 40.5, 5.8, 4.9, 1.15, -0.40, 4.9],
+    [34.5, 30.0, 5.8, 5.0, 1.10, 0.20, 6.2],
+    // Main Street north & flanks
+    [16.0, -34.5, 8.2, 7.0, 1.95, 0.30, 7.5],
+    [-16.0, -35.5, 8.2, 6.8, 1.85, -0.45, 8.8],
+    [24.0, -52.0, 9.6, 8.4, 2.30, 0.15, 10.1],
+    [-24.0, -50.0, 9.2, 8.0, 2.15, -0.35, 11.4],
+    [38.0, -2.0, 6.2, 6.8, 1.20, 0.10, 12.7],
+    [-35.5, -10.0, 6.2, 6.6, 1.15, -0.20, 14.0],
+    // Workshop Row meadows
+    [55.0, 36.0, 7.4, 6.2, 1.65, 0.40, 15.3],
+    [96.0, 36.0, 7.2, 6.2, 1.55, -0.30, 16.6],
+    [56.0, -15.0, 7.8, 6.8, 1.75, 0.25, 17.9],
+    [92.0, -20.0, 7.8, 6.6, 1.65, -0.50, 19.2],
+    [72.0, -50.0, 9.6, 8.2, 2.25, 0.18, 20.5],
+    // Lantern Quarter meadows
+    [-62.0, 36.5, 7.0, 6.0, 1.55, -0.35, 21.8],
+    [-90.0, 35.0, 8.2, 6.8, 1.85, 0.42, 23.1],
+    [-56.0, -20.0, 7.6, 6.6, 1.65, -0.22, 24.4],
+    [-92.0, -22.0, 8.6, 7.4, 1.95, 0.55, 25.7],
+    [-72.0, -48.0, 9.6, 8.2, 2.20, -0.15, 27.0],
+    // Smaller grassy hummocks near trails and meadow shoulders
+    [20.5, 31.5, 4.4, 3.8, 0.68, 0.80, 28.3],
+    [-19.5, 34.0, 4.2, 3.6, 0.62, -0.70, 29.6],
+    [-29.0, 17.5, 4.6, 4.0, 0.65, 0.50, 30.9],
+  ].map(([x, z, rx, rz, h, yaw, seed]) => ({
+    x, z, rx, rz, h, cos: Math.cos(yaw), sin: Math.sin(yaw), seed,
+  }));
+  let rocks = null;
+  function flatMask(x, z) {
+    let m = smooth(9.6, 14.0, Math.hypot(x, z));
+    m *= smooth(7.5, 11.5, Math.hypot(x - entrance.x, z - entrance.z));
+    m *= smooth(4.0, 7.5, Math.hypot(x - startSpot.x, z - startSpot.z));
+    m *= smooth(4.2, 8.0, Math.hypot(x - POND.x, z - POND.z));
+    m *= smooth(9.8, 14.0, Math.hypot(x - WORK.x, z - WORK.z));
+    m *= smooth(6.5, 10.5, Math.hypot(x + 47, z - 36));
+    m *= smooth(8.5, 13.5, Math.hypot(x + 2, z - windmillZ));
+    const westLanding = Math.hypot(Math.max(0, Math.abs(x + 47) - 4), Math.max(0, Math.abs(z - 25.5) - 2.5));
+    const eastLanding = Math.hypot(Math.max(0, Math.abs(x + 30) - 3), Math.max(0, Math.abs(z - 25.5) - 2.5));
+    m *= smooth(0, 4.5, westLanding) * smooth(0, 4.5, eastLanding);
+    // Keep the mobile south-tap corridor gently low so the far southern meadow stays visible.
+    const southCorridor = Math.hypot(Math.max(0, Math.abs(x + 5.0) - 3.5), Math.max(0, Math.abs(z - 35.0) - 10.0));
+    m *= 0.22 + 0.78 * smooth(0, 4.5, southCorridor);
+    if (m <= 0.0001) return 0;
+    for (let i = 0; i < marks.length; i++) {
+      const mk = marks[i];
+      const dx = x - mk.x, dz = z - mk.z;
+      const across = dx * mk.nz - dz * mk.nx;
+      const along = dx * mk.nx + dz * mk.nz;
+      const dist = Math.hypot(Math.max(0, Math.abs(across) - 10.6), Math.max(0, Math.max(-7.6 - along, along - 13.6)));
+      m *= smooth(0, 4.5, dist);
+      if (m <= 0.0001) return 0;
+    }
+    return m;
+  }
+  function hillDelta(x, z) {
+    if (!marks.length) return 0;
+    const mask = flatMask(x, z);
+    if (mask <= 0.0001) return 0;
+    const te = townEdge(x, z);
+    const inside = 1 - smooth(0.95, 1.02, te);
+    if (inside <= 0.0001) return 0;
+    const shoreFade = smooth(1.5, 6.5, brook.shore(x, z));
+    if (shoreFade <= 0.0001) return 0;
+    const crossRoad = (x > -76 && x < 76) ? smooth(2.6, 5.8, Math.abs(z - 25.5)) : 1;
+    const roadFactor = crossRoad * (0.18 + 0.82 * smooth(1.4, 5.0, toPath(x, z)));
+    if (roadFactor <= 0.0001) return 0;
+    let sum = 0.34 * Math.sin(x * 0.14 + z * 0.09)
+      + 0.24 * Math.cos(x * 0.08 - z * 0.16 + 1.1)
+      + 0.14 * Math.sin(x * 0.29 - z * 0.23 + 0.5);
+    for (let i = 0; i < LITTLE_HILLS.length; i++) {
+      const hill = LITTLE_HILLS[i];
+      const dx = x - hill.x, dz = z - hill.z;
+      const maxR = Math.max(hill.rx, hill.rz) * 1.22;
+      if (dx * dx + dz * dz >= maxR * maxR) continue;
+      const lx = dx * hill.cos + dz * hill.sin;
+      const lz = -dx * hill.sin + dz * hill.cos;
+      const a = Math.atan2(lz / hill.rz, lx / hill.rx);
+      const warp = 1 + 0.13 * Math.sin(2 * a + hill.seed) + 0.07 * Math.cos(3 * a - hill.seed);
+      const u = Math.hypot(lx / hill.rx, lz / hill.rz) / warp;
+      if (u < 1) sum += hill.h * (1 - smooth(0, 1, u));
+    }
+    return sum * mask * roadFactor * shoreFade * inside;
+  }
   function terrain(x, z) {
-    // The broad terraces are level under every plot. The slopes lie along
-    // the connecting road, so buildings, paving and Tsuki share the same floor.
+    // The broad terraces are level under every plot. Little walkable hills and
+    // rolling swells sculpt the meadows between courtyards and lanes.
     let y = 2.2 * smooth(32, 42, x) - 1.3 * (1 - smooth(-43, -33, x));
     y += 3.4 * (1 - smooth(1.8, 8, Math.hypot(x + 2, z - windmillZ)));
+    y += hillDelta(x, z);
     const e = edge(x, z);
-    // Surround the level town with folded hills. Keep the windmill,
+    // Surround the town with folded hills. Keep the windmill,
     // project terraces and the mill pond on their surveyed foundations.
     const shore = brook.shore(x, z);
     const hills = smooth(.98, 1.16, townEdge(x,z)) * smooth(.72, .94, e) * Math.max(smooth(29, 48, Math.abs(z)), smooth(108, 126, Math.abs(x)));
@@ -87,7 +186,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (e > 1) y -= Math.min(16, (e - 1) * 70);
     return y;
   }
-  const height = (x, z) => brook.onBridge(x, z) ? brook.deck(x) : terrain(x, z);
+  const supportHeight = (x, z, refY = Infinity) => {
+    const g = brook.onBridge(x, z) ? brook.deck(x) : terrain(x, z);
+    const r = rocks ? rocks.topAt(x, z, refY) : -Infinity;
+    return Math.max(g, r);
+  };
+  const height = (x, z) => supportHeight(x, z);
   const zoneOf = (p) => p.x > 37 ? 'work' : p.x < -38 ? 'old' : 'lawn';
   const ZONE_NAMES = { lawn: 'Main Street', work: 'Workshop Row', old: 'Lantern Quarter' };
 
@@ -142,8 +246,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   for (const district of districts) {
     district.marks.forEach((project, i) => {
       let nx = i % 2 ? -1 : 1;
-      // Face the Reader's beacon toward the junction without reordering keyboard stops.
-      if (district.zone === 'old' && i < 2) nx = -nx;
+      // Put Ownthread on the east side at the end of the entrance path, Lantern Reader
+      // directly across on the west, and Lantern Podcasts immediately north of Lantern Reader.
+      if ((district.zone === 'lawn' || district.zone === 'old') && i < 2) nx = -nx;
       const x = district.x - nx * 24, z = district.rows[Math.floor(i / 2)];
       const [name, area, accent, blurb] = Object.hasOwn(plots.entries, project.id)
         ? plots.entries[project.id] : [project.name, ZONE_NAMES[district.zone], '#758e7b', project.blurb];
@@ -205,14 +310,15 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   };
   let pickTerrain;
   const bridge = brook.build(streets);
+  rocks = window.TsukiRocks.build(scene, terrain, {
+    marks, plots, toPath, brook, townEdge, edge, solids,
+    POND, WORK, OLD, entrance, startPose: startSpot, FACTS, windmillZ,
+  });
   {
-    const geo = new T.PlaneGeometry(350, EDGE.rz * 2.42, 280, Math.ceil(EDGE.rz * 1.94));
+    const geo = new T.PlaneGeometry(350, EDGE.rz * 2.42, 340, Math.max(260, Math.ceil(EDGE.rz * 2.48)));
     geo.rotateX(-Math.PI / 2);
     geo.translate(EDGE.x, 0, EDGE.z);
     const pos = geo.attributes.position;
-    const colors = [], paving = [];
-    const c = new T.Color();
-    const tint = (hex, t) => c.lerp(new T.Color(hex), t);
     for (let i = 0; i < pos.count; i++) {
       // Spend extra columns on the banks and the narrow bridge abutments.
       let x = pos.getX(i);
@@ -222,13 +328,31 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       pos.setX(i, x);
       const z = pos.getZ(i);
       pos.setY(i, terrain(x, z));
+    }
+    geo.computeVertexNormals();
+    const norm = geo.attributes.normal;
+    const colors = [], paving = [];
+    const c = new T.Color();
+    const tint = (hex, t) => c.lerp(new T.Color(hex), clamp(t, 0, 1));
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i);
+      const hd = hillDelta(x, z);
       const n = 0.5 + 0.5 * Math.sin(x * 0.9 + Math.sin(z * 0.7) * 2) * Math.cos(z * 0.8);
       c.set('#559559').lerp(new T.Color('#aabf54'), n);
       tint('#b6ca67', .36 + .22 * Math.sin(.23 * z + x * .11));
+      // Sunlit hilltop glow and cool hollow depth give rolling hills crisp 3D read.
+      if (hd > 0.05) tint('#c5d66b', smooth(0.05, 1.85, hd) * 0.34);
+      else if (hd < -0.05) tint('#4c8356', smooth(0.05, 0.75, -hd) * 0.36);
       tint('#62894f', .54 * smooth(.64, .82, edge(x,z)));
       tint('#599971', .47 * (1 - smooth(-55, -30, x)));
       tint('#e7b35d', .46 * smooth(40, 68, x));
       tint('#4f9a60', 1 - smooth(5, 12, Math.hypot(x - OLD.x, z - OLD.z)));
+      // Steeper hillsides show warm earthy loam peeking through the turf.
+      const steep = 1 - smooth(0.84, 0.955, norm.getY(i));
+      if (steep > 0.01 && brook.shore(x, z) > 0.5) tint('#9d835d', steep * 0.42);
+      // Mossy earth under and around climbable rock bases seats boulders into the soil.
+      const rockSoil = rocks.isNearBase(x, z);
+      if (rockSoil > 0.01) tint('#7b7a5a', rockSoil * 0.58);
       const lane = toPath(x,z) + .26 * Math.sin(x * 1.7 + z);
       paving.push(1 - smooth(.95,2.3,lane));
       tint('#edd3a9', (1 - smooth(1.65,2.8,lane)) * .96);
@@ -242,7 +366,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
     geo.setAttribute('paving', new T.Float32BufferAttribute(paving, 1));
-    geo.computeVertexNormals();
     const [tc, tg] = canvasOf(256, 256);
     tg.fillStyle = '#f0f1e7';
     tg.fillRect(0, 0, 256, 256);
@@ -318,8 +441,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       // and must never catch a walk, even while cut away for the camera.
       const deck = raycaster.intersectObjects(bridge.span.children, false)[0];
       if (deck && deck.distance < best) {
-        const {x,z} = deck.point;
-        return new T.Vector3(x, height(x,z), z);
+        best = deck.distance;
+        nearest.set(deck.point.x, height(deck.point.x, deck.point.z), deck.point.z);
+      }
+      const rockHit = rocks.pick(raycaster);
+      if (rockHit && rockHit.distance < best) {
+        best = rockHit.distance;
+        nearest.copy(rockHit.point);
       }
       return best === Infinity ? null : nearest.clone();
     };
@@ -366,9 +494,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
     function place(mesh, point) {
       const {x, y, z} = point;
-      // Follow the local hillside and sit just above the courtyard paving and approach stones.
-      normal.set(height(x - .25, z) - height(x + .25, z), .5,
-        height(x, z - .25) - height(x, z + .25)).normalize();
+      // Follow the local hillside or rock crown and sit just above paving and stones.
+      const sample = (dx, dz) => {
+        const off = height(x + dx, z + dz) - y;
+        return Math.abs(off) < 0.45 ? off : 0;
+      };
+      normal.set(sample(-.25, 0) - sample(.25, 0), .5,
+        sample(0, -.25) - sample(0, .25)).normalize();
       mesh.quaternion.setFromUnitVectors(up, normal);
       mesh.position.set(x, y + .11, z);
       mesh.visible = true;
@@ -405,6 +537,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const stone = new T.CylinderGeometry(0.47, 0.52, 0.09, 7);
     const paving = new T.InstancedMesh(stone, mat('#c1b08d'), 80);
     const transform = new T.Object3D();
+    const stoneUp = new T.Vector3(0, 1, 0), stoneN = new T.Vector3();
+    const stoneTilt = new T.Quaternion(), stoneSpin = new T.Quaternion();
     const roll = mulberry(187);
     let count = 0;
     for (let row = 0; row < 26; row++) {
@@ -414,7 +548,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         const x = center + column * 0.72 + (roll() - 0.5) * 0.38;
         const z = 9.75 + row * 0.64 + (roll() - 0.5) * 0.18;
         transform.position.set(x, height(x, z) + 0.012, z);
-        transform.rotation.y = roll() * 6;
+        stoneN.set(terrain(x - 0.3, z) - terrain(x + 0.3, z), 0.6,
+          terrain(x, z - 0.3) - terrain(x, z + 0.3)).normalize();
+        stoneTilt.setFromUnitVectors(stoneUp, stoneN);
+        stoneSpin.setFromAxisAngle(stoneUp, roll() * 6);
+        transform.quaternion.copy(stoneTilt).multiply(stoneSpin);
         transform.scale.set(0.9 + roll() * 0.4, 0.8, 0.58 + roll() * 0.39);
         transform.updateMatrix();
         paving.setMatrixAt(count, transform.matrix);
@@ -463,8 +601,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
 
   const mainStreet = marks.filter(mark => mark.zone === 'lawn');
-  const approachYard = mainStreet[1] || mainStreet[0];
-  window.TsukiStonework.approach(scene, entrance, approachYard);
+  const approachYard = mainStreet.find(mark => mark.x > 0 && Math.abs(mark.z - 10) < .01) || mainStreet[0];
+  window.TsukiStonework.approach(scene, entrance, approachYard, height);
 
   // ---------- the square, the yard and the bits between ----------
 
@@ -576,6 +714,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     updateWater = brook.pond(g,POND.r,ducks);
     solids.push({ x: POND.x, z: POND.z, r: POND.r + 0.2 });
     bench(scene, POND.x + 4.4, POND.z - 2.6, -0.9).position.y = height(POND.x + 4.4, POND.z - 2.6);
+    solids.push({ x: POND.x + 4.4, z: POND.z - 2.6, r: 0.75 });
   }
   let duckFlight = null;
   const atPond = () => Math.hypot(player.x - POND.x, player.z - POND.z) < POND.r + 3;
@@ -628,11 +767,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const clear = (x, z, pad = 0) =>
     edge(x, z) < 0.93 && brook.shore(x,z) > 2 && !(x > -33 && x < -18 && z > 25 && z < 37) &&
     Math.hypot(x, z) > 24.5 + pad && Math.hypot(x - WORK.x, z - WORK.z) > 22.5 + pad && Math.hypot(x - OLD.x, z - OLD.z) > 12.5 + pad &&
-    !marks.some(m => plots.contains(m, x, z, pad + 2.5)) && toPath(x, z) > 3 + pad && !(z > 13 && Math.abs(x) < 9) &&
+    !marks.some(m => plots.contains(m, x, z, pad + 2.5)) && !rocks.covers(x, z, Math.max(0.8, pad + 1.2)) && toPath(x, z) > 3 + pad && !(z > 13 && Math.abs(x) < 9) &&
     !(x > 0 && x < WORK.x && Math.abs(z - (25.5 + x * (WORK.z - 25.5) / WORK.x)) < 4.5 + pad);
   const crowns = [];
   function tree(x, z, s, amber) {
     const g = site(x, z, rand() * 6);
+    // Seat roots slightly below the hillside surface so trunks never show gaps on slopes.
+    g.position.y -= 0.08 * s;
     g.scale.setScalar(s);
     props.place(g, amber ? 'OrchardTrunk' : 'LaneElm');
     const crown = G(g, 0, 3.15, 0);
@@ -648,14 +789,15 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     for (const z of district.rows) {
       for (const side of [-1, 1]) {
         const x = district.x + side * 34.5;
-        if (toPath(x,z + side * 6) > 2 && brook.shore(x, z + side * 6) > 2) tree(x, z + side * 6, 1.12 + rand() * 0.28, district.zone === 'old' || rand() < 0.21);
+        if (toPath(x,z + side * 6) > 2 && brook.shore(x, z + side * 6) > 2 && !rocks.covers(x, z + side * 6, 1.0)) tree(x, z + side * 6, 1.12 + rand() * 0.28, district.zone === 'old' || rand() < 0.21);
       }
       if (z > 24 || Math.abs(z + 13 - 25.5) < 3.6) continue;
       // Leave the northern return road clear where it cuts between plots.
       if (toPath(district.x + 14, z + 13.3) < 2) continue;
       const green = site(district.x + 14, z + 13.3);
       bench(green, 0, 0, -0.6);
-      planter(green, 2.2, 0);
+      const box = planter(green, 2.2, 0);
+      box.position.y = height(green.position.x + 2.2, green.position.z) - green.position.y;
       solids.push({x: green.position.x, z: green.position.z, r: 0.85});
       solids.push({x: green.position.x + 2.2, z: green.position.z, r: 0.52});
     }
@@ -673,39 +815,67 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const meadow = (x, z) => brook.shore(x, z) > .5 && Math.abs((x - entrance.x) * Math.cos(entrance.heading)
     + (z - entrance.z) * Math.sin(entrance.heading)) + Math.max(0, Math.hypot(x, z - 21) - 9) > 2 &&
     toPath(x, z) > 2 && Math.hypot(x, z) > 9.8 && Math.hypot(x - WORK.x, z - WORK.z) > 11.5 &&
+    !rocks.covers(x, z, 0.14) &&
     !solids.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + 0.5) && !marks.some((m) => Math.hypot(m.sx - x, m.sz - z) < 3.4) && !marks.some(m => plots.contains(m, x, z));
   const verge = window.TsukiStonework.fence(scene, town, townEdge, height);
-  window.TsukiGarden.borders(scene, height, entrance, PATHS, meadow, verge);
+  window.TsukiGarden.borders(scene, height, entrance, PATHS, meadow, verge, rocks);
   const flowerSpots = [];
   {
-    const scatter = (geo, material, count, test, lift, tall = 1, keep, cast = true) => {
-      const matrices = [];
+    const gUp = new T.Vector3(0, 1, 0), gN = new T.Vector3();
+    const gTilt = new T.Quaternion(), gSpin = new T.Quaternion();
+    const composeTuft = (x, z, s, tall, lift, tiltWeight) => {
       const m = new T.Matrix4();
-      const q = new T.Quaternion();
-      for (let i = 0; i < count * 40 && matrices.length < count; i++) {
-        const x = EDGE.x + (rand() * 2 - 1) * EDGE.rx;
-        const z = EDGE.z + (rand() * 2 - 1) * EDGE.rz;
+      const y = terrain(x, z);
+      gN.set(terrain(x - 0.35, z) - terrain(x + 0.35, z), 0.7,
+        terrain(x, z - 0.35) - terrain(x, z + 0.35)).normalize();
+      gN.lerp(gUp, 1 - tiltWeight).normalize();
+      gTilt.setFromUnitVectors(gUp, gN);
+      gSpin.setFromAxisAngle(gUp, rand() * 6.283);
+      const sink = tiltWeight > 0 ? -0.035 * (1 + (1 - gN.y) * 4) : 0;
+      m.compose(new T.Vector3(x, y + lift * s + sink, z), gTilt.multiply(gSpin), new T.Vector3(s, s * tall, s));
+      return m;
+    };
+    const scatter = (geo, material, count, test, lift, tall = 1, keep, cast = true, bounds = EDGE, tiltWeight = 0.65, extra = null) => {
+      const matrices = extra ? [...extra] : [];
+      for (let i = 0; i < count * 35 && matrices.length < count + (extra ? extra.length : 0); i++) {
+        const x = bounds.x + (rand() * 2 - 1) * bounds.rx;
+        const z = bounds.z + (rand() * 2 - 1) * bounds.rz;
         if (edge(x, z) > 0.95 || !test(x, z)) continue;
-        const s = 0.7 + rand() * 0.6;
-        q.setFromEuler(new T.Euler(0, rand() * 6, 0));
-        m.compose(new T.Vector3(x, height(x, z) + lift * s, z), q, new T.Vector3(s, s * tall, s));
-        matrices.push(m.clone());
+        const s = 0.75 + rand() * 0.62;
+        matrices.push(composeTuft(x, z, s, tall, lift, tiltWeight));
         if (keep) keep.push({ x, z });
       }
-      if (count > 500) return window.TsukiGarden.plantPatches(scene, geo, material, matrices, 'Meadow');
+      if (matrices.length > 500) return window.TsukiGarden.plantPatches(scene, geo, material, matrices, 'Meadow');
       const mesh = new T.InstancedMesh(geo, material, matrices.length);
-      matrices.forEach((matrix,i) => mesh.setMatrixAt(i, matrix));
+      matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
       mesh.castShadow = cast;
       mesh.receiveShadow = true;
       scene.add(mesh);
     };
     const plants = window.TsukiGarden.plantMaterial();
+    const walkableMeadow = (x, z) => townEdge(x, z) < 0.995 && meadow(x, z);
+    const outerMeadow = (x, z) => townEdge(x, z) >= 0.995 && meadow(x, z);
     for (const color of ['#fff3cd', '#f5cc61', '#e8a3a4', '#aaa5d8']) {
-      scatter(window.TsukiGarden.plantGeometry(color), plants, 250, meadow, 0, 1, flowerSpots, false);
+      scatter(window.TsukiGarden.plantGeometry(color), plants, 350, walkableMeadow, 0, 1, flowerSpots, false, town, 0.6);
     }
-    scatter(window.TsukiGarden.plantGeometry(), plants, 8800, meadow, 0, 1, null, false);
-    scatter(new T.IcosahedronGeometry(0.5, 0), mat('#b9b2a6'), 30, (x, z) => meadow(x, z) && clear(x, z, -2), 0.2, 0.7);
-    scatter(new T.IcosahedronGeometry(0.2, 1), mat('#e2433f'), 26, (x, z) => Math.hypot(x - OLD.x, z - OLD.z) < 12 && meadow(x, z), 0.2, 0.7);
+    // Lush ring of tufts hugging the outer earth skirts of every climbable rock.
+    const rockEdgeTufts = [];
+    for (const lobe of rocks.lobes) {
+      for (let k = 0; k < 14; k++) {
+        const a = (k / 14) * Math.PI * 2 + rand() * 0.4;
+        const rScale = 1.07 + rand() * 0.28;
+        const lx = Math.cos(a) * lobe.rx * rScale;
+        const lz = Math.sin(a) * lobe.rz * rScale;
+        const wx = lobe.cx + lx * lobe.cos - lz * lobe.sin;
+        const wz = lobe.cz + lx * lobe.sin + lz * lobe.cos;
+        if (!walkableMeadow(wx, wz)) continue;
+        rockEdgeTufts.push(composeTuft(wx, wz, 0.85 + rand() * 0.55, 1.12, 0, 0.65));
+      }
+    }
+    const grassGeo = window.TsukiGarden.plantGeometry();
+    scatter(grassGeo, plants, 18000, walkableMeadow, 0, 1, null, false, town, 0.65, rockEdgeTufts);
+    scatter(window.TsukiGarden.plantGeometry(), plants, 3000, outerMeadow, 0, 1, null, false, EDGE, 0.65);
+    scatter(new T.IcosahedronGeometry(0.2, 1), mat('#e2433f'), 26, (x, z) => Math.hypot(x - OLD.x, z - OLD.z) < 12 && meadow(x, z), 0.03, 0.35, null, false, town, 0);
   }
   const signboards = [];
   function signboard(label, x, z, rotY, destination, scale = 1) {
@@ -788,6 +958,16 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (side < 0) {
         planter(arch, side * 5.0, 0, 1.4);
         bush(arch, side * 6.3, 0.2, 0.7);
+        solids.push({
+          x: entrance.x - 5.0 * Math.cos(entrance.heading),
+          z: entrance.z - 5.0 * Math.sin(entrance.heading),
+          r: 0.65,
+        });
+        solids.push({
+          x: entrance.x - 6.3 * Math.cos(entrance.heading) - 0.2 * Math.sin(entrance.heading),
+          z: entrance.z - 6.3 * Math.sin(entrance.heading) + 0.2 * Math.cos(entrance.heading),
+          r: 0.65,
+        });
       }
     }
   }
@@ -797,7 +977,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   // A lost tennis ball beside the fountain's southeast bench.
   const ballRadius = .19, benchEnd = 5.95, laneEnd = 14.35;
-  const ball = S(scene, '#d4df42', ballRadius, 3.65, ballRadius + .03, benchEnd);
+  const ball = S(scene, '#d4df42', ballRadius, 3.65, height(3.65, benchEnd) + ballRadius + .03, benchEnd);
   ball.name = 'TennisBall';
   {
     const seam = Array.from({length: 48}, (_, i) => {
@@ -877,32 +1057,27 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   // ---------- bones: eight things Tsuki can dig up ----------
 
-  const FACTS = [
-    [-4.8, 12.2, 'Tsuki dug up an old logbook. I made Ebb so I could bring my years of entries with me to a new app.'],
-    [-5, -10.5, 'You two can help with this house rule. I like taking machinery out when I can. Tsuki, let’s start by putting that wrench down.'],
-    [5, -30, 'Good nose, Tsuki. Espresso Map started with over a thousand Manhattan coffee permits, checking the house bean and espresso machine one counter at a time.'],
-    [-50, 25.5, 'Hear that hum, you two? My Mac mini runs the checks for every project in town. Good ears, Tsuki.'],
-    [-74, -5, 'Good ears, Tsuki. Lantern Podcasts grew out of Lantern Reader after beta testers asked to listen to their morning briefing — five stories and five reactions in ten minutes.'],
-    [74, 13.6, 'Good digging, Tsuki. Crossboard runs on a custom Fairy-Stockfish fork so chess, shogi and xiangqi armies can play by each other’s rules on one board.'],
-    [85, -15, 'You found a Launchmas shipping list. I built this series of launches to ship playable tools one after another instead of leaving them half-built on a shelf.'],
-    [60, 25.5, 'Here’s my house rule for you both. Two different models review each change. By round five, Tsuki, I figure the review itself has a bug.'],
-  ].map(([x, z, fact]) => ({ x, z, fact }));
   let found = new Set();
   try {
     found = new Set(JSON.parse(localStorage.getItem('home.tsuki.found') || '[]').filter((i) => Number.isInteger(i) && i >= 0 && i < FACTS.length));
   } catch (err) {
     found = new Set();
   }
-  FACTS.forEach((fact, i) => {
-    const g = site(fact.x, fact.z);
-    const bone = props.place(g, 'BakedBiscuit', 0, 1, 0);
-    const halo = add(g, new T.RingGeometry(0.5, 0.62, 16), glass('#ffd15c', 0.7), 0, 0.06, 0);
-    halo.rotation.x = -Math.PI / 2;
-    halo.castShadow = false;
-    fact.node = g;
-    g.visible = !found.has(i);
-    anim((t) => { bone.rotation.y = t * 2 + i; bone.position.y = 1.0 + Math.sin(t * 2.4 + i) * 0.14; halo.scale.setScalar(1 + Math.sin(t * 3 + i) * 0.12); });
-  });
+  {
+    const haloUp = new T.Vector3(0, 1, 0), haloN = new T.Vector3(), haloFlat = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0));
+    FACTS.forEach((fact, i) => {
+      const g = site(fact.x, fact.z);
+      const bone = props.place(g, 'BakedBiscuit', 0, 1, 0);
+      const halo = add(g, new T.RingGeometry(0.5, 0.62, 16), glass('#ffd15c', 0.7), 0, 0.06, 0);
+      haloN.set(height(fact.x - 0.35, fact.z) - height(fact.x + 0.35, fact.z), 0.7,
+        height(fact.x, fact.z - 0.35) - height(fact.x, fact.z + 0.35)).normalize();
+      halo.quaternion.setFromUnitVectors(haloUp, haloN).multiply(haloFlat);
+      halo.castShadow = false;
+      fact.node = g;
+      g.visible = !found.has(i);
+      anim((t) => { bone.rotation.y = t * 2 + i; bone.position.y = 1.0 + Math.sin(t * 2.4 + i) * 0.14; halo.scale.setScalar(1 + Math.sin(t * 3 + i) * 0.12); });
+    });
+  }
 
   // ---------- Tsuki ----------
 
@@ -932,9 +1107,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const bases = solids.filter(s => s.r >= .5 && s.r < 3);
     const shade = new T.InstancedMesh(contactShadow.geometry, contactShadow.material.clone(), bases.length);
     const pad = new T.Object3D();
-    pad.rotation.x = -Math.PI / 2;
+    const sUp = new T.Vector3(0, 1, 0), sN = new T.Vector3(), sFlat = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0));
     bases.forEach(({x, z, r}, i) => {
-      pad.position.set(x, height(x, z) + .049, z);
+      pad.position.set(x, terrain(x, z) + .049, z);
+      sN.set(terrain(x - 0.5, z) - terrain(x + 0.5, z), 1,
+        terrain(x, z - 0.5) - terrain(x, z + 0.5)).normalize();
+      pad.quaternion.setFromUnitVectors(sUp, sN).multiply(sFlat);
       pad.scale.set(3.4 * r, 2.6 * r, 1);
       pad.updateMatrix();
       shade.setMatrixAt(i, pad.matrix);
@@ -957,11 +1135,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // ---------- state ----------
 
   let greeting = false;
-  const startPose = { x: entrance.x - 6.6*Math.sin(entrance.heading), z: entrance.z + 6.6*Math.cos(entrance.heading), y: 0, vx: 0, vz: 0, vy: 0, grounded: true, heading: entrance.heading + Math.PI - .31, step: 0, land: 0, speed: 0, idle: 0, sit: 0 };
+  const startPose = { x: startSpot.x, z: startSpot.z, y: height(startSpot.x, startSpot.z), vx: 0, vz: 0, vy: 0, grounded: true, heading: entrance.heading + Math.PI - .31, step: 0, land: 0, speed: 0, idle: 0, sit: 0, climb: null };
   const player = {...startPose};
   const cam = { yaw: entrance.heading, hold: 0, face: null, lift: 0, dist: 9, look: 1.5 };
   const keys = new Set();
-  const state = { player, cam, camera, actor, marks, facts: FACTS, found, active: null, target: null, solids, height };
+  const state = {
+    player, cam, camera, actor, marks, facts: FACTS, found, active: null, target: null,
+    solids, height, terrain, rocks, trample: window.TsukiGarden.trampleState,
+  };
   let target = null;
   let arrivalYaw = null;
   let focusOnArrive = null;
@@ -1139,7 +1320,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     pages.replaceChildren();
     highlightStop(null);
     drawAtlas();
-    for (const {zone} of [...districts].sort((a,b) => a.x - b.x)) {
+    for (const {zone} of [districts[0], districts[2], districts[1]]) {
       const zoneMarks = marks.filter(item => item.zone === zone);
       if (!zoneMarks.length) continue;
       const page = el('section', {}, [el('h3', {text: ZONE_NAMES[zone]})]);
@@ -1354,7 +1535,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   window.buildHighlands(scene, height, edge, EDGE,
     (x,z) => toPath(x,z) < 2.5 || Math.abs(townEdge(x,z) - 1) < .04);
-  const walkingPath = window.TsukiPaths(town, townEdge, solids);
+  const MAX_WALK_STEP = 0.18;
+  const MAX_CLIMB_STEP = 0.72;
+  const MAX_DROP_STEP = 0.20;
+  const MAX_CLIMB_DOWN = 0.62;
+  let lastPos = { x: player.x, z: player.z };
+  let justTeleported = true;
+  const walkingPath = window.TsukiPaths(town, townEdge, solids, { height, maxClimb: 0.70, maxDrop: 1.60 });
   function setTarget(x, z, face, guided = false) {
     wantsToNoseBall = false;
     cam.face = null;
@@ -1377,6 +1564,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         player.z = s.z + (dz / d) * min;
       }
     }
+    rocks.collide(player, player.y, player.grounded ? MAX_CLIMB_STEP : 0.18);
     const {x,z} = player;
     const e = townEdge(x,z);
     if (e > 1) {
@@ -1460,6 +1648,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   function update(dt) {
     updateBall(dt);
+    // Detect direct teleports (e.g. from routes or tests) so Tsuki snaps cleanly without a fake drop.
+    if (Math.hypot(player.x - lastPos.x, player.z - lastPos.z) > 1.5) {
+      player.climb = null;
+      player.grounded = true;
+      player.vy = 0;
+      player.y = supportHeight(player.x, player.z);
+      justTeleported = true;
+    }
     const fx = Math.sin(cam.yaw);
     const fz = -Math.cos(cam.yaw);
     let ix = 0;
@@ -1518,76 +1714,194 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         az = dz / dist;
       }
     }
-    let top = target?.ballChase ? pursuitSpeed : (target?.ballApproach || keys.has('Shift')) ? SPRINT_SPEED : keys.has('c') ? 1.25 : SPEED;
-    if (target?.guided && !keys.has('Shift') && !keys.has('c')) {
-      // Run the long stretches between districts, trot into the yard
-      // and walk the last steps. Use distance to the door, not each bend.
-      const d = Math.hypot(target.x - player.x, target.z - player.z);
-      const pace = 1.25 + (SPEED - 1.25)*smooth(.25,2,d) + (SPRINT_SPEED - SPEED)*smooth(5,15,d);
-      top = Math.min(pace, Math.max(.7, player.speed) + 18*dt);
-    }
-    const planted = (ax || az) && actor?.plantForDirection(Math.atan2(ax, -az), player, dt);
-    if (planted) {
-      player.vx = player.vz = 0;
-    } else if (target && (ax || az)) {
-      // Follow each clear segment precisely through narrow courtyard gates.
-      const goal = target.path[0];
-      const step = Math.min(top, Math.hypot(goal.x - player.x, goal.z - player.z) / Math.max(dt, 0.001));
-      player.vx = ax * step; player.vz = az * step;
-    } else if (ax || az) {
-      const length = Math.hypot(ax, az);
-      player.vx += (ax / length) * top * 9 * dt;
-      player.vz += (az / length) * top * 9 * dt;
-    }
     if (!moved && (ax || az)) {
       moved = true;
       stage.classList.add('has-moved');
     }
-    const drag = Math.exp(-(ax || az ? 2 : 11) * dt);
-    player.vx *= drag;
-    player.vz *= drag;
-    const speed = Math.hypot(player.vx, player.vz);
-    if (speed > top) {
-      player.vx *= top / speed;
-      player.vz *= top / speed;
-    }
-    const before = { x: player.x, z: player.z };
-    player.x += player.vx * dt;
-    player.z += player.vz * dt;
-    collide();
-    const travelled = Math.hypot(player.x - before.x, player.z - before.z);
-    player.speed = travelled / Math.max(dt, 0.001);
-    player.step += travelled;
-    if (target && (ax || az)) {
-      target.stuck = travelled < 0.004 ? target.stuck + dt : 0;
-      if (target.stuck > 0.5) { target = null; focusOnArrive = null; }
-    }
-    state.target = target;
-    if (arrivalYaw !== null) {
-      const turn = angle(arrivalYaw - player.heading);
-      player.heading += turn * (1 - Math.exp(-12 * dt));
-      if (Math.abs(turn) < .01) arrivalYaw = null;
-    } else if (player.speed > 0.6) {
-      const want = Math.atan2(player.vx, -player.vz);
-      player.heading += angle(want - player.heading) * (1 - Math.exp(-12 * dt));
-    }
-    player.idle = player.speed > 0.3 || !player.grounded ? 0 : player.idle + dt;
-    player.sit += ((player.idle > 1.6 ? 1 : 0) - player.sit) * (1 - Math.exp(-8 * dt));
 
-    const floor = height(player.x, player.z);
-    if (player.grounded) {
-      player.y = floor;
+    if (player.climb) {
+      const c = player.climb;
+      c.t = Math.min(1, c.t + dt / c.duration);
+      const u = smooth(0, 1, c.t);
+      const prevX = player.x, prevZ = player.z;
+      player.x = T.MathUtils.lerp(c.fromX, c.toX, u);
+      player.z = T.MathUtils.lerp(c.fromZ, c.toZ, u);
+      if (c.up) {
+        const rise = Math.max(0, c.toY - c.fromY);
+        const liftArc = reducedMotion ? 0 : Math.sin(Math.PI * c.t) * (0.10 + 0.14 * Math.min(1, rise / 0.6));
+        player.y = T.MathUtils.lerp(c.fromY, c.toY, smooth(0, 0.82, c.t)) + liftArc;
+      } else {
+        const dropArc = reducedMotion ? 0 : Math.sin(Math.PI * c.t) * 0.06;
+        player.y = T.MathUtils.lerp(c.fromY, c.toY, c.t * c.t) + dropArc;
+      }
+      const hDist = Math.hypot(player.x - prevX, player.z - prevZ);
+      player.speed = Math.max(1.6, hDist / Math.max(dt, 0.001));
+      player.step += hDist;
+      player.heading += angle(c.yaw - player.heading) * (reducedMotion ? 1 : 1 - Math.exp(-16 * dt));
+      player.idle = 0;
+      player.sit = 0;
+      player.floorY = supportHeight(player.x, player.z, player.y + 0.25);
+      if (c.t >= 1) {
+        player.y = supportHeight(player.x, player.z, c.toY + 0.25);
+        player.floorY = player.y;
+        const wasDown = !c.up;
+        const yaw = c.yaw;
+        player.climb = null;
+        player.land = 0.14;
+        if (wasDown) {
+          window.TsukiGarden.trampleBurst(player.x, player.y, player.z, Math.sin(yaw), -Math.cos(yaw), 1.18, 0.84);
+        }
+        if (ax || az || target) {
+          player.vx = Math.sin(yaw) * 1.6;
+          player.vz = -Math.cos(yaw) * 1.6;
+        } else {
+          player.vx = player.vz = 0;
+        }
+      }
+      state.target = target;
     } else {
-      player.vy -= 26 * dt;
-      player.y += player.vy * dt;
-      if (player.y <= floor) {
-        player.y = floor;
-        player.vy = 0;
-        player.grounded = true;
-        player.land = 0.18;
+      let top = target?.ballChase ? pursuitSpeed : (target?.ballApproach || keys.has('Shift')) ? SPRINT_SPEED : keys.has('c') ? 1.25 : SPEED;
+      if (target?.guided && !keys.has('Shift') && !keys.has('c')) {
+        // Run the long stretches between districts, trot into the yard
+        // and walk the last steps. Use distance to the door, not each bend.
+        const d = Math.hypot(target.x - player.x, target.z - player.z);
+        const pace = 1.25 + (SPEED - 1.25)*smooth(.25,2,d) + (SPRINT_SPEED - SPEED)*smooth(5,15,d);
+        top = Math.min(pace, Math.max(.7, player.speed) + 18*dt);
+      }
+      const planted = (ax || az) && actor?.plantForDirection(Math.atan2(ax, -az), player, dt);
+      if (planted) {
+        player.vx = player.vz = 0;
+      } else if (target && (ax || az)) {
+        // Follow each clear segment precisely through narrow courtyard gates.
+        const goal = target.path[0];
+        const step = Math.min(top, Math.hypot(goal.x - player.x, goal.z - player.z) / Math.max(dt, 0.001));
+        player.vx = ax * step; player.vz = az * step;
+      } else if (ax || az) {
+        const length = Math.hypot(ax, az);
+        player.vx += (ax / length) * top * 9 * dt;
+        player.vz += (az / length) * top * 9 * dt;
+      }
+      const drag = Math.exp(-(ax || az ? 2 : 11) * dt);
+      player.vx *= drag;
+      player.vz *= drag;
+      const speed = Math.hypot(player.vx, player.vz);
+      if (speed > top) {
+        player.vx *= top / speed;
+        player.vz *= top / speed;
+      }
+      const before = { x: player.x, z: player.z };
+      const curY = player.y;
+      player.x += player.vx * dt;
+      player.z += player.vz * dt;
+      collide();
+      const travelled = Math.hypot(player.x - before.x, player.z - before.z);
+      player.speed = travelled / Math.max(dt, 0.001);
+      player.step += travelled;
+      if (target && (ax || az)) {
+        target.stuck = travelled < 0.004 ? target.stuck + dt : 0;
+        if (target.stuck > 0.5) { target = null; focusOnArrive = null; }
+      }
+      state.target = target;
+      if (arrivalYaw !== null) {
+        const turn = angle(arrivalYaw - player.heading);
+        player.heading += turn * (1 - Math.exp(-12 * dt));
+        if (Math.abs(turn) < .01) arrivalYaw = null;
+      } else if (player.speed > 0.6) {
+        const want = Math.atan2(player.vx, -player.vz);
+        player.heading += angle(want - player.heading) * (1 - Math.exp(-12 * dt));
+      }
+      player.idle = player.speed > 0.3 || !player.grounded ? 0 : player.idle + dt;
+      player.sit += ((player.idle > 1.6 ? 1 : 0) - player.sit) * (1 - Math.exp(-8 * dt));
+
+      // Check for climbable rock ledges right ahead of Tsuki's forepaws.
+      let startedClimb = false;
+      if (player.grounded && travelled > 0.001 && !justTeleported) {
+        const dirX = (player.x - before.x) / travelled;
+        const dirZ = (player.z - before.z) / travelled;
+        const probeX = player.x + dirX * 0.38;
+        const probeZ = player.z + dirZ * 0.38;
+        const hereRockY = rocks.topAt(player.x, player.z, curY + MAX_CLIMB_STEP);
+        const aheadRockY = rocks.topAt(probeX, probeZ, curY + MAX_CLIMB_STEP);
+        const climbRockY = Math.max(hereRockY, aheadRockY);
+        const rise = climbRockY - curY;
+        if (climbRockY > -Infinity && rise > MAX_WALK_STEP && rise <= MAX_CLIMB_STEP) {
+          for (const dist of [0.46, 0.36, 0.24, 0.14]) {
+            const tx = before.x + dirX * dist;
+            const tz = before.z + dirZ * dist;
+            if (townEdge(tx, tz) >= 0.995) continue;
+            if (solids.some(s => Math.hypot(tx - s.x, tz - s.z) < s.r + 0.4)) continue;
+            const topFull = rocks.topAt(tx, tz);
+            if (topFull > curY + MAX_CLIMB_STEP) continue;
+            const ty = rocks.topAt(tx, tz, curY + MAX_CLIMB_STEP);
+            if (ty > -Infinity && ty - curY > MAX_WALK_STEP) {
+              const duration = reducedMotion ? 0.05 : clamp(0.20 + (ty - curY) * 0.22, 0.22, 0.34);
+              player.climb = {
+                fromX: before.x, fromY: curY, fromZ: before.z,
+                toX: tx, toY: ty, toZ: tz,
+                t: 0, duration, up: true, yaw: Math.atan2(dirX, -dirZ),
+              };
+              player.x = before.x;
+              player.z = before.z;
+              player.y = curY;
+              startedClimb = true;
+              break;
+            }
+          }
+        }
+      }
+
+      if (!startedClimb) {
+        const floor = supportHeight(player.x, player.z, player.grounded ? curY + MAX_WALK_STEP : player.y + 0.18);
+        player.floorY = floor;
+        if (player.grounded) {
+          const drop = curY - floor;
+          if (drop <= MAX_DROP_STEP || justTeleported) {
+            player.y = floor;
+          } else if (drop <= MAX_CLIMB_DOWN) {
+            const moveLen = Math.hypot(player.vx, player.vz);
+            const dx = moveLen > 0.1 ? player.vx / moveLen : Math.sin(player.heading);
+            const dz = moveLen > 0.1 ? player.vz / moveLen : -Math.cos(player.heading);
+            const candX = player.x + dx * 0.24;
+            const candZ = player.z + dz * 0.24;
+            const clearDest = townEdge(candX, candZ) < 0.995
+              && !solids.some(s => Math.hypot(candX - s.x, candZ - s.z) < s.r + 0.42);
+            const destX = clearDest ? candX : player.x;
+            const destZ = clearDest ? candZ : player.z;
+            const destY = supportHeight(destX, destZ, curY);
+            const duration = reducedMotion ? 0.05 : clamp(0.18 + drop * 0.18, 0.20, 0.28);
+            player.climb = {
+              fromX: before.x, fromY: curY, fromZ: before.z,
+              toX: destX, toY: destY, toZ: destZ,
+              t: 0, duration, up: false, yaw: Math.atan2(dx, -dz),
+            };
+            player.x = before.x;
+            player.z = before.z;
+            player.y = curY;
+          } else {
+            // High rock ledge drop: launch smoothly into a jump/fall arc.
+            player.grounded = false;
+            player.vy = 1.1;
+            player.y = curY;
+          }
+        } else {
+          player.vy -= 26 * dt;
+          player.y += player.vy * dt;
+          if (player.y <= floor) {
+            player.y = floor;
+            player.vy = 0;
+            player.grounded = true;
+            player.land = 0.18;
+          }
+        }
       }
     }
     player.land = Math.max(0, player.land - dt);
+    window.TsukiGarden.trample(player, dt, reducedMotion);
+    lastPos.x = player.x;
+    lastPos.z = player.z;
+    const teleportedThisFrame = justTeleported;
+    justTeleported = false;
+    player._teleported = teleportedThisFrame;
 
     // Pass through other yards without opening their project cards on a guided walk.
     const visiting = m => !target?.guided || m.id === target.landmarkId;
@@ -1639,23 +1953,34 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // ---------- drawing ----------
 
   const v = new T.Vector3();
-  const up = new T.Vector3(0,1,0), normal = new T.Vector3();
-  const slope = new T.Quaternion();
-  function floorTilt(x,z,y) {
-    // Fit a plane across a stride. Ignore drops beyond a bridge rail or
-    // riverbank where the sample lands in the stream below the walkway.
-    function sample(dx,dz) {
-      const offset = height(x + dx, z + dz) - y;
-      return Math.abs(offset) < .5 ? offset : 0;
+  const up = new T.Vector3(0,1,0), normal = new T.Vector3(0,1,0), targetNormal = new T.Vector3(0,1,0);
+  const slope = new T.Quaternion(), climbPitchQ = new T.Quaternion(), pitchAxis = new T.Vector3();
+  function floorTilt(x, z, y, heading, dt) {
+    // Sample Tsuki's four paw positions in her heading frame so her stance
+    // conforms naturally to hills, rock crowns and bridge decks.
+    const fwdX = Math.sin(heading), fwdZ = -Math.cos(heading);
+    const rightX = Math.cos(heading), rightZ = Math.sin(heading);
+    function sample(along, across) {
+      const px = x + fwdX * along + rightX * across;
+      const pz = z + fwdZ * along + rightZ * across;
+      const off = supportHeight(px, pz, y + 0.35) - y;
+      return Math.abs(off) < 0.45 ? off : 0;
     }
-    normal.set(sample(-.5,0) - sample(.5,0), 1, sample(0,-.5) - sample(0,.5)).normalize();
+    const fl = sample(0.30, -0.19), fr = sample(0.30, 0.19);
+    const hl = sample(-0.33, -0.19), hr = sample(-0.33, 0.19);
+    const pitchSlope = ((fl + fr) - (hl + hr)) * 0.5 / 0.63;
+    const rollSlope = ((fl + hl) - (fr + hr)) * 0.5 / 0.38;
+    targetNormal.set(-fwdX * pitchSlope + rightX * rollSlope, 1, -fwdZ * pitchSlope + rightZ * rollSlope).normalize();
+    const snap = dt === 0 || reducedMotion || player._teleported;
+    if (snap) normal.copy(targetNormal);
+    else normal.lerp(targetNormal, 1 - Math.exp(-18 * dt)).normalize();
     slope.setFromUnitVectors(up, normal);
   }
   function pose(dt) {
     hero.position.set(player.x, player.y, player.z);
-    const floor = height(player.x, player.z);
+    const floor = supportHeight(player.x, player.z, player.y + 0.35);
     const lift = Math.max(0, player.y - floor);
-    floorTilt(player.x,player.z,floor);
+    floorTilt(player.x, player.z, floor, player.heading, dt);
     contactShadow.position.set(player.x, floor + 0.057, player.z);
     contactShadow.rotation.set(-Math.PI / 2, 0, player.heading);
     contactShadow.quaternion.premultiply(slope);
@@ -1675,14 +2000,25 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         Math.abs(angle(cam.yaw - entrance.heading)) >= .45) greeting = false;
     const butterfly = greet(reducedMotion ? 2.3 : clock - arrival);
     // Level out in the air, then meet the landing slope paws first.
-    if (!player.grounded) slope.setFromUnitVectors(up, normal.lerp(up,smooth(0,.8,lift)).normalize());
-    if (actor) actor.pose(player, dt, {gazeYaw: greeting ? -.31 : gazeYaw, greeting, butterfly, normal});
+    if (!player.grounded) slope.setFromUnitVectors(up, normal.clone().lerp(up, smooth(0, .8, lift)).normalize());
+    if (player.climb && !reducedMotion) {
+      const c = player.climb;
+      const arc = Math.sin(Math.PI * c.t);
+      const pitch = c.up
+        ? clamp(Math.atan2(c.toY - c.fromY, 0.52), 0.15, 0.62) * arc
+        : -clamp(Math.atan2(c.fromY - c.toY, 0.62), 0.12, 0.50) * arc;
+      // Rotate around Tsuki's local right axis in world space (positive pitch raises nose).
+      pitchAxis.set(Math.cos(player.heading), 0, Math.sin(player.heading));
+      climbPitchQ.setFromAxisAngle(pitchAxis, pitch);
+      slope.premultiply(climbPitchQ);
+    }
+    if (actor) actor.pose(player, dt, {gazeYaw: greeting ? -.31 : gazeYaw, greeting, butterfly, normal, climb: player.climb});
     hero.rotation.set(0, Math.PI - player.heading, 0);
     hero.quaternion.premultiply(slope);
     if (actor) {
       for (const {joint, pad} of paws) {
         joint.getWorldPosition(pad.position);
-        const ground = height(pad.position.x, pad.position.z);
+        const ground = supportHeight(pad.position.x, pad.position.z, player.y + 0.35);
         pad.material.opacity = 1 - smooth(.06, .22, pad.position.y - ground);
         pad.position.y = ground + .056;
         pad.quaternion.copy(contactShadow.quaternion);
@@ -1937,7 +2273,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     } else if (key === ' ' && !onControl) {
       wantsToNoseBall = false;
       if (target?.ballChase || target?.ballApproach) target = null;
-      if (player.grounded) {
+      if (player.grounded || player.climb) {
+        player.climb = null;
         player.grounded = false;
         player.vy = 8.6;
       }
@@ -2162,12 +2499,16 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     arrival = clock;
     arrivalYaw = null;
     Object.assign(player, startPose);
-    if (mill) Object.assign(player, {x:-29, z:25.5, heading:-2.07});
+    if (mill) Object.assign(player, {x:-29, z:25.5, y: height(-29, 25.5), heading:-2.07});
     else if (from) Object.assign(player, {x: from.sx, z: from.sz, y: height(from.sx, from.sz), heading: from.yaw});
     else {
+      player.y = height(player.x, player.z);
       moved = false;
       stage.classList.remove('has-moved');
     }
+    player.climb = null;
+    lastPos = { x: player.x, z: player.z };
+    justTeleported = true;
     actor?.reset();
     cam.hold = 0;
     cam.offset = 0;

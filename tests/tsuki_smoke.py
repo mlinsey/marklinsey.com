@@ -15,8 +15,8 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_PROJECTS = (
-    "ownthread", "beanmap", "tsukiland", "ebb",
-    "lantern-reader", "lantern-podcasts",
+    "ownthread", "lantern-reader", "lantern-podcasts", "beanmap",
+    "tsukiland", "ebb",
     "crossboard", "launchmas",
 )
 
@@ -73,8 +73,8 @@ def check_list(browser):
     check_fonts(page, ["400 16px Figtree", "700 16px Figtree", "500 16px Spectral", "600 16px Spectral", "italic 500 16px Spectral"])
     names = page.evaluate("[...document.querySelectorAll('h3:has(.tag)')].map(h => h.firstChild.textContent.trim())")
     assert names == [
-        "Ownthread", "Espresso Map", "TsukiLand", "Ebb",
-        "Lantern Reader", "Lantern Podcasts",
+        "Ownthread", "Lantern Reader", "Lantern Podcasts", "Espresso Map",
+        "TsukiLand", "Ebb",
         "Crossboard", "Launchmas",
     ], names
     for hidden in ("The Gazette", "The Source Well", "LanternOS", "Lens", "Commander", "Crash School", "Ownbench", "Superfast Jellyfish"):
@@ -478,8 +478,8 @@ def check_trails(browser, motion):
     else:
         # This shortcut crosses Main Street from Workshop Row and passes other plots.
         # A keyboard visitor should reach the selected project uninterrupted.
-        page.locator('.mark[data-id="ebb"]').focus()
-        page.wait_for_function("__play.target?.landmarkId === 'ebb'")
+        page.locator('.mark[data-id="lantern-reader"]').focus()
+        page.wait_for_function("__play.target?.landmarkId === 'lantern-reader'")
         trip = page.evaluate("""async () => {
             const gaits = new Set(), stops = new Set();
             const deadline = performance.now() + 25000;
@@ -491,7 +491,7 @@ def check_trails(browser, motion):
             return [[...gaits], [...stops], !__play.target && __play.active?.id];
         }""")
         assert {"run", "trot", "walk"} <= set(trip[0]), trip
-        assert set(trip[1]) <= {"crossboard", "ebb"} and trip[2] == "ebb", trip
+        assert set(trip[1]) <= {"crossboard", "lantern-reader"} and trip[2] == "lantern-reader", trip
     assert not errors, errors
     page.close()
 
@@ -503,10 +503,10 @@ def check_bridge(browser):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto((ROOT / "index.html").as_uri())
     page.locator("#guide-open").tap()
-    # The southeast courtyard on Main Street is Espresso Map.
+    # The southeast courtyard on Main Street is Ownthread.
     rect = page.locator("#atlas").bounding_box()
     page.touchscreen.tap(rect["x"] + rect["width"] * .606, rect["y"] + rect["height"] * .614)
-    page.wait_for_function("__play.active?.id === 'beanmap'")
+    page.wait_for_function("__play.active?.id === 'ownthread'")
     page.locator("#guide-open").tap()
     page.locator("#mill").tap()
     page.wait_for_function("document.querySelector('#hud-where').textContent === 'Mill Bridge'")
@@ -654,9 +654,11 @@ def check_wayfinding(page):
             if (!(faces.get(mark.name) > .99 && faces.get(mark.area) < -.99))
                 throw Error('Gate labels face the wrong way at ' + mark.name);
         }
+        const first = document.querySelector(".mark");
         const reader = document.querySelector(".mark[data-id='lantern-reader']");
-        if (reader.nextElementSibling?.dataset.id !== 'lantern-podcasts')
-            throw Error('Lantern keyboard tour starts out of order');
+        if (first?.dataset.id !== 'ownthread' || first.nextElementSibling !== reader ||
+            reader.nextElementSibling?.dataset.id !== 'lantern-podcasts')
+            throw Error('Featured Main Street keyboard tour starts out of order');
         // Tsuki can walk the middle of the cross-street and turn onto Workshop Row.
         for (const solid of __play.solids) {
             const x = Math.max(64, Math.min(74, solid.x));
@@ -666,9 +668,9 @@ def check_wayfinding(page):
         }
         const {camera, cam, player, height} = __play;
         Object.assign(player, {x: 0, z: 25.5, y: height(0, 25.5), vx: 0, vz: 0, speed: 0});
-        // From the follow camera on the cross-street, the crown of each landmark must
-        // lie down the lane and have a clear view up to its own roof or bunting.
-        for (const [name, east] of [['ReaderBeacon', -1], ['RibbonSpool', 1]]) {
+        // From the follow camera on the cross-street, the crown of each district landmark
+        // must lie down the lane and have a clear view up to its own belfry or bunting.
+        for (const [name, east] of [['Lantern belfry', -1], ['RibbonSpool', 1]]) {
             Object.assign(cam, {yaw: east * Math.PI/2, hold: 60, face: null});
             player.heading = cam.yaw;
             for (let f = 0; f < 24; f++) await new Promise(requestAnimationFrame);
@@ -686,6 +688,24 @@ def check_wayfinding(page):
             });
             if (ray.intersectObjects(scenery, false).length) throw Error(name + ' is obscured at the crossroads');
         }
+        // Looking west from Ownthread's gate across Main Street, Lantern Reader's beacon stands clear.
+        Object.assign(player, {x: 13.3, z: 10, y: height(13.3, 10), vx: 0, vz: 0, speed: 0});
+        Object.assign(cam, {yaw: -Math.PI/2, hold: 60, face: null});
+        player.heading = cam.yaw;
+        for (let f = 0; f < 24; f++) await new Promise(requestAnimationFrame);
+        const beaconBounds = new THREE.Box3().setFromObject(scene.getObjectByName('ReaderBeacon'));
+        const beaconMid = beaconBounds.getCenter(new THREE.Vector3());
+        beaconMid.y = Math.min(beaconBounds.max.y - 0.6, 3.8);
+        const proj = beaconMid.clone().project(camera);
+        if (Math.abs(proj.x) > 0.9 || Math.abs(proj.y) > 0.9 || proj.z >= 1)
+            throw Error('ReaderBeacon is not visible across Main Street from Ownthread');
+        // Heading north from Lantern Reader along Main Street guides Tsuki straight to Lantern Podcasts.
+        Object.assign(player, {x: -8, z: -2, y: height(-8, -2), vx: 0, vz: 0, speed: 0});
+        Object.assign(cam, {yaw: -0.25, hold: 60, face: null});
+        player.heading = cam.yaw;
+        for (let f = 0; f < 24; f++) await new Promise(requestAnimationFrame);
+        if (document.querySelector('#compass').hash !== '#lantern-podcasts')
+            throw Error('Expected compass to suggest Lantern Podcasts north of Lantern Reader, got ' + document.querySelector('#compass').hash);
     }""")
 
 
@@ -896,7 +916,7 @@ def check_town(browser, width, height, density, motion):
     # the straight line from Tsuki's starting point crosses the basin.
     page.evaluate("""() => {
         Object.assign(__play.player, {x: 4, z: 10, vx: 0, vz: 0});
-        document.querySelector('.mark[data-id="ebb"]').focus();
+        document.querySelector('.mark[data-id="lantern-reader"]').focus();
     }""")
     page.wait_for_function("__play.target !== null")
     page.evaluate("""() => {
@@ -925,7 +945,7 @@ def check_town(browser, width, height, density, motion):
     assert set(ids) == set(PUBLIC_PROJECTS)
     assert page.evaluate("['lawn','work','old'].map(z=>__play.marks.filter(m=>m.zone===z).length)") == [4, 2, 2]
     assert page.evaluate("__play.marks.filter(m => m.zone === 'lawn').map(m => [m.id, m.x, m.z])") == [
-        ["ebb", -24, 10], ["beanmap", 24, 10], ["tsukiland", -24, -16], ["ownthread", 24, -16],
+        ["ownthread", 24, 10], ["lantern-reader", -24, 10], ["lantern-podcasts", -24, -16], ["beanmap", 24, -16],
     ]
     # A ray through the old washing line must be clear above the loom.
     page.evaluate("""() => {
@@ -1303,10 +1323,10 @@ def check_ball_and_pond_picks(browser):
             const p = pos.clone().project(camera);
             return [(1 + p.x)*innerWidth/2, (1 - p.y)*innerHeight/2];
         };
-        // Espresso Map's fingerpost is behind the heron from here.
+        // Ownthread's fingerpost is behind the heron from here.
         world.traverse(o => {
-            if (o.userData.project === 'beanmap') window.post = o;
-            if (o.userData.project === 'ebb') window.westPost = o;
+            if (o.userData.project === 'ownthread') window.post = o;
+            if (o.userData.project === 'lantern-reader') window.westPost = o;
         });
         stand(-3.375, -3.64);
         cam.yaw = player.heading = Math.atan2(3.375,-3.64);
@@ -1323,7 +1343,7 @@ def check_ball_and_pond_picks(browser):
     page.keyboard.down("ArrowLeft")
     page.wait_for_function("!__play.target")
     page.keyboard.up("ArrowLeft")
-    # The elm's leaves frame a clear view of Ebb's arrow. A hit on
+    # The elm's leaves frame a clear view of Lantern Reader's arrow. A hit on
     # the transparent part of a leaf card should reach the sign behind it.
     page.evaluate("stand(-6.75,17.28)")
     page.wait_for_function("__play.player.idle > .15")
@@ -1331,7 +1351,7 @@ def check_ball_and_pond_picks(browser):
     page.mouse.move(x, y)
     page.wait_for_function("stage.classList.contains('over-sign') && !hover.visible", timeout=3000)
     page.mouse.click(x, y)
-    page.wait_for_function("__play.target?.landmarkId === 'ebb'", timeout=3000)
+    page.wait_for_function("__play.target?.landmarkId === 'lantern-reader'", timeout=3000)
     page.keyboard.down("ArrowLeft")
     page.wait_for_function("!__play.target")
     page.keyboard.up("ArrowLeft")
@@ -1455,6 +1475,201 @@ def check_pointer_focus(browser):
     assert page.evaluate("document.activeElement === document.body")
 
 
+def check_terrain_grass_rocks(browser):
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    def record_console(message):
+        if message.type == "error" and ("THREE" in message.text or "WebGL" in message.text):
+            errors.append(message.text)
+    page.on("console", record_console)
+    page.route("https://**/*", lambda route: route.abort())
+    page.goto((ROOT / "index.html").as_uri())
+    page.wait_for_function("window.__play?.actor && __play.fps > 0")
+    page.keyboard.press("Escape")
+    page.wait_for_function("document.querySelector('#talk').hidden && __play.cam.lift < .1")
+
+    # 1. Verify walkable hills exist across all districts while courtyards, entrance and bridge remain flat.
+    page.evaluate("""() => {
+        const {terrain, height, marks, rocks, actor} = __play;
+        if (Math.abs(terrain(0, 21)) > 1e-4) throw Error('Entrance should remain flat at y=0');
+        if (Math.abs(terrain(-47, 25.5) + 1.3) > 1e-4) throw Error('Bridge west landing should remain at -1.3');
+        for (const m of marks) {
+            const base = terrain(m.x, m.z);
+            for (const [ax, al] of [[-8, -5], [8, -5], [-8, 10], [8, 10], [0, 0]]) {
+                const wx = m.x + m.nz * ax + m.nx * al;
+                const wz = m.z - m.nx * ax + m.nz * al;
+                if (Math.abs(terrain(wx, wz) - base) > 0.01) {
+                    throw Error('Courtyard not flat at ' + m.id);
+                }
+            }
+        }
+        // Check genuine >1.0m local hill prominence in Main Street, Workshop Row, and Lantern Quarter.
+        if (terrain(13, 33.5) < 0.85) throw Error('Expected south meadow knoll: ' + terrain(13, 33.5));
+        if (terrain(24, -52) < 1.8) throw Error('Expected north meadow hill: ' + terrain(24, -52));
+        if (terrain(55, 36) - 2.2 < 1.4) throw Error('Expected Workshop Row hill: ' + terrain(55, 36));
+        if (terrain(-90, 35) - (-1.3) < 1.4) throw Error('Expected Lantern Quarter hill: ' + terrain(-90, 35));
+        if (!rocks || rocks.formations.length < 15) throw Error('Expected climbable rock formations');
+        const scene = actor.hero.parent;
+        if (!scene.getObjectByName('ClimbableRocks')) throw Error('Missing ClimbableRocks mesh');
+        // Verify zero meadow grass instances spawned inside climbable rock interiors.
+        const pos = new THREE.Vector3(), mat = new THREE.Matrix4();
+        scene.traverse(obj => {
+            if (!obj.isInstancedMesh || obj.name !== 'Meadow') return;
+            for (let i = 0; i < obj.count; i++) {
+                obj.getMatrixAt(i, mat);
+                pos.setFromMatrixPosition(mat).add(obj.position);
+                if (rocks.covers(pos.x, pos.z, -0.05)) {
+                    throw Error('Meadow grass spawned inside rock at ' + pos.x.toFixed(2) + ',' + pos.z.toFixed(2));
+                }
+            }
+        });
+    }""")
+
+    # Verify all four paws sit cleanly planted on a rolling hillside slope.
+    page.evaluate("""() => {
+        Object.assign(__play.player, {x: 16.5, z: 33.5, heading: 1.5, idle: 0, vx: 0, vz: 0});
+        Object.assign(__play.cam, {yaw: 1.5, face: null, hold: 20});
+    }""")
+    page.wait_for_function("Math.abs(__play.actor.hero.position.x - 16.5) < .05")
+    assert page.evaluate("""() => {
+        const {actor, height} = __play;
+        return ['foretoesL','foretoesR','hindtoesL','hindtoesR'].every(name => {
+            const p = actor.hero.getObjectByName(name).getWorldPosition(new THREE.Vector3());
+            const above = p.y - height(p.x, p.z);
+            return above > -0.015 && above < 0.12;
+        });
+    }""")
+
+    # 2. Grass trampling: walking leaves trail stamps that decay, jump-land creates a stronger burst.
+    page.evaluate("""() => {
+        Object.assign(__play.player, {x: 16, z: 38, heading: 0, idle: 0, vx: 0, vz: 0});
+        Object.assign(__play.cam, {yaw: 0, face: null, hold: 20});
+    }""")
+    page.wait_for_function("Math.abs(__play.actor.hero.position.z - 38) < .05")
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("__play.trample().activeStamps >= 3", timeout=4000)
+    page.keyboard.up("ArrowUp")
+    peak_before = page.evaluate("__play.trample().maxStrength")
+    page.wait_for_timeout(450)
+    after_decay = page.evaluate("__play.trample().maxStrength")
+    assert after_decay < peak_before, (peak_before, after_decay)
+
+    page.keyboard.press("Space")
+    page.wait_for_function("!__play.player.grounded")
+    page.wait_for_function("__play.player.grounded")
+    assert page.evaluate("__play.trample().maxStrength > 1.05")
+
+    # 3. Sheer tall side of a multi-tier rock outcrop blocks Tsuki horizontally without clipping.
+    sheer = page.evaluate("""() => {
+        const out = __play.rocks.formations.find(f => f.kind === 'outcrop' && f.lobes.length >= 3);
+        const top = out.lobes[out.lobes.length - 1];
+        const low = out.lobes[0];
+        // Approach from the far sheer side opposite the stepped tier.
+        const dx = top.cx - low.cx, dz = top.cz - low.cz;
+        const len = Math.hypot(dx, dz);
+        const ux = dx / len, uz = dz / len;
+        const startX = top.cx + ux * (top.maxR + 1.3);
+        const startZ = top.cz + uz * (top.maxR + 1.3);
+        const heading = Math.atan2(-ux, uz);
+        Object.assign(__play.player, {x: startX, z: startZ, heading, idle: 0, vx: 0, vz: 0});
+        Object.assign(__play.cam, {yaw: heading, face: null, hold: 20});
+        return { id: out.id, topCx: top.cx, topCz: top.cz, lowCx: low.cx, lowCz: low.cz };
+    }""")
+    page.wait_for_function("p => Math.hypot(__play.actor.hero.position.x - p.topCx, __play.actor.hero.position.z - p.topCz) > 1.5", arg=sheer)
+    page.keyboard.down("ArrowUp")
+    page.wait_for_timeout(750)
+    page.keyboard.up("ArrowUp")
+    assert page.evaluate("""info => {
+        const out = __play.rocks.formations.find(f => f.id === info.id);
+        const top = out.lobes[out.lobes.length - 1];
+        const s = __play.rocks.localSample(top, __play.player.x, __play.player.z);
+        return s.u >= 1.0 && __play.player.y < top.topY - 0.5;
+    }""", sheer)
+
+    # 4. Climb onto a boulder from its climbable side and climb tier-by-tier onto a multi-tier rock outcrop summit
+    # via click-to-walk, then walk off and verify smooth descent (no instant teleport down).
+    boulder = page.evaluate("""() => {
+        const b = __play.rocks.formations.find(f => f.kind === 'boulder');
+        const lobe = b.lobes[0];
+        let best = null;
+        for (const [ux, uz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const ex = lobe.cx + ux * (lobe.maxR + 0.1), ez = lobe.cz + uz * (lobe.maxR + 0.1);
+            const rise = lobe.topY - __play.terrain(ex, ez);
+            if (!best || rise < best.rise) best = { ux, uz, rise };
+        }
+        const startX = lobe.cx + best.ux * (lobe.maxR + 1.2);
+        const startZ = lobe.cz + best.uz * (lobe.maxR + 1.2);
+        const heading = Math.atan2(-best.ux, best.uz);
+        Object.assign(__play.player, {x: startX, z: startZ, heading, idle: 0, vx: 0, vz: 0});
+        Object.assign(__play.cam, {yaw: heading, face: null, hold: 20});
+        return { cx: lobe.cx, cz: lobe.cz };
+    }""")
+    page.wait_for_function("b => Math.hypot(__play.actor.hero.position.x - b.cx, __play.actor.hero.position.z - b.cz) > 1.2", arg=boulder)
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("b => __play.player.y > __play.terrain(__play.player.x, __play.player.z) + 0.35", arg=boulder, timeout=4000)
+    page.keyboard.up("ArrowUp")
+    page.wait_for_function("!__play.player.climb && __play.player.grounded")
+    assert page.evaluate("""() => {
+        const {actor, height} = __play;
+        return ['foretoesL','foretoesR','hindtoesL','hindtoesR'].every(name => {
+            const p = actor.hero.getObjectByName(name).getWorldPosition(new THREE.Vector3());
+            const above = p.y - height(p.x, p.z);
+            return above > -0.04 && above < 0.16;
+        });
+    }""")
+
+    # Click the summit of the multi-tier outcrop from its low stepped side and climb all the way up.
+    summit = page.evaluate("""() => {
+        const out = __play.rocks.formations.find(f => f.kind === 'outcrop' && f.lobes.length >= 3);
+        const low = out.lobes[0], top = out.lobes[out.lobes.length - 1];
+        const dx = low.cx - top.cx, dz = low.cz - top.cz;
+        const len = Math.hypot(dx, dz);
+        const ux = dx / len, uz = dz / len;
+        const startX = low.cx + ux * (low.maxR + 1.8);
+        const startZ = low.cz + uz * (low.maxR + 1.8);
+        const heading = Math.atan2(-ux, uz);
+        Object.assign(__play.player, {x: startX, z: startZ, heading, idle: 0, vx: 0, vz: 0});
+        Object.assign(__play.cam, {yaw: heading, face: null, hold: 20});
+        return { id: out.id, x: top.cx, z: top.cz, y: __play.height(top.cx, top.cz) };
+    }""")
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    px, py = page.evaluate("""s => {
+        const v = new THREE.Vector3(s.x, s.y, s.z).project(__play.camera);
+        return [(1 + v.x) * innerWidth / 2, (1 - v.y) * innerHeight / 2];
+    }""", summit)
+    page.mouse.click(px, py)
+    page.wait_for_function("__play.target !== null", timeout=3000)
+    page.wait_for_function("!__play.target && !__play.player.climb && __play.player.grounded", timeout=10000)
+    assert page.evaluate("() => __play.player.y > __play.terrain(__play.player.x, __play.player.z) + 0.9")
+
+    # Walk off the high summit ledge and verify Tsuki smoothly drops/hops down (entering airborne or climb-down).
+    page.evaluate("""() => {
+        window.__descendTrace = { smooth: false, started: __play.player.y };
+        function watch() {
+            if (!__play.player.grounded || __play.player.climb?.up === false) window.__descendTrace.smooth = true;
+            if (__play.player.y > __play.terrain(__play.player.x, __play.player.z) + 0.15) requestAnimationFrame(watch);
+        }
+        watch();
+    }""")
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("__play.player.y <= __play.terrain(__play.player.x, __play.player.z) + 0.12 && __play.player.grounded", timeout=5000)
+    page.keyboard.up("ArrowUp")
+    assert page.evaluate("__descendTrace.smooth")
+
+    # 5. Pond bench and entrance planter/bush block Tsuki cleanly (no clipping).
+    for bx, bz in [(-7.6, 32.4), (-1.90, 16.38), (-2.58, 15.25)]:
+        page.evaluate("([x, z]) => { Object.assign(__play.player, {x: x - 1.5, z, heading: Math.PI/2, idle: 0, vx: 0, vz: 0}); Object.assign(__play.cam, {yaw: Math.PI/2, face: null, hold: 10}); }", [bx, bz])
+        page.wait_for_function("x => Math.abs(__play.actor.hero.position.x - (x - 1.5)) < .15", arg=bx)
+        page.keyboard.down("ArrowUp")
+        page.wait_for_timeout(550)
+        page.keyboard.up("ArrowUp")
+        assert page.evaluate("([x, z]) => Math.hypot(__play.player.x - x, __play.player.z - z) >= 0.95", [bx, bz]), (bx, bz)
+
+    assert not errors, errors
+    page.close()
+
+
 def check_no_script(browser):
     context = browser.new_context(java_script_enabled=False)
     page = context.new_page()
@@ -1541,6 +1756,8 @@ if __name__ == "__main__":
             check_pointer_focus(browser)
         with launch() as browser:
             check_ball_and_pond_picks(browser)
+        with launch() as browser:
+            check_terrain_grass_rocks(browser)
         with launch() as browser:
             check_no_script(browser)
         with launch() as browser:

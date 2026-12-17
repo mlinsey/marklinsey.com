@@ -45,7 +45,7 @@ window.TsukiStonework = (() => {
     scatter(group, stone, ledge);
     scatter(group, leaf, plant);
   }
-  function approach(group, entrance, yard) {
+  function approach(group, entrance, yard, height = () => 0) {
     // Walk straight under the arch, then bend into the shop's gate. The
     // line and the curve share a tangent so the edging meets at the arch.
     if (!yard || yard.zone !== 'lawn' || Math.abs(yard.z - 10) > .01) return;
@@ -64,14 +64,17 @@ window.TsukiStonework = (() => {
       const half = 1.52 + .65 * Math.sin(t * Math.PI) + roll() * .09;
       for (const edge of [-1, 1]) {
         const x = point.x - tangent.z * half * edge, z = point.z + tangent.x * half * edge;
-        positions.push(x, .012 + .029 * Math.min(1, t * 3), z);
+        const y = height(x, z);
+        positions.push(x, y + .014 + .029 * Math.min(1, t * 3), z);
         uvs.push(edge < 0 ? 0 : 1, t * length / 3.9);
-        if (i % 2 === 0) cap.push([x, .045, z, .21, .09, .30, Math.atan2(tangent.x, tangent.z), '#c7b79d']);
+        if (i % 2 === 0) cap.push([x, y + .045, z, .21, .09, .30, Math.atan2(tangent.x, tangent.z), '#c7b79d']);
         if (edge === Math.sign(yard.x) && i % 7 === 0 && t > .48 && t < .86) {
           for (let k = 0; k < 11; k++) {
             const d = half + .27 + roll() * .57;
-            flowers.push([point.x - tangent.z * d * edge + (roll() - .5) * .46, .10 + roll() * .08,
-              point.z + tangent.x * d * edge + (roll() - .5) * .46, .16, .16 + roll() * .12, .20, roll() * 6,
+            const fx = point.x - tangent.z * d * edge + (roll() - .5) * .46;
+            const fz = point.z + tangent.x * d * edge + (roll() - .5) * .46;
+            flowers.push([fx, height(fx, fz) + .10 + roll() * .08,
+              fz, .16, .16 + roll() * .12, .20, roll() * 6,
               k % 4 ? '#97a77b' : '#e2b67d']);
           }
         }

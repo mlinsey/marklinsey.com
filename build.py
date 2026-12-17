@@ -29,7 +29,7 @@ import markdown
 ROOT = Path(__file__).parent
 DISTRICTS = (
     ("main", "Main Street", "featured projects"),
-    ("lantern", "Lantern Quarter", "news and daily podcasts"),
+    ("lantern", "Lantern Quarter", "by the mill and brook"),
     ("workshop", "Workshop Row", "games and launches"),
 )
 DISTRICT_IDS = {key for key, _, _ in DISTRICTS}

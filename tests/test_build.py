@@ -86,11 +86,11 @@ def test_painted_art_is_only_webp_data():
 
 PUBLIC_LANDMARKS = [
     "ownthread",
+    "lantern-reader",
+    "lantern-podcasts",
     "beanmap",
     "tsukiland",
     "ebb",
-    "lantern-reader",
-    "lantern-podcasts",
     "crossboard",
     "launchmas",
 ]
@@ -147,7 +147,14 @@ def test_list_page_contains_visible_projects_only(site):
             assert post["title"] not in list_html
         else:
             assert post["title"] in list_html
-    assert list_html.index("Espresso Map") < list_html.index("Ebb")
+    assert (
+        list_html.index("<h3>Ownthread ")
+        < list_html.index("<h3>Lantern Reader ")
+        < list_html.index("<h3>Lantern Podcasts ")
+        < list_html.index("<h3>Espresso Map ")
+        < list_html.index("<h3>TsukiLand ")
+        < list_html.index("<h3>Ebb ")
+    )
 
 
 def test_cv_bullets_cover_the_directory(site):

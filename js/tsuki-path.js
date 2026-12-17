@@ -1,17 +1,19 @@
 // Routes for tapping the scenery and focusing a distant landmark. Keyboard
 // steering stays continuous. Build the walkable grid once, after scenery settles.
-window.TsukiPaths = function (bounds, edge, solids) {
-  const cell = 1.25, margin = 0.65;
+window.TsukiPaths = function (bounds, edge, solids, surface) {
+  const cell = surface ? 1.0 : 1.25, margin = 0.65;
   // Match the player's 0.4 collision radius on the first/last step. The
   // coarser routing grid gets extra clearance for corners between waypoints.
   const footRadius = 0.4 - 1e-7;
   const left = bounds.x - bounds.rx, top = bounds.z - bounds.rz;
   const cols = Math.ceil(2 * bounds.rx / cell) + 1, rows = Math.ceil(2 * bounds.rz / cell) + 1;
   const open = new Uint8Array(rows * cols);
+  const cellY = surface ? new Float32Array(rows * cols) : null;
   const at = (i) => ({x: left + i % cols * cell, z: top + Math.floor(i / cols) * cell});
   for (let i = 0; i < open.length; i++) {
     const p = at(i);
     open[i] = edge(p.x, p.z) < .994;
+    if (cellY && open[i]) cellY[i] = surface.height(p.x, p.z);
   }
   for (const obstacle of solids) {
     // Keep the whole cell clear. This also makes a diagonal between adjacent
@@ -23,7 +25,12 @@ window.TsukiPaths = function (bounds, edge, solids) {
       }
     }
   }
-  function clear(a, b, radius = margin) {
+  function stepAllowed(i, j) {
+    if (!cellY) return true;
+    const dy = cellY[j] - cellY[i];
+    return dy <= surface.maxClimb && -dy <= surface.maxDrop;
+  }
+  function clearSolids(a, b, radius = margin) {
     if (edge(b.x, b.z) > 1) return false;
     const dx = b.x - a.x, dz = b.z - a.z, length2 = dx * dx + dz * dz;
     for (const s of solids) {
@@ -32,7 +39,25 @@ window.TsukiPaths = function (bounds, edge, solids) {
     }
     return true;
   }
-  function closest(point, accessibleFrom) {
+  function clear(a, b, radius = margin) {
+    if (!clearSolids(a, b, radius)) return false;
+    if (surface) {
+      const dist = Math.hypot(b.x - a.x, b.z - a.z);
+      if (dist > 0.05) {
+        const samples = Math.max(1, Math.ceil(dist / 0.55));
+        let prevY = surface.height(a.x, a.z);
+        for (let s = 1; s <= samples; s++) {
+          const u = s / samples;
+          const y = surface.height(a.x + (b.x - a.x) * u, a.z + (b.z - a.z) * u);
+          const dy = y - prevY;
+          if (dy > surface.maxClimb || -dy > surface.maxDrop) return false;
+          prevY = y;
+        }
+      }
+    }
+    return true;
+  }
+  function closest(point, accessibleFrom, reverse = false) {
     const col = Math.round((point.x - left) / cell), row = Math.round((point.z - top) / cell);
     for (let ring = 0; ring < Math.max(rows, cols); ring++) {
       let best = -1, dist = Infinity;
@@ -42,7 +67,8 @@ window.TsukiPaths = function (bounds, edge, solids) {
           const i = y * cols + x;
           if (!open[i]) continue;
           const p = at(i), d = (p.x - point.x) ** 2 + (p.z - point.z) ** 2;
-          if (d < dist && (!accessibleFrom || clear(accessibleFrom, p, footRadius))) {
+          const ok = !accessibleFrom || (reverse ? clear(p, accessibleFrom, footRadius) : clear(accessibleFrom, p, footRadius));
+          if (d < dist && ok) {
             dist = d; best = i;
           }
         }
@@ -54,8 +80,8 @@ window.TsukiPaths = function (bounds, edge, solids) {
   const directions = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
   function route(start, end) {
     if (clear(start, end, footRadius)) return [end];
-    const first = closest(start, start);
-    const last = closest(end, clear(end, end, footRadius) ? end : null);
+    const first = closest(start, start, false);
+    const last = closest(end, clearSolids(end, end, footRadius) ? end : null, true);
     if (first < 0 || last < 0) return [];
     const prev = new Int32Array(open.length).fill(-1);
     const queue = new Int32Array(open.length);
@@ -64,7 +90,11 @@ window.TsukiPaths = function (bounds, edge, solids) {
       const i = queue[read];
       for (const [dx, dz] of directions) {
         const j = i + dx + dz * cols;
-        if (!open[j] || prev[j] !== -1 || (dx && dz && (!open[i + dx] || !open[i + dz * cols]))) continue;
+        if (!open[j] || prev[j] !== -1 || !stepAllowed(i, j)) continue;
+        if (dx && dz) {
+          const n1 = i + dx, n2 = i + dz * cols;
+          if (!open[n1] || !open[n2] || !stepAllowed(i, n1) || !stepAllowed(n1, j) || !stepAllowed(i, n2) || !stepAllowed(n2, j)) continue;
+        }
         prev[j] = i;
         queue[count++] = j;
       }
@@ -88,11 +118,11 @@ window.TsukiPaths = function (bounds, edge, solids) {
   // Pointing at water or a solid still offers the nearby clear cell used by the route.
   route.destinationFor = point => {
     if (edge(point.x, point.z) >= 1) return null;
-    if (clear(point, point, footRadius)) return point;
+    if (clearSolids(point, point, footRadius)) return point;
     const cellIndex = closest(point, null);
     return cellIndex < 0 ? null : at(cellIndex);
   };
   // Sight needs an unobstructed centerline, without the walking clearance for paws.
-  route.hasSightline = (start, end) => clear(start, end, 0);
+  route.hasSightline = (start, end) => clearSolids(start, end, 0);
   return route;
 };

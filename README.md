@@ -4,13 +4,13 @@
 
 Mark Linsey’s homepage. You are Tsuki the French bulldog, exploring a hilltop town grouped around Mark’s core projects:
 
-- **Main Street:** Ownthread, Espresso Map, TsukiLand and Ebb
-- **Lantern Quarter:** Lantern Reader and Lantern Podcasts
+- **Main Street:** Ownthread, Lantern Reader, Lantern Podcasts and Espresso Map
+- **Lantern Quarter:** TsukiLand and Ebb
 - **Workshop Row:** Crossboard and Launchmas
 
 Additional projects in `data/projects.json` can be hidden from public pages and the town with `"hidden": true` while keeping their source and scenery intact.
 
-Follow the stone path under the arch to Espresso Map. Tap a wooden arrow or the picture hanging from it to follow the sign. The clock marks the turn into Workshop Row. The three hanging lanterns mark the turn into Lantern Quarter.
+Follow the stone path under the arch to Ownthread. Tap a wooden arrow or the picture hanging from it to follow the sign. The clock marks the turn into Workshop Row. The three hanging lanterns mark the turn into Lantern Quarter.
 
 The compass under the district name points toward a nearby project. Face the fence and it turns gold and shows you the project’s picture. Tap **Visit** to go straight to its doorstep.
 

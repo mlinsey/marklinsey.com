@@ -16,6 +16,34 @@ window.SITE = {
       ]
     },
     {
+      "id": "lantern-reader",
+      "name": "Lantern Reader",
+      "district": "main",
+      "status": "live",
+      "summary": "Rank the news with rules you write in plain English.",
+      "blurb": "“Follow local elections. Skip the horse race.” Lantern Reader lets you write rules like that for your feed. It ranks stories, rewrites clickbait headlines and flags weak claims.",
+      "links": [
+        {
+          "label": "lanternreader.com",
+          "url": "https://lanternreader.com/?utm_source=marklinsey.com&utm_medium=referral"
+        }
+      ]
+    },
+    {
+      "id": "lantern-podcasts",
+      "name": "Lantern Podcasts",
+      "district": "main",
+      "status": "live",
+      "summary": "Catch up on a niche topic in a ten-minute daily podcast.",
+      "blurb": "I wanted a morning briefing on the subjects I follow closely. Each daily show takes one subject, picks five stories and pairs each with a reaction. It fits into about ten minutes.",
+      "links": [
+        {
+          "label": "lanternpodcasts.com",
+          "url": "https://www.lanternpodcasts.com/?utm_source=marklinsey.com&utm_medium=referral"
+        }
+      ]
+    },
+    {
       "id": "beanmap",
       "name": "Espresso Map",
       "district": "main",
@@ -32,7 +60,7 @@ window.SITE = {
     {
       "id": "tsukiland",
       "name": "TsukiLand",
-      "district": "main",
+      "district": "lantern",
       "status": "live",
       "summary": "Explore my projects and hunt for hidden bones with Tsuki, my French bulldog.",
       "blurb": "I turned my homepage into a hilltop town. Each project gets a place you can visit as Tsuki, my French bulldog. Sniff out eight hidden bone-shaped biscuits to learn how I built the projects.",
@@ -46,38 +74,10 @@ window.SITE = {
     {
       "id": "ebb",
       "name": "Ebb",
-      "district": "main",
+      "district": "lantern",
       "status": "active",
       "summary": "A private iPhone weight journal that shows the trend behind daily fluctuations.",
       "blurb": "I wanted to keep my old Hacker’s Diet Online logs and make my morning weigh-in quick. I built Ebb for my iPhone. It plots each day’s reading against a smooth trend, like waves on a changing tide."
-    },
-    {
-      "id": "lantern-reader",
-      "name": "Lantern Reader",
-      "district": "lantern",
-      "status": "live",
-      "summary": "Rank the news with rules you write in plain English.",
-      "blurb": "“Follow local elections. Skip the horse race.” Lantern Reader lets you write rules like that for your feed. It ranks stories, rewrites clickbait headlines and flags weak claims.",
-      "links": [
-        {
-          "label": "lanternreader.com",
-          "url": "https://lanternreader.com/?utm_source=marklinsey.com&utm_medium=referral"
-        }
-      ]
-    },
-    {
-      "id": "lantern-podcasts",
-      "name": "Lantern Podcasts",
-      "district": "lantern",
-      "status": "live",
-      "summary": "Catch up on a niche topic in a ten-minute daily podcast.",
-      "blurb": "I wanted a morning briefing on the subjects I follow closely. Each daily show takes one subject, picks five stories and pairs each with a reaction. It fits into about ten minutes.",
-      "links": [
-        {
-          "label": "lanternpodcasts.com",
-          "url": "https://www.lanternpodcasts.com/?utm_source=marklinsey.com&utm_medium=referral"
-        }
-      ]
     },
     {
       "id": "crossboard",

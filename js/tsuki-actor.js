@@ -252,7 +252,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     facing.x = x;
     facing.z = z;
   }
-  function pose(player, dt, {gazeYaw = 0, greeting, butterfly, normal} = {}) {
+  function pose(player, dt, {gazeYaw = 0, greeting, butterfly, normal, climb} = {}) {
     if (dt <= 0) return;
     restorePose();
     const speed = player.speed;
@@ -261,6 +261,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     if (reaction && Math.hypot(player.x - facing.x, player.z - facing.z) > 3.3) reaction = '';
     let next = 'idle';
     if (!player.grounded) next = 'jump';
+    else if (climb) next = climb.up ? 'run' : 'trot';
     else if (!wasGrounded) next = 'land';
     else if (current === 'land' && busy && speed < .5) next = 'land';
     else if (speed > .45) {
@@ -275,7 +276,9 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     play(next, reducedMotion ? 0 : .12);
     const playing = actions.get(current);
     if (playing) {
-      if (current === 'walk' || current === 'trot' || current === 'run') {
+      if (climb && (current === 'trot' || current === 'run')) {
+        playing.timeScale = climb.up ? 1.55 : 1.15;
+      } else if (current === 'walk' || current === 'trot' || current === 'run') {
         const stride = strides[current];
         playing.timeScale = Math.max(.4, speed * playing.getClip().duration / stride);
       }
@@ -324,6 +327,16 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
       const grade = normal.z * Math.cos(player.heading) - normal.x * Math.sin(player.heading);
       rig.neck.rotateX(.56 * grade);
     }
+    if (climb && !reducedMotion) {
+      const arc = Math.sin(Math.PI * climb.t);
+      if (climb.up) {
+        rig.neck.rotateX(-0.18 * arc);
+        for (const ear of rig.ears) ear.rotateX(-0.14 * arc);
+      } else {
+        rig.neck.rotateX(0.20 * arc);
+        for (const ear of rig.ears) ear.rotateX(0.12 * arc);
+      }
+    }
     if (!reducedMotion && current === 'sit' && !busy) {
       const breath = Math.sin(t * 2.7);
       rig.neck.rotateX(.026 * breath);
@@ -362,7 +375,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
       if (morphs.Blink_L !== undefined) weights[morphs.Blink_L] = blink;
       if (morphs.Blink_R !== undefined) weights[morphs.Blink_R] = blink;
       for (const [name, value] of [['Pant',pant],['JowlLift',Math.max(smile,pant*.72)],
-        ['Attentive',look ? .81 : interest * .9],['Squint',current === 'land' ? .56 : smile*.18]]) {
+        ['Attentive',look ? .81 : climb?.up ? .85 : interest * .9],['Squint',current === 'land' ? .56 : smile*.18]]) {
         const index = morphs[name];
         if (index !== undefined) weights[index] += (value - weights[index]) * blend;
       }
