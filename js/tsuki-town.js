@@ -12,6 +12,185 @@ window.Town = (() => {
   const RED = '#bd6551';
   const BLUE = '#527d92';
   const tilt = (m, x = 0, y = 0, z = 0) => { m.rotation.set(x, y, z); return m; };
+  const reducedMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const atmFallback = {
+    uTime: { value: 0 },
+    uSunDir: { value: new T.Vector3(-40, 43, -10).normalize() },
+    uShadowTint: { value: new T.Color(0.76, 0.85, 1.06) },
+    uSunTint: { value: new T.Color(1.06, 1.02, 0.93) },
+    uHazeTint: { value: new T.Color(0.97, 0.91, 0.78) },
+    uSkyTint: { value: new T.Color(1.0, 1.0, 1.0) },
+    uDusk: { value: 0.0 },
+    uHaloBoost: { value: 1.0 },
+  };
+  const getAtm = () => {
+    const a = K.atmosphere || {};
+    return {
+      uTime: a.uTime || atmFallback.uTime,
+      uSunDir: a.uSunDir || atmFallback.uSunDir,
+      uShadowTint: a.uShadowTint || atmFallback.uShadowTint,
+      uSunTint: a.uSunTint || atmFallback.uSunTint,
+      uHazeTint: a.uHazeTint || atmFallback.uHazeTint,
+      uSkyTint: a.uSkyTint || atmFallback.uSkyTint,
+      uDusk: a.uDusk || atmFallback.uDusk,
+      uHaloBoost: a.uHaloBoost || atmFallback.uHaloBoost,
+    };
+  };
+
+  // Shared curling chimney smoke: one InstancedMesh (1 draw call) across up to 4 chimneys.
+  const PUFFS_PER_CHIMNEY = 12;
+  const MAX_CHIMNEYS = 4;
+  const MAX_PUFFS = PUFFS_PER_CHIMNEY * MAX_CHIMNEYS;
+  const chimneys = [];
+  let smokeMesh = null;
+  let smokeAlphaAttr = null;
+  let smokeAnimHooked = false;
+  let lastSmokeT = -Infinity;
+  const smokeDummy = new T.Object3D();
+  const smokeWorld = new T.Vector3();
+
+  function ensureSmokeMesh(node) {
+    if (smokeMesh) return;
+    let root = node;
+    while (root.parent) root = root.parent;
+    const atm = getAtm();
+    const geo = new T.IcosahedronGeometry(0.46, 1);
+    const alphas = new Float32Array(MAX_PUFFS);
+    smokeAlphaAttr = new T.InstancedBufferAttribute(alphas, 1);
+    geo.setAttribute('aAlpha', smokeAlphaAttr);
+    const smokeMat = new T.ShaderMaterial({
+      uniforms: {
+        uSunDir: atm.uSunDir,
+        uShadowTint: atm.uShadowTint,
+        uHazeTint: atm.uHazeTint,
+        uSkyTint: atm.uSkyTint,
+        uDusk: atm.uDusk,
+      },
+      vertexShader: `
+        attribute float aAlpha;
+        varying float vAlpha;
+        varying vec3 vNormalW;
+        varying vec3 vViewDir;
+        void main() {
+          vAlpha = aAlpha;
+          vec4 localPos = vec4(position, 1.0);
+          vec3 localNorm = normal;
+          #ifdef USE_INSTANCING
+            localPos = instanceMatrix * localPos;
+            localNorm = mat3(instanceMatrix) * localNorm;
+          #endif
+          vec4 worldPos = modelMatrix * localPos;
+          vNormalW = normalize((modelMatrix * vec4(localNorm, 0.0)).xyz);
+          vViewDir = normalize(cameraPosition - worldPos.xyz);
+          gl_Position = projectionMatrix * viewMatrix * worldPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uSunDir;
+        uniform vec3 uShadowTint;
+        uniform vec3 uHazeTint;
+        uniform vec3 uSkyTint;
+        uniform float uDusk;
+        varying float vAlpha;
+        varying vec3 vNormalW;
+        varying vec3 vViewDir;
+        void main() {
+          if (vAlpha <= 0.004) discard;
+          vec3 n = normalize(vNormalW);
+          vec3 v = normalize(vViewDir);
+          float ndv = clamp(abs(dot(n, v)), 0.0, 1.0);
+          float edgeSoft = smoothstep(0.05, 0.64, ndv);
+          float sunLit = smoothstep(-0.30, 0.58, dot(n, normalize(uSunDir)) * 0.60 + n.y * 0.52);
+          vec3 dayWarm = mix(vec3(0.98, 0.94, 0.87), uHazeTint * 1.02, 0.52);
+          vec3 dayShade = mix(vec3(0.68, 0.72, 0.80), uShadowTint * 0.82, 0.45);
+          vec3 duskLit = mix(vec3(0.74, 0.71, 0.84), uSkyTint * 0.82, 0.35);
+          vec3 duskShade = vec3(0.42, 0.43, 0.58);
+          vec3 litCol = mix(dayWarm, duskLit, uDusk);
+          vec3 shadeCol = mix(dayShade, duskShade, uDusk);
+          vec3 col = mix(shadeCol, litCol, sunLit);
+          float alpha = vAlpha * edgeSoft * mix(0.80, 0.58, uDusk);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      side: T.FrontSide,
+    });
+    smokeMesh = new T.InstancedMesh(geo, smokeMat, MAX_PUFFS);
+    smokeMesh.name = 'ChimneySmoke';
+    smokeMesh.count = 0;
+    smokeMesh.frustumCulled = false;
+    smokeMesh.castShadow = false;
+    smokeMesh.receiveShadow = false;
+    smokeMesh.renderOrder = 1;
+    smokeMesh.raycast = () => {};
+    root.add(smokeMesh);
+    if (!smokeAnimHooked) {
+      smokeAnimHooked = true;
+      anim((t) => updateSmoke(t));
+    }
+  }
+
+  function updateSmoke(t = 0) {
+    if (!smokeMesh || !chimneys.length) return;
+    if (t === lastSmokeT) return;
+    lastSmokeT = t;
+    const speed = reducedMotion ? 0.045 : 0.17;
+    const swayRate = reducedMotion ? 0.25 : 1.0;
+    const alphas = smokeAlphaAttr.array;
+    let idx = 0;
+    for (let c = 0; c < chimneys.length; c++) {
+      const ch = chimneys[c];
+      for (let i = 0; i < PUFFS_PER_CHIMNEY; i++) {
+        if (idx >= MAX_PUFFS) break;
+        const raw = t * speed + i / PUFFS_PER_CHIMNEY + ch.phase;
+        const age = raw - Math.floor(raw);
+        const drift = age * 0.72 + age * age * 2.15;
+        const curlX = Math.sin(age * 6.4 - t * 1.12 * swayRate + ch.phase * 5.3) * (0.14 + age * 0.42);
+        const curlZ = Math.cos(age * 5.1 - t * 0.92 * swayRate + ch.phase * 3.7) * (0.12 + age * 0.36) - age * 0.62;
+        smokeDummy.position.set(
+          ch.x + drift + curlX,
+          ch.y + 0.10 + age * 4.45,
+          ch.z + curlZ,
+        );
+        const baseScale = 0.42 + Math.pow(age, 0.72) * 1.68;
+        smokeDummy.scale.set(
+          baseScale * (1.0 + 0.14 * Math.sin(age * 8.0 + i)),
+          baseScale * (0.85 + 0.10 * Math.cos(age * 7.0 + i)),
+          baseScale * (1.0 - 0.10 * Math.sin(age * 6.0 + i)),
+        );
+        smokeDummy.rotation.set(
+          age * 1.3 + i * 0.7,
+          age * 1.8 + ch.phase * 4.0,
+          age * 0.85 + i * 0.4,
+        );
+        smokeDummy.updateMatrix();
+        smokeMesh.setMatrixAt(idx, smokeDummy.matrix);
+        const fadeIn = Math.min(1, age * 8.5);
+        const fadeOut = Math.pow(Math.max(0, 1 - age), 1.35);
+        alphas[idx] = fadeIn * fadeOut;
+        idx++;
+      }
+    }
+    smokeMesh.count = idx;
+    smokeMesh.instanceMatrix.needsUpdate = true;
+    smokeAlphaAttr.needsUpdate = true;
+  }
+
+  function addChimneySmoke(parentGroup, lx, ly, lz) {
+    if (chimneys.length >= MAX_CHIMNEYS) return;
+    ensureSmokeMesh(parentGroup);
+    parentGroup.updateWorldMatrix(true, false);
+    smokeWorld.set(lx, ly, lz).applyMatrix4(parentGroup.matrixWorld);
+    chimneys.push({
+      x: smokeWorld.x,
+      y: smokeWorld.y,
+      z: smokeWorld.z,
+      phase: (chimneys.length * 0.27 + Math.abs(smokeWorld.x) * 0.07) % 1,
+    });
+    lastSmokeT = -Infinity;
+    updateSmoke(0);
+  }
   const paper = art(12, 16, (g) => {
     rect(g, '#fffaf0', 0, 0, 12, 16);
     rect(g, INK, 1, 1, 10, 3);
@@ -24,7 +203,8 @@ window.Town = (() => {
       const g = G(lot);
       block(g, 5, 3.1, 4.2, 'plaster', '#f6ecd2', '#8a5a3a');
       roof(g, 5, 4.2, 1.9, '#2f8f8a', 3.1);
-      chimney(g, 1.6, 4.5, -2.6);
+      chimney(g, 1.6, 4.5, -2.6, false);
+      addChimneySmoke(g, 1.6, 5.22, -2.6);
       door(g, -1.3, '#2f8f8a');
       win(g, 0.9, 1.5, 0.04, 0, 1.5);
       win(g, -1.3, 2.55, 0.04, 0, 0.6);
@@ -75,6 +255,8 @@ window.Town = (() => {
     'lantern-reader'(g, mark, blockScenery) {
       block(g, 4.2, 2.9, 4, 'stone', '#d9d2c2', '#a59c8a', -0.6);
       hip(g, 4.2, 4, 1.5, '#48556d', 2.9, -0.6);
+      chimney(g, 0.85, 3.85, -2.9, false);
+      addChimneySmoke(g, 0.85, 4.57, -2.9);
       door(g, -0.6, '#48556d');
       win(g, -2.0, 1.5, 0.04, 0, 1, '#fff6dc', true);
       plaque(g, mark, 1.5, -0.6, 2.75, 0.3);
@@ -120,6 +302,10 @@ window.Town = (() => {
         B(g, INK, 0.02, 0.2, 0.02, x, y + 0.2, 0.25);
         const l = add(g, new T.BoxGeometry(0.2, 0.26, 0.2), new T.MeshBasicMaterial({ color: '#ffe08a' }), x, y, 0.25);
         l.castShadow = false;
+        const lh = K.lanternHalo(0.74, '#ffe394', i * 1.3);
+        lh.position.set(x, y, 0.25);
+        lh.raycast = () => {};
+        g.add(lh);
         return l;
       });
       anim((t) => lights.forEach((l, i) => {
@@ -230,7 +416,8 @@ window.Town = (() => {
       door(g, 1.48, '#607e77', .09, 1.12);
       win(g, -.87, 1.55, .11, 0, 1.66, '#b69870');
       awning(g, 2.58, -.87, 2.74, .07, '#a85a4c', '#e5cfad');
-      chimney(g, 1.36, 4.26, -3.27);
+      chimney(g, 1.36, 4.26, -3.27, false);
+      addChimneySmoke(g, 1.36, 4.98, -3.27);
       plaque(g, mark, .54, 2.15, 2.20, .12, 0, '#a88b65');
       hangSign(g, 2.4, 2.63, 0, (c) => { line(c, '#e9e4d5', 4, 3, 11, 10, 2); line(c, '#e9e4d5', 11, 3, 4, 10, 2); disc(c, RED, 4, 11, 2); disc(c, RED, 11, 11, 2); });
       // Dress forms; one turns on its stand.
@@ -253,7 +440,8 @@ window.Town = (() => {
       const g = G(lot);
       block(g, 5.0, 3.1, 4.2, 'brick', '#b86848', '#7c412c');
       roof(g, 5.0, 4.2, 1.7, '#3f524c', 3.1);
-      chimney(g, -1.6, 4.3, -2.5);
+      chimney(g, -1.6, 4.3, -2.5, false);
+      addChimneySmoke(g, -1.6, 5.02, -2.5);
       door(g, -1.35, '#3f524c', 0.04, 1.12);
       win(g, 0.95, 1.55, 0.05, 0, 1.65, '#ffe7b3', true);
       awning(g, 2.4, 0.95, 2.68, 0.08, '#9c4c36', '#f6e7c8');
@@ -440,6 +628,10 @@ window.Town = (() => {
         }
       }
       for (let i=0;i<4;i++) B(tree, glow('#ffe688'), .1, .72, .13, 0, 3.67, 0).rotation.z=i*Math.PI/4;
+      const starHalo = K.lanternHalo(1.25, '#ffe794', 0.5);
+      starHalo.position.set(0, 3.67, 0);
+      starHalo.raycast = () => {};
+      tree.add(starHalo);
       for (const [x,z,col] of [[-.55,.7,berry],[.16,.93,'#ce8241'],[.75,.56,'#338986']]) {
         B(tree,col,.6,.53,.61,x,.29,z);
         B(tree,snow,.1,.55,.63,x,.29,z);
@@ -535,13 +727,17 @@ window.Town = (() => {
         // Ribbed paper lanterns hanging beneath the swept tips of the roof.
         const lamp = G(g, s*4.62,4.06,.32);
         C(lamp, DWOOD,.035,.035,1.28,0,.52,0);
-        S(lamp,'#ff6d36',.35,0,0,0,1,1.43,1);
+        const frontGlobe = S(lamp, K.toon({ color: '#ff7a3e', emissive: '#8f300a' }), .35, 0, 0, 0, 1, 1.43, 1);
+        frontGlobe.name = 'CrossboardLanternGlobe';
         for (let i=-2; i<=2; i++) {
           const r = .355*Math.sqrt(1-(i*.34)**2);
           C(lamp,i%2 ? oxblood : gilt,r,r,.034,0,i*.17,0,20);
         }
         for (const y of [-.47,.47]) C(lamp,gilt,.19,.19,.11,0,y,0,16);
         C(lamp,oxblood,.055,.115,.32,0,-.67,0);
+        const frontHalo = K.lanternHalo(1.85, '#ffbe6e', s * 1.1);
+        frontHalo.raycast = () => {};
+        lamp.add(frontHalo);
       }
       for (const [y,w,h,d,col] of [[4.67,8.9,.24,1.1,oxblood],[4.86,9.2,.11,1.32,gilt],[5.04,9.28,.26,1.36,jade]]) {
         B(g,col,w,h,d,0,y,.14);
@@ -555,7 +751,154 @@ window.Town = (() => {
       roof.computeVertexNormals();
       add(g,roof,skin('shingle',jade,null,6,1),0,5.69,-1.04);
       B(g, gilt, 5.5,.14,.22,0,6.27,-.94);
-      plaque(g, mark, 1.65, 0, 2.85, -2.44, Math.PI, gilt);
+
+      // Dressed back elevation (z = -2.40, facing -z toward Ownthread and the welcome arch):
+      // limestone plinth, half-timbered plaster bays, pent eave, glowing lattice windows,
+      // hanging eaves lanterns, and climbing painterly ivy with blossoms.
+      const hasGroundAO = Boolean(K.atmosphere && K.atmosphere.uDusk);
+      const plinthMat = K.toon({
+        color: '#cfc4ac',
+        map: K.paintedTexture('masonry', 4, 1),
+        ...(hasGroundAO ? { groundAO: true } : {}),
+      });
+      add(g, new T.BoxGeometry(7.92, 0.94, 0.18), plinthMat, 0, 0.47, -2.40);
+      B(g, '#dfd5be', 8.04, 0.11, 0.26, 0, 0.99, -2.42);
+      for (const s of [-1, 1]) {
+        for (const y of [0.24, 0.68]) B(g, '#dcd1b9', 0.26, 0.28, 0.22, s * 3.88, y, -2.43);
+      }
+      // Recessed warm plaster upper bays over the dark core wall.
+      const backPlaster = skin('plaster', '#e8d7b7', '#ab8f6c', 4, 2);
+      add(g, new T.BoxGeometry(7.52, 3.60, 0.05), backPlaster, 0, 2.84, -2.415);
+      // Framed timber pilasters, girts, and diagonal village cross-braces.
+      const timber = '#6b452e', timberLt = '#7e5538';
+      for (const x of [-3.76, -1.28, 1.28, 3.76]) B(g, timber, 0.24, 3.74, 0.14, x, 2.91, -2.47);
+      B(g, timber, 7.82, 0.13, 0.14, 0, 1.11, -2.47);
+      B(g, timber, 7.86, 0.16, 0.16, 0, 2.09, -2.48);
+      B(g, timber, 7.94, 0.18, 0.16, 0, 4.58, -2.48);
+      for (const s of [-1, 1]) {
+        B(g, timber, 0.14, 0.96, 0.11, s * 2.52, 1.59, -2.46);
+        tilt(B(g, timberLt, 1.32, 0.10, 0.09, s * 3.12, 1.59, -2.46), 0, 0, s * 0.66);
+        tilt(B(g, timberLt, 1.32, 0.10, 0.09, s * 1.92, 1.59, -2.46), 0, 0, -s * 0.66);
+        tilt(B(g, timberLt, 0.72, 0.09, 0.09, s * 3.43, 4.28, -2.46), 0, 0, -s * 0.76);
+        tilt(B(g, timberLt, 0.72, 0.09, 0.09, s * 1.61, 4.28, -2.46), 0, 0, s * 0.76);
+      }
+      // Recessed center lacquer wainscot panel tying back wall to front pavilion palette.
+      B(g, jade, 2.26, 0.78, 0.06, 0, 1.59, -2.45);
+      B(g, gilt, 2.02, 0.56, 0.05, 0, 1.59, -2.47);
+      B(g, oxblood, 1.88, 0.44, 0.05, 0, 1.59, -2.48);
+      // Two warm carved lattice / mullioned upper windows using Kit.WINDOW (glow warmly at dusk).
+      for (const s of [-1, 1]) {
+        const wx = s * 2.52;
+        win(g, wx, 3.06, -2.465, Math.PI, 1.16, '#e6cc9b', true);
+        for (const dx of [-0.57, 0.57]) B(g, timber, 0.10, 1.26, 0.12, wx + dx, 3.06, -2.48);
+        B(g, timber, 1.38, 0.12, 0.16, wx, 3.72, -2.49);
+        B(g, gilt, 1.20, 0.04, 0.13, wx, 3.79, -2.49);
+        B(g, timberLt, 1.36, 0.11, 0.24, wx, 2.40, -2.53);
+        for (const dx of [-0.46, 0.46]) B(g, timber, 0.10, 0.16, 0.16, wx + dx, 2.29, -2.51);
+        // Fine 3D outer lattice muntin relief.
+        B(g, timber, 0.04, 1.12, 0.04, wx, 3.05, -2.485);
+        B(g, timber, 1.02, 0.04, 0.04, wx, 3.16, -2.485);
+        B(g, timber, 1.02, 0.04, 0.04, wx, 2.78, -2.485);
+        // Tiny sill flower box with greenery and coral/cream blooms.
+        B(g, '#8a5d3b', 0.96, 0.14, 0.18, wx, 2.52, -2.56);
+        for (let k = -2; k <= 2; k++) {
+          S(g, k % 2 ? '#4d7c46' : '#6c964c', 0.10, wx + k * 0.19, 2.63, -2.57, 1.1, 0.85, 0.9);
+          if (k !== 0) S(g, k % 2 ? '#f37d6b' : '#fff2d0', 0.048, wx + k * 0.19, 2.71, -2.60);
+        }
+      }
+      // Subtle frieze crest above the centered plaque.
+      B(g, jade, 2.24, 0.14, 0.10, 0, 3.92, -2.47);
+      B(g, gilt, 2.04, 0.05, 0.11, 0, 3.92, -2.49);
+      // Projecting jade-shingle pent eave with gilt drip trim and carved timber corbels.
+      const pentEave = add(g, new T.BoxGeometry(8.16, 0.11, 1.02), skin('shingle', jade, null, 6, 1), 0, 4.44, -2.84);
+      pentEave.rotation.x = 0.36;
+      B(g, gilt, 8.24, 0.07, 0.08, 0, 4.24, -3.32);
+      B(g, oxblood, 8.12, 0.11, 0.10, 0, 4.18, -3.24);
+      for (const x of [-3.76, -1.28, 1.28, 3.76]) {
+        B(g, timber, 0.14, 0.12, 0.72, x, 4.30, -2.80);
+        tilt(B(g, timberLt, 0.11, 0.62, 0.11, x, 4.06, -2.72), -0.72);
+      }
+      // Two hanging eaves lanterns under the pent eave with warm Kit.lanternHalo glow.
+      const backLanternMat = K.toon({ color: '#ff9648', emissive: '#943c0c' });
+      for (const s of [-1, 1]) {
+        const backLamp = G(g, s * 3.40, 4.16, -3.02);
+        C(backLamp, DWOOD, 0.024, 0.024, 0.50, 0, -0.25, 0, 6);
+        const backGlobe = S(backLamp, backLanternMat, 0.23, 0, -0.58, 0, 1, 1.35, 1);
+        backGlobe.name = 'CrossboardLanternGlobe';
+        for (const dy of [-0.14, 0, 0.14]) {
+          const r = 0.235 * Math.sqrt(1 - (dy / 0.31) ** 2);
+          C(backLamp, dy === 0 ? gilt : oxblood, r, r, 0.028, 0, -0.58 + dy, 0, 14);
+        }
+        for (const dy of [-0.30, 0.30]) C(backLamp, gilt, 0.13, 0.13, 0.08, 0, -0.58 + dy, 0, 12);
+        C(backLamp, oxblood, 0.036, 0.075, 0.20, 0, -0.99, 0, 8);
+        const backHalo = K.lanternHalo(1.55, '#ffd480', s * 1.7 + 0.5);
+        backHalo.position.set(0, -0.58, 0);
+        backHalo.raycast = () => {};
+        backLamp.add(backHalo);
+        anim((t) => {
+          backLamp.rotation.z = Math.sin(t * 2.1 + s * 1.4) * 0.055;
+          backLamp.rotation.x = Math.cos(t * 1.7 + s) * 0.035;
+        });
+      }
+      // Climbing painterly ivy and cream/coral blossoms along the outer pilasters and limestone plinth.
+      const ivyGreens = ['#375f39', '#4c7b43', '#6b9749', '#87ad56'];
+      const blossomCols = ['#fff4d6', '#f27c68', '#ffa189'];
+      const addVine = (pts) => {
+        for (let i = 0; i < pts.length; i++) {
+          const [vx, vy, vz, rad] = pts[i];
+          if (i > 0) {
+            const [px, py, pz] = pts[i - 1];
+            const dx = vx - px, dy = vy - py;
+            const segLen = Math.hypot(dx, dy);
+            const stem = B(g, '#455933', 0.042, segLen, 0.036, (vx + px) * 0.5, (vy + py) * 0.5, (vz + pz) * 0.5 + 0.02);
+            stem.rotation.z = Math.atan2(-dx, dy);
+          }
+          // Cluster 3 overlapping asymmetrical foliage lobes per node for an organic painted ivy silhouette.
+          for (let j = 0; j < 3; j++) {
+            const ang = i * 2.17 + j * 2.1;
+            const ox = Math.cos(ang) * rad * 0.62;
+            const oy = Math.sin(ang) * rad * 0.48;
+            const leaf = S(g, ivyGreens[(i + j) % 4], rad * (0.72 - j * 0.10), vx + ox, vy + oy, vz - j * 0.015, 1.18, 0.78, 0.48);
+            leaf.rotation.z = ang * 0.5;
+          }
+          if (i % 2 === 1) {
+            const bx = vx + ((i % 4) - 1.5) * 0.05;
+            const by = vy + 0.035;
+            S(g, blossomCols[i % 3], 0.046, bx, by, vz - 0.055);
+            S(g, blossomCols[(i + 1) % 3], 0.034, bx + 0.055, by - 0.03, vz - 0.052);
+          }
+        }
+      };
+      // Left pilaster climbing ivy + plinth drift.
+      addVine([
+        [-3.68, 0.24, -2.53, 0.16], [-3.82, 0.50, -2.54, 0.15], [-3.68, 0.78, -2.55, 0.16],
+        [-3.78, 1.05, -2.55, 0.15], [-3.66, 1.34, -2.55, 0.14], [-3.80, 1.66, -2.55, 0.14],
+        [-3.67, 1.98, -2.55, 0.13], [-3.78, 2.30, -2.55, 0.13], [-3.66, 2.64, -2.55, 0.12],
+        [-3.76, 2.98, -2.55, 0.11], [-3.64, 3.30, -2.54, 0.10], [-3.46, 3.58, -2.53, 0.09],
+      ]);
+      addVine([
+        [-3.64, 1.03, -2.56, 0.13], [-3.36, 1.05, -2.56, 0.12], [-3.08, 1.01, -2.56, 0.11],
+        [-2.80, 1.04, -2.55, 0.09], [-2.54, 0.99, -2.55, 0.08],
+      ]);
+      // Right pilaster climbing ivy + plinth drift.
+      addVine([
+        [3.70, 0.24, -2.53, 0.16], [3.82, 0.52, -2.54, 0.15], [3.66, 0.80, -2.55, 0.16],
+        [3.78, 1.08, -2.55, 0.15], [3.68, 1.38, -2.55, 0.14], [3.80, 1.72, -2.55, 0.14],
+        [3.68, 2.06, -2.55, 0.13], [3.78, 2.40, -2.55, 0.12], [3.66, 2.74, -2.55, 0.11],
+        [3.74, 3.06, -2.54, 0.10], [3.56, 3.34, -2.53, 0.09],
+      ]);
+      addVine([
+        [3.64, 1.03, -2.56, 0.13], [3.34, 1.05, -2.56, 0.12], [3.04, 1.01, -2.56, 0.11],
+        [2.74, 1.04, -2.55, 0.09], [2.46, 0.99, -2.55, 0.08],
+      ]);
+      // Small flowering sprig climbing the inner-left pilaster base.
+      addVine([
+        [-1.30, 0.26, -2.53, 0.14], [-1.20, 0.56, -2.54, 0.13], [-1.34, 0.88, -2.55, 0.14],
+        [-1.24, 1.18, -2.55, 0.12], [-1.35, 1.48, -2.55, 0.11], [-1.24, 1.78, -2.54, 0.10],
+        [-1.33, 2.04, -2.54, 0.08],
+      ]);
+
+      plaque(g, mark, 1.65, 0, 2.94, -2.50, Math.PI, gilt);
       K.batchScenery(g);
       return 6.35;
     },
@@ -821,5 +1164,5 @@ window.Town = (() => {
     },
   };
 
-  return { BUILD };
+  return { BUILD, update: updateSmoke };
 })();

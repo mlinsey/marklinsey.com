@@ -2,7 +2,13 @@
 // individual shingles from the model library, lifting the ridge over the moon.
 window.buildGate = function buildGate(arch) {
   'use strict';
-  const {T, add, mat, pixelTexture, batchScenery, anim, G, R} = window.Kit;
+  const {T, add, mat, pixelTexture, batchScenery, anim, G, R, atmosphere} = window.Kit;
+  const atm = atmosphere || {};
+  const uTime = atm.uTime || {value: 0};
+  const uSunDir = atm.uSunDir || {value: new T.Vector3(-40, 43, -10).normalize()};
+  const uSunTint = atm.uSunTint || {value: new T.Color(1.06, 1.02, 0.93)};
+  const uSunbeam = atm.uSunbeam || {value: 0.65};
+  const uHaloBoost = atm.uHaloBoost || {value: 1.0};
   const {canvasOf, mulberry} = window.Play.kit;
   const rand = mulberry(31);
   const tau = Math.PI * 2;
@@ -148,12 +154,14 @@ window.buildGate = function buildGate(arch) {
     const spark = new T.Sprite(lit);
     spark.position.set(0, -.51 * size, .226 * size);
     spark.scale.setScalar(1.48 * size);
+    spark.raycast = () => {};
     pendant.add(spark);
     anim(t => {
       const sway = t * 2.3 / Math.sqrt(size) - x * .51;
       pendant.rotation.z = .072 * Math.sin(sway) + .024 * Math.sin(t*3.1 - x);
       pendant.rotation.x = .043 * Math.sin(sway + .83);
-      spark.scale.setScalar(1.48 * size * (1 + 0.06 * Math.sin(t * 3.1 + x * 0.9)));
+      const boost = 1 + (uHaloBoost.value - 1) * 0.32;
+      spark.scale.setScalar(1.48 * size * boost * (1 + 0.06 * Math.sin(t * 3.1 + x * 0.9)));
     });
   }
   for (const x of [-1.8, 0, 1.8]) lantern(x, archY(x) - .07, 0, .71);
@@ -211,6 +219,116 @@ window.buildGate = function buildGate(arch) {
     }
     cloth.needsUpdate = true;
   });
+
+  // Four feather-edged additive sunbeam shafts streaming down through the welcome stone arch.
+  const beamsGroup = new T.Group();
+  beamsGroup.name = 'ArchSunbeams';
+  beamsGroup.raycast = () => {};
+  arch.add(beamsGroup);
+  const beamMat = new T.ShaderMaterial({
+    uniforms: {
+      uTime,
+      uSunTint,
+      uSunbeam,
+    },
+    vertexShader: `
+      attribute vec2 aBeam;
+      varying vec2 vUv;
+      varying vec2 vBeam;
+      varying vec3 vNormalW;
+      varying vec3 vViewDir;
+      varying float vCamDist;
+      void main() {
+        vUv = uv;
+        vBeam = aBeam;
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vNormalW = normalize((modelMatrix * vec4(normal, 0.0)).xyz);
+        vec3 toCam = cameraPosition - worldPos.xyz;
+        vCamDist = length(toCam);
+        vViewDir = toCam / max(vCamDist, 0.0001);
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uSunTint;
+      uniform float uSunbeam;
+      varying vec2 vUv;
+      varying vec2 vBeam;
+      varying vec3 vNormalW;
+      varying vec3 vViewDir;
+      varying float vCamDist;
+      void main() {
+        if (uSunbeam <= 0.002) discard;
+        float topFade = smoothstep(1.0, 0.76, vUv.y);
+        float botFade = smoothstep(0.0, 0.34, vUv.y);
+        float along = topFade * botFade;
+        float ndv = clamp(abs(dot(normalize(vNormalW), normalize(vViewDir))), 0.0, 1.0);
+        float lateral = pow(ndv, 1.65);
+        float nearFade = smoothstep(0.55, 2.25, vCamDist);
+        float s1 = 0.5 + 0.5 * sin(vUv.x * 12.56637 + vUv.y * 2.4 - uTime * 0.42 + vBeam.x);
+        float s2 = 0.5 + 0.5 * sin(vUv.x * 18.84955 - vUv.y * 3.6 + uTime * 0.27 + vBeam.x * 1.9);
+        float shimmer = 0.80 + 0.20 * (s1 * 0.58 + s2 * 0.42);
+        float goldenness = smoothstep(0.65, 1.0, uSunbeam);
+        vec3 beamCol = mix(vec3(1.0, 0.93, 0.72), vec3(1.0, 0.76, 0.34), goldenness) * uSunTint;
+        float alpha = along * lateral * nearFade * shimmer * vBeam.y * uSunbeam * mix(0.22, 0.32, goldenness);
+        gl_FragColor = vec4(beamCol, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    side: T.DoubleSide,
+    toneMapped: false,
+  });
+  const shaftSpecs = [
+    {x: -2.05, rTop: 0.36, rBot: 0.78, len: 6.1, phase: 0.4, weight: 0.90},
+    {x: -0.82, rTop: 0.46, rBot: 0.98, len: 6.7, phase: 1.9, weight: 1.08},
+    {x: 0.44, rTop: 0.42, rBot: 0.90, len: 6.4, phase: 3.5, weight: 0.98},
+    {x: 1.62, rTop: 0.34, rBot: 0.72, len: 5.7, phase: 5.1, weight: 0.84},
+  ];
+  const beamPivots = shaftSpecs.map((spec) => {
+    const pivot = G(beamsGroup, spec.x, archY(spec.x) - 0.08, 0.08);
+    pivot.raycast = () => {};
+    const geo = new T.CylinderGeometry(spec.rTop, spec.rBot, spec.len, 16, 1, true);
+    geo.translate(0, -spec.len * 0.5, 0);
+    const vCount = geo.attributes.position.count;
+    const beamAttr = new Float32Array(vCount * 2);
+    for (let i = 0; i < vCount; i++) {
+      beamAttr[i * 2] = spec.phase;
+      beamAttr[i * 2 + 1] = spec.weight;
+    }
+    geo.setAttribute('aBeam', new T.BufferAttribute(beamAttr, 2));
+    const mesh = new T.Mesh(geo, beamMat);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.renderOrder = 2;
+    mesh.raycast = () => {};
+    pivot.add(mesh);
+    return pivot;
+  });
+  const downAxis = new T.Vector3(0, -1, 0);
+  const localRay = new T.Vector3();
+  const invArchQuat = new T.Quaternion();
+  const alignBeams = () => {
+    beamsGroup.visible = uSunbeam.value > 0.002;
+    if (!beamsGroup.visible) return;
+    arch.updateWorldMatrix(true, false);
+    arch.getWorldQuaternion(invArchQuat).invert();
+    localRay.copy(uSunDir.value).negate().applyQuaternion(invArchQuat);
+    if (localRay.lengthSq() < 0.0001) localRay.set(0.38, -0.74, -0.55);
+    localRay.normalize();
+    localRay.y = Math.min(-0.46, Math.max(-0.86, localRay.y));
+    const horizLen = Math.hypot(localRay.x, localRay.z) || 1;
+    const targetHoriz = Math.sqrt(Math.max(0.01, 1 - localRay.y * localRay.y));
+    localRay.x *= targetHoriz / horizLen;
+    localRay.z *= targetHoriz / horizLen;
+    for (let i = 0; i < beamPivots.length; i++) {
+      beamPivots[i].quaternion.setFromUnitVectors(downAxis, localRay);
+    }
+  };
+  alignBeams();
+  anim(() => alignBeams());
 };
 
 // Crown the two turns off the cross-town lane. The arrow, clock and lamp
@@ -311,6 +429,10 @@ window.crownJunction = function (post, workshop) {
     for (const side of [-1,0,1]) {
       const shade = add(house, paper, side ? ember : lamp, side*1.36, side ? 4.3 : 4.18, side ? 0 : .29);
       shade.scale.setScalar(side ? .79 : 1.4);
+      const belfryHalo = Kit.lanternHalo(side ? 1.1 : 1.6, side ? '#ffbb72' : '#ffe59a', side * 1.3);
+      belfryHalo.position.set(0, -0.35, 0);
+      belfryHalo.raycast = () => {};
+      shade.add(belfryHalo);
       anim(t => {
         shade.rotation.z = .09*Math.sin(t*2.59+side*.78) - .077;
         shade.rotation.x = .065*Math.sin(t*1.85+side);
