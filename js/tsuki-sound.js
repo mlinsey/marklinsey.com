@@ -24,6 +24,7 @@
   let lastStepTime = -1;
   let pawFlip = 1;
   let ambActive = false;
+  let ambBuildTimer = null;
   let cricketTimer = null;
   let suspendTimer = null;
 
@@ -69,16 +70,23 @@
     }
   }
 
-  function makeNoiseBuffers(audioCtx) {
+  function getWhiteNoiseBuf(audioCtx) {
+    if (whiteNoiseBuf) return whiteNoiseBuf;
     const sr = audioCtx.sampleRate || 44100;
-    const len = Math.max(1, Math.round(sr * 2.0));
-
+    const len = Math.max(1, Math.round(sr * 0.45));
     const white = audioCtx.createBuffer(1, len, sr);
     const wd = white.getChannelData(0);
     for (let i = 0; i < len; i++) {
       wd[i] = Math.random() * 2 - 1;
     }
+    whiteNoiseBuf = white;
+    return whiteNoiseBuf;
+  }
 
+  function getPinkNoiseBuf(audioCtx) {
+    if (pinkNoiseBuf) return pinkNoiseBuf;
+    const sr = audioCtx.sampleRate || 44100;
+    const len = Math.max(1, Math.round(sr * 0.5));
     // Soft pink-ish noise with seamless loop crossfade for hillside breeze.
     const pink = audioCtx.createBuffer(1, len, sr);
     const pd = pink.getChannelData(0);
@@ -94,20 +102,19 @@
       pd[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
       b6 = w * 0.115926;
     }
-    const fade = Math.min(2048, len >> 3);
+    const fade = Math.min(1024, len >> 3);
     for (let i = 0; i < fade; i++) {
       const k = i / fade;
       pd[len - fade + i] = pd[len - fade + i] * (1 - k) + pd[i] * k;
     }
-
-    whiteNoiseBuf = white;
     pinkNoiseBuf = pink;
+    return pinkNoiseBuf;
   }
 
   function buildAmbientBed(audioCtx, dest) {
     // Layer 1: Gentle looping hillside breeze through a softly breathing bandpass filter.
     const breezeSrc = audioCtx.createBufferSource();
-    breezeSrc.buffer = pinkNoiseBuf;
+    breezeSrc.buffer = getPinkNoiseBuf(audioCtx);
     breezeSrc.loop = true;
 
     const breezeFilter = audioCtx.createBiquadFilter();
@@ -293,14 +300,41 @@
     }
   }
 
+  function clearPendingAmbientBuild() {
+    if (ambBuildTimer !== null) {
+      clearTimeout(ambBuildTimer);
+      ambBuildTimer = null;
+    }
+  }
+
+  function scheduleAmbientBuild() {
+    if (!ctx || !ambMaster || amb || ambBuildTimer !== null || muted || isHidden) return;
+    ambBuildTimer = setTimeout(() => {
+      ambBuildTimer = null;
+      if (!ctx || ctx.state === 'closed' || !ambMaster || amb || muted || isHidden) return;
+      try {
+        amb = buildAmbientBed(ctx, ambMaster);
+        applyMoodToAmbience(currentMood, 0.08);
+        const now = ctx.currentTime;
+        rampParam(ambMaster.gain, AMBIENT_TARGET_GAIN, now, 1.1);
+        ambActive = true;
+      } catch (_) {
+        amb = null;
+      }
+    }, 60);
+  }
+
   function ensureContext() {
     if (ctx && ctx.state === 'closed') {
       stopCrickets();
+      clearPendingAmbientBuild();
       ctx = null;
       master = null;
       sfxBus = null;
       ambMaster = null;
       amb = null;
+      whiteNoiseBuf = null;
+      pinkNoiseBuf = null;
       ambActive = false;
     }
     if (ctx) return true;
@@ -312,8 +346,9 @@
       ctx = new AudioCtx();
       lastPipTime = -1;
       lastStepTime = -1;
+      whiteNoiseBuf = null;
+      pinkNoiseBuf = null;
       ambActive = false;
-      makeNoiseBuffers(ctx);
 
       master = ctx.createGain();
       master.gain.value = (muted || isHidden) ? 0 : 1;
@@ -340,15 +375,18 @@
       ambMaster.gain.value = 0.0001;
       ambMaster.connect(master);
 
-      amb = buildAmbientBed(ctx, ambMaster);
-      applyMoodToAmbience(currentMood, 0.05);
+      // Defer ambient noise/oscillator graph off the synchronous click hot path.
+      scheduleAmbientBuild();
       return true;
     } catch (_) {
+      clearPendingAmbientBuild();
       ctx = null;
       master = null;
       sfxBus = null;
       ambMaster = null;
       amb = null;
+      whiteNoiseBuf = null;
+      pinkNoiseBuf = null;
       return false;
     }
   }
@@ -404,12 +442,13 @@
   }
 
   function playNoiseBurst(opts) {
-    if (!whiteNoiseBuf) return;
+    const buf = opts.pink ? getPinkNoiseBuf(ctx) : getWhiteNoiseBuf(ctx);
+    if (!buf) return;
     const now = opts.time != null ? opts.time : ctx.currentTime;
     const atk = opts.attack != null ? opts.attack : 0.004;
     const dur = Math.max(opts.duration || 0.06, atk + 0.01);
     const src = ctx.createBufferSource();
-    src.buffer = opts.pink ? pinkNoiseBuf : whiteNoiseBuf;
+    src.buffer = buf;
 
     const filter = ctx.createBiquadFilter();
     filter.type = opts.filterType || 'bandpass';
@@ -646,9 +685,13 @@
       if (!isHidden && (wasNew || wasSuspended || !ambActive)) {
         const now = ctx.currentTime;
         if (master) rampParam(master.gain, 1, now, 0.04);
-        if (ambMaster) rampParam(ambMaster.gain, AMBIENT_TARGET_GAIN, now, 1.1);
-        ambActive = true;
-        applyMoodToAmbience(currentMood, wasNew ? 0.08 : 0.4);
+        if (amb) {
+          if (ambMaster) rampParam(ambMaster.gain, AMBIENT_TARGET_GAIN, now, 1.1);
+          ambActive = true;
+          applyMoodToAmbience(currentMood, wasNew ? 0.08 : 0.4);
+        } else {
+          scheduleAmbientBuild();
+        }
       }
       return true;
     } catch (_) {
@@ -671,6 +714,7 @@
     if (muted) {
       stopCrickets();
       clearPendingSuspend();
+      clearPendingAmbientBuild();
       ambActive = false;
       if (ctx && master) {
         try {
@@ -684,8 +728,12 @@
         try {
           const now = ctx.currentTime;
           rampParam(master.gain, 1, now, 0.06);
-          if (ambMaster) rampParam(ambMaster.gain, AMBIENT_TARGET_GAIN, now, 0.8);
-          ambActive = true;
+          if (amb) {
+            if (ambMaster) rampParam(ambMaster.gain, AMBIENT_TARGET_GAIN, now, 0.8);
+            ambActive = true;
+          } else {
+            scheduleAmbientBuild();
+          }
         } catch (_) {}
       }
     }
@@ -714,6 +762,7 @@
 
     if (isHidden) {
       stopCrickets();
+      clearPendingAmbientBuild();
       ambActive = false;
       try {
         const now = ctx.currentTime;
@@ -737,9 +786,13 @@
         }
         const now = ctx.currentTime;
         if (master) rampParam(master.gain, 1, now, 0.08);
-        if (ambMaster) rampParam(ambMaster.gain, AMBIENT_TARGET_GAIN, now, 0.65);
-        ambActive = true;
-        if (currentMood === 'dusk') scheduleCrickets();
+        if (amb) {
+          if (ambMaster) rampParam(ambMaster.gain, AMBIENT_TARGET_GAIN, now, 0.65);
+          ambActive = true;
+          if (currentMood === 'dusk') scheduleCrickets();
+        } else {
+          scheduleAmbientBuild();
+        }
       } catch (_) {}
     }
   }
