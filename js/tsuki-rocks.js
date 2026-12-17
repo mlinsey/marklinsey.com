@@ -30,10 +30,11 @@ window.TsukiRocks = (() => {
       const effR = Math.hypot(lobe.rx * Math.cos(theta), lobe.rz * Math.sin(theta));
       return { u, lx, lz, theta, effR, mod: 1 };
     }
-    const rawR = Math.hypot(nx, nz);
+    const rawR = Math.sqrt(nx * nx + nz * nz);
     const mod = rMod(lobe, theta);
     const u = rawR / mod;
-    const effR = Math.hypot(lobe.rx * Math.cos(theta), lobe.rz * Math.sin(theta)) * mod;
+    const ex = lobe.rx * Math.cos(theta), ez = lobe.rz * Math.sin(theta);
+    const effR = Math.sqrt(ex * ex + ez * ez) * mod;
     return { u, lx, lz, theta, effR, mod };
   }
 
@@ -71,7 +72,7 @@ window.TsukiRocks = (() => {
     const rings = [0.24, 0.50, 0.74, 0.86, 0.96, 1.04, 1.12];
     const sectors = 16;
     const tau = Math.PI * 2;
-    const center = new T.Vector3(lobe.cx, lobeTopY(lobe, 0, 0, 0), lobe.cz);
+    const center = { x: lobe.cx, y: lobeTopY(lobe, 0, 0, 0), z: lobe.cz, gy: lobe.baseY };
 
     const grid = rings.map((u, ri) => {
       const row = [];
@@ -96,7 +97,7 @@ window.TsukiRocks = (() => {
         } else {
           wy = groundY - 0.55;
         }
-        row.push(new T.Vector3(wx, wy, wz));
+        row.push({ x: wx, y: wy, z: wz, gy: groundY });
       }
       return row;
     });
@@ -105,16 +106,20 @@ window.TsukiRocks = (() => {
     const skirtCol = new T.Color(pal.skirt);
     const rockCols = pal.rock.map(h => new T.Color(h));
     const mossCols = pal.moss.map(h => new T.Color(h));
-    const ab = new T.Vector3(), ac = new T.Vector3(), n = new T.Vector3(), tint = new T.Color();
+    const tint = new T.Color();
 
     function pushTri(a, b, c, ringIndex) {
-      ab.subVectors(b, a);
-      ac.subVectors(c, a);
-      n.crossVectors(ab, ac).normalize();
+      const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
+      const acx = c.x - a.x, acy = c.y - a.y, acz = c.z - a.z;
+      const nx = aby * acz - abz * acy;
+      const ny = abz * acx - abx * acz;
+      const nz = abx * acy - aby * acx;
+      const nLen = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      const nY = ny / nLen;
       const midX = (a.x + b.x + c.x) / 3;
       const midY = (a.y + b.y + c.y) / 3;
       const midZ = (a.z + b.z + c.z) / 3;
-      const groundY = terrain(midX, midZ);
+      const groundY = (a.gy + b.gy + c.gy) / 3;
       const elev = clamp((midY - groundY) / Math.max(0.25, lobe.topY - groundY), 0, 1);
 
       const pickIdx = Math.abs(Math.floor((Math.sin(midX * 3.1 + midZ * 2.3 + lobe.seed) * 0.5 + 0.5) * rockCols.length)) % rockCols.length;
@@ -125,9 +130,9 @@ window.TsukiRocks = (() => {
 
       // Mossy turf patches on upward-facing crown and shoulder facets.
       const mossPatch = Math.sin(midX * 1.45 + lobe.seed) * Math.cos(midZ * 1.35 - lobe.seed * 0.7);
-      if (n.y > 0.72 && ringIndex <= 3 && mossPatch > (lobe.mossThreshold ?? 0.08)) {
+      if (nY > 0.72 && ringIndex <= 3 && mossPatch > (lobe.mossThreshold ?? 0.08)) {
         const mossCol = mossCols[mossPatch > 0.45 ? 1 : 0];
-        const blend = clamp((n.y - 0.72) / 0.22, 0, 1) * clamp((mossPatch - (lobe.mossThreshold ?? 0.08)) * 1.8, 0.35, 0.92);
+        const blend = clamp((nY - 0.72) / 0.22, 0, 1) * clamp((mossPatch - (lobe.mossThreshold ?? 0.08)) * 1.8, 0.35, 0.92);
         tint.lerp(mossCol, blend);
       }
 
@@ -424,7 +429,7 @@ window.TsukiRocks = (() => {
     // Spatial hash grid (6m cells) for fast runtime surface, grass, and collision queries.
     const CELL = 6;
     const grid = new Map();
-    const cellKey = (cx, cz) => cx + ',' + cz;
+    const cellKey = (cx, cz) => (cx + 512) * 1024 + (cz + 512);
     function insertLobe(lobe) {
       const pad = lobe.maxR + 1.6;
       const minX = Math.floor((lobe.cx - pad) / CELL);

@@ -5,7 +5,10 @@ window.MillBrook = (() => {
   const water = -1.65, crossing = 25.5;
   const mid = z => -38 + (z > 42 ? 4 * Math.sin((z - 42) * .14) ** 2 : 0);
   const radius = z => 4.7 + .3 * Math.cos(z * .6) + Math.max(0, Math.min(2, (z - 46) / 4));
-  const shore = (x, z) => Math.hypot(x - mid(z), Math.max(0, 16 - z)) - radius(z);
+  const shore = (x, z) => {
+    const dx = x - mid(z), dz = z < 16 ? 16 - z : 0;
+    return Math.sqrt(dx * dx + dz * dz) - radius(z);
+  };
   const onBridge = (x, z) => Math.abs(z - crossing) < 2.45 && Math.abs(x + 38) <= 7;
   function deck(x) {
     const t = Math.min(1, Math.max(0, (x + 45) / 14));
@@ -82,13 +85,14 @@ window.MillBrook = (() => {
       stone.scale.set(size, size * (.65 + random() * .45), size * .8);
       stone.rotation.set(random() * .6, random() * 6, random() * .4);
     };
+    const colDeep = new T.Color('#339aa8'), colShallow = new T.Color('#b6f2cb'), colTmp = new T.Color();
     for (let i = 0; i <= 162; i++) {
       const z = 10 + i * .5, x = mid(z), r = radius(z);
       for (let j = -8; j <= 8; j++) {
         const u = j / 8;
         points.push(x + (r + 1) * u, water, z);
-        const c = new T.Color('#339aa8').lerp(new T.Color('#b6f2cb'), Math.pow(Math.abs(u), 2.6));
-        colors.push(c.r, c.g, c.b);
+        colTmp.copy(colDeep).lerp(colShallow, Math.pow(Math.abs(u), 2.6));
+        colors.push(colTmp.r, colTmp.g, colTmp.b);
         uvs.push(u, z / 7);
         if (j < 8 && i < 162) {
           const a = i * 17 + j + 8;
@@ -168,14 +172,15 @@ window.MillBrook = (() => {
     const sheet = new T.PlaneGeometry(1,1,50,22);
     const {position, uv} = sheet.attributes;
     const colors = [];
+    const fallA = new T.Color('#65bcca'), fallB = new T.Color('#eeffeb'), fallTmp = new T.Color();
     for (let i = 0; i < position.count; i++) {
       const u = uv.getX(i) * 2 - 1, t = 1 - uv.getY(i);
       const lip = 3.42 - 1.14 * Math.abs(u) + .09 * Math.sin(u*12);
       const vein = .5 + .32 * Math.cos(19*u) + .18 * Math.sin(44*u);
       position.setXYZ(i, u * (1.92 + t * .49), lip + (water - lip) * t*t,
         12.1 + 4.72 * t + .35 * vein);
-      const tint = new T.Color('#65bcca').lerp(new T.Color('#eeffeb'), .72 * vein + .26 * t*t);
-      colors.push(tint.r,tint.g,tint.b);
+      fallTmp.copy(fallA).lerp(fallB, .72 * vein + .26 * t*t);
+      colors.push(fallTmp.r,fallTmp.g,fallTmp.b);
     }
     sheet.setAttribute('color', new T.Float32BufferAttribute(colors,3));
     const [canvas, ink] = Play.kit.canvasOf(256,512);
@@ -215,6 +220,7 @@ window.MillBrook = (() => {
     const time = {value:0};
     const swimmers = ducks.map(() => new T.Vector4());
     const surface = new T.MeshLambertMaterial({emissive:'#092023'});
+    surface.customProgramCacheKey = () => 'mill-pond';
     surface.onBeforeCompile = shader => {
       shader.uniforms.lakeTime = time;
       shader.uniforms.ducks = {value:swimmers};

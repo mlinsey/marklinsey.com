@@ -28,6 +28,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.debug.checkShaderErrors = false;
   if (!T.ShaderChunk.tonemapping_pars_fragment.includes('ACESFilmicToneMapping( lin )')) {
     T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace(
       'vec3 CustomToneMapping( vec3 color ) { return color; }',
@@ -40,6 +41,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
   renderer.toneMapping = T.CustomToneMapping;
   renderer.toneMappingExposure = 1.02;
+
+  // Kick off GLB parsing & actor prep in parallel with terrain construction.
+  const modelsPromise = Promise.all([window.loadTsukiActor(K, reducedMotion), props.load()]);
 
   // ---------- the lie of the land ----------
 
@@ -121,47 +125,98 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     [20.5, 31.5, 4.4, 3.8, 0.68, 0.80, 28.3],
     [-19.5, 34.0, 4.2, 3.6, 0.62, -0.70, 29.6],
     [-29.0, 17.5, 4.6, 4.0, 0.65, 0.50, 30.9],
-  ].map(([x, z, rx, rz, h, yaw, seed]) => ({
-    x, z, rx, rz, h, cos: Math.cos(yaw), sin: Math.sin(yaw), seed,
-  }));
+  ].map(([x, z, rx, rz, h, yaw, seed]) => {
+    const maxR = Math.max(rx, rz) * 1.22;
+    return {
+      x, z, rx, rz, invRx: 1 / rx, invRz: 1 / rz, maxR2: maxR * maxR,
+      h, cos: Math.cos(yaw), sin: Math.sin(yaw), seed,
+    };
+  });
   let rocks = null;
+  const smoothDistSq = (dx, dz, a, b, a2, b2, invSpan) => {
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= b2) return 1;
+    if (d2 <= a2) return 0;
+    const t = (Math.sqrt(d2) - a) * invSpan;
+    return t * t * (3 - 2 * t);
+  };
   function flatMask(x, z) {
-    let m = smooth(9.6, 14.0, Math.hypot(x, z));
-    m *= smooth(7.5, 11.5, Math.hypot(x - entrance.x, z - entrance.z));
-    m *= smooth(4.0, 7.5, Math.hypot(x - startSpot.x, z - startSpot.z));
-    m *= smooth(4.2, 8.0, Math.hypot(x - POND.x, z - POND.z));
-    m *= smooth(9.8, 14.0, Math.hypot(x - WORK.x, z - WORK.z));
-    m *= smooth(6.5, 10.5, Math.hypot(x + 47, z - 36));
-    m *= smooth(8.5, 13.5, Math.hypot(x + 2, z - windmillZ));
-    const westLanding = Math.hypot(Math.max(0, Math.abs(x + 47) - 4), Math.max(0, Math.abs(z - 25.5) - 2.5));
-    const eastLanding = Math.hypot(Math.max(0, Math.abs(x + 30) - 3), Math.max(0, Math.abs(z - 25.5) - 2.5));
-    m *= smooth(0, 4.5, westLanding) * smooth(0, 4.5, eastLanding);
+    let m = smoothDistSq(x, z, 9.6, 14.0, 92.16, 196.0, 1 / 4.4);
+    if (m <= 0.0001) return 0;
+    m *= smoothDistSq(x - entrance.x, z - entrance.z, 7.5, 11.5, 56.25, 132.25, 1 / 4.0);
+    if (m <= 0.0001) return 0;
+    m *= smoothDistSq(x - startSpot.x, z - startSpot.z, 4.0, 7.5, 16.0, 56.25, 1 / 3.5);
+    if (m <= 0.0001) return 0;
+    m *= smoothDistSq(x - POND.x, z - POND.z, 4.2, 8.0, 17.64, 64.0, 1 / 3.8);
+    if (m <= 0.0001) return 0;
+    m *= smoothDistSq(x - WORK.x, z - WORK.z, 9.8, 14.0, 96.04, 196.0, 1 / 4.2);
+    if (m <= 0.0001) return 0;
+    m *= smoothDistSq(x + 47, z - 36, 6.5, 10.5, 42.25, 110.25, 1 / 4.0);
+    if (m <= 0.0001) return 0;
+    m *= smoothDistSq(x + 2, z - windmillZ, 8.5, 13.5, 72.25, 182.25, 1 / 5.0);
+    if (m <= 0.0001) return 0;
+    const wlx = Math.abs(x + 47) - 4, wlz = Math.abs(z - 25.5) - 2.5;
+    if (wlx < 4.5 && wlz < 4.5) {
+      const ox = wlx > 0 ? wlx : 0, oz = wlz > 0 ? wlz : 0;
+      const d2 = ox * ox + oz * oz;
+      if (d2 <= 0) return 0;
+      if (d2 < 20.25) {
+        const t = Math.sqrt(d2) / 4.5;
+        m *= t * t * (3 - 2 * t);
+        if (m <= 0.0001) return 0;
+      }
+    }
+    const elx = Math.abs(x + 30) - 3;
+    if (elx < 4.5 && wlz < 4.5) {
+      const ox = elx > 0 ? elx : 0, oz = wlz > 0 ? wlz : 0;
+      const d2 = ox * ox + oz * oz;
+      if (d2 <= 0) return 0;
+      if (d2 < 20.25) {
+        const t = Math.sqrt(d2) / 4.5;
+        m *= t * t * (3 - 2 * t);
+        if (m <= 0.0001) return 0;
+      }
+    }
     // Keep the mobile south-tap corridor gently low so the far southern meadow stays visible.
-    const southCorridor = Math.hypot(Math.max(0, Math.abs(x + 5.0) - 3.5), Math.max(0, Math.abs(z - 35.0) - 10.0));
-    m *= 0.22 + 0.78 * smooth(0, 4.5, southCorridor);
+    const scx = Math.abs(x + 5.0) - 3.5, scz = Math.abs(z - 35.0) - 10.0;
+    if (scx < 4.5 && scz < 4.5) {
+      const ox = scx > 0 ? scx : 0, oz = scz > 0 ? scz : 0;
+      const d2 = ox * ox + oz * oz;
+      if (d2 < 20.25) {
+        const t = Math.sqrt(d2) / 4.5;
+        m *= 0.22 + 0.78 * t * t * (3 - 2 * t);
+      }
+    }
     if (m <= 0.0001) return 0;
     for (let i = 0; i < marks.length; i++) {
       const mk = marks[i];
       const dx = x - mk.x, dz = z - mk.z;
       const across = dx * mk.nz - dz * mk.nx;
       const along = dx * mk.nx + dz * mk.nz;
-      const dist = Math.hypot(Math.max(0, Math.abs(across) - 10.6), Math.max(0, Math.max(-7.6 - along, along - 13.6)));
-      m *= smooth(0, 4.5, dist);
+      const ax = Math.abs(across) - 10.6;
+      if (ax >= 4.5) continue;
+      const al = along < -7.6 ? -7.6 - along : along > 13.6 ? along - 13.6 : 0;
+      if (al >= 4.5) continue;
+      if (ax <= 0 && al <= 0) return 0;
+      const ox = ax > 0 ? ax : 0;
+      const d2 = ox * ox + al * al;
+      if (d2 >= 20.25) continue;
+      const t = Math.sqrt(d2) / 4.5;
+      m *= t * t * (3 - 2 * t);
       if (m <= 0.0001) return 0;
     }
     return m;
   }
-  function hillDelta(x, z) {
+  function hillDeltaAt(x, z, te, shore) {
     if (!marks.length) return 0;
-    const mask = flatMask(x, z);
-    if (mask <= 0.0001) return 0;
-    const te = townEdge(x, z);
     const inside = 1 - smooth(0.95, 1.02, te);
     if (inside <= 0.0001) return 0;
-    const shoreFade = smooth(1.5, 6.5, brook.shore(x, z));
+    const shoreFade = smooth(1.5, 6.5, shore);
     if (shoreFade <= 0.0001) return 0;
+    const mask = flatMask(x, z);
+    if (mask <= 0.0001) return 0;
     const crossRoad = (x > -76 && x < 76) ? smooth(2.6, 5.8, Math.abs(z - 25.5)) : 1;
-    const roadFactor = crossRoad * (0.18 + 0.82 * smooth(1.4, 5.0, toPath(x, z)));
+    const roadFactor = crossRoad * (0.18 + 0.82 * smooth(1.4, 5.0, toPathNear(x, z)));
     if (roadFactor <= 0.0001) return 0;
     let sum = 0.34 * Math.sin(x * 0.14 + z * 0.09)
       + 0.24 * Math.cos(x * 0.08 - z * 0.16 + 1.1)
@@ -169,16 +224,19 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     for (let i = 0; i < LITTLE_HILLS.length; i++) {
       const hill = LITTLE_HILLS[i];
       const dx = x - hill.x, dz = z - hill.z;
-      const maxR = Math.max(hill.rx, hill.rz) * 1.22;
-      if (dx * dx + dz * dz >= maxR * maxR) continue;
+      if (dx * dx + dz * dz >= hill.maxR2) continue;
       const lx = dx * hill.cos + dz * hill.sin;
       const lz = -dx * hill.sin + dz * hill.cos;
-      const a = Math.atan2(lz / hill.rz, lx / hill.rx);
+      const nx = lx * hill.invRx, nz = lz * hill.invRz;
+      const a = Math.atan2(nz, nx);
       const warp = 1 + 0.13 * Math.sin(2 * a + hill.seed) + 0.07 * Math.cos(3 * a - hill.seed);
-      const u = Math.hypot(lx / hill.rx, lz / hill.rz) / warp;
-      if (u < 1) sum += hill.h * (1 - smooth(0, 1, u));
+      const u = Math.sqrt(nx * nx + nz * nz) / warp;
+      if (u < 1) sum += hill.h * (1 - u * u * (3 - 2 * u));
     }
     return sum * mask * roadFactor * shoreFade * inside;
+  }
+  function hillDelta(x, z) {
+    return hillDeltaAt(x, z, townEdge(x, z), brook.shore(x, z));
   }
   function terrain(x, z) {
     // The broad terraces are level under every plot. Little walkable hills and
@@ -308,76 +366,257 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     return (x,z) => reach(x,z) / distance;
   }
   const west = corner(-.4), east = corner(.72);
-  function townEdge(x,z) {
-    const round = ((x / town.rx) ** 6 + ((z - town.z) / town.rz) ** 6) ** (1 / 6);
-    return Math.max(round, west(x,z), east(x,z));
+  const invTownRx = 1 / town.rx, invTownRz = 1 / town.rz;
+  function townEdge(x, z) {
+    const ux = x * invTownRx, uz = (z - town.z) * invTownRz;
+    const ux2 = ux * ux, uz2 = uz * uz;
+    const round = Math.pow(ux2 * ux2 * ux2 + uz2 * uz2 * uz2, 1 / 6);
+    const w = west(x, z), e = east(x, z);
+    return round > w ? (round > e ? round : e) : (w > e ? w : e);
   }
-  const toPath = (x, z) => {
-    let best = Infinity;
-    for (const [ax, az, bx, bz] of PATHS) {
-      const t = clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1);
-      best = Math.min(best, Math.hypot(x - (ax + (bx - ax) * t), z - (az + (bz - az) * t)));
+  const PATH_SEGS = PATHS.map(([ax, az, bx, bz]) => {
+    const dx = bx - ax, dz = bz - az;
+    return {
+      ax, az, dx, dz, invLenSq: 1 / (dx * dx + dz * dz),
+      minX: ax < bx ? ax : bx, maxX: ax > bx ? ax : bx,
+      minZ: az < bz ? az : bz, maxZ: az > bz ? az : bz,
+    };
+  });
+  // Spatial grid for bounded path-distance queries (<= 5.5m) used by terrain, hills, and meadow.
+  const toPathNear = (() => {
+    const CELL = 8, PAD = 5.5;
+    const grid = new Map();
+    for (let i = 0; i < PATH_SEGS.length; i++) {
+      const s = PATH_SEGS[i];
+      const minX = Math.floor((s.minX - PAD) / CELL), maxX = Math.floor((s.maxX + PAD) / CELL);
+      const minZ = Math.floor((s.minZ - PAD) / CELL), maxZ = Math.floor((s.maxZ + PAD) / CELL);
+      for (let gx = minX; gx <= maxX; gx++) {
+        for (let gz = minZ; gz <= maxZ; gz++) {
+          const key = (gx + 512) * 1024 + (gz + 512);
+          let bucket = grid.get(key);
+          if (!bucket) { bucket = []; grid.set(key, bucket); }
+          bucket.push(s);
+        }
+      }
     }
-    return best;
+    return (x, z) => {
+      const bucket = grid.get((Math.floor(x / CELL) + 512) * 1024 + (Math.floor(z / CELL) + 512));
+      if (!bucket) return 6;
+      let bestSq = 36;
+      for (let i = 0; i < bucket.length; i++) {
+        const s = bucket[i];
+        const ex = x < s.minX ? s.minX - x : x > s.maxX ? x - s.maxX : 0;
+        const ez = z < s.minZ ? s.minZ - z : z > s.maxZ ? z - s.maxZ : 0;
+        if (ex * ex + ez * ez >= bestSq) continue;
+        let t = ((x - s.ax) * s.dx + (z - s.az) * s.dz) * s.invLenSq;
+        if (t < 0) t = 0; else if (t > 1) t = 1;
+        const px = x - (s.ax + s.dx * t);
+        const pz = z - (s.az + s.dz * t);
+        const dSq = px * px + pz * pz;
+        if (dSq < bestSq) bestSq = dSq;
+      }
+      return Math.sqrt(bestSq);
+    };
+  })();
+  const toPath = (x, z) => {
+    let bestSq = Infinity;
+    for (let i = 0; i < PATH_SEGS.length; i++) {
+      const s = PATH_SEGS[i];
+      const ex = x < s.minX ? s.minX - x : x > s.maxX ? x - s.maxX : 0;
+      const ez = z < s.minZ ? s.minZ - z : z > s.maxZ ? z - s.maxZ : 0;
+      if (ex * ex + ez * ez >= bestSq) continue;
+      let t = ((x - s.ax) * s.dx + (z - s.az) * s.dz) * s.invLenSq;
+      if (t < 0) t = 0; else if (t > 1) t = 1;
+      const px = x - (s.ax + s.dx * t);
+      const pz = z - (s.az + s.dz * t);
+      const dSq = px * px + pz * pz;
+      if (dSq < bestSq) bestSq = dSq;
+    }
+    return Math.sqrt(bestSq);
   };
   let pickTerrain;
+  let terrainGridHeight = terrain;
+  let terrainGridNormal = (x, z, out) => out.set(
+    terrain(x - 0.35, z) - terrain(x + 0.35, z), 0.7,
+    terrain(x, z - 0.35) - terrain(x, z + 0.35),
+  ).normalize();
+  const fastHeight = (x, z) => {
+    const g = brook.onBridge(x, z) ? brook.deck(x) : terrainGridHeight(x, z);
+    const r = rocks ? rocks.topAt(x, z) : -Infinity;
+    return g > r ? g : r;
+  };
   const bridge = brook.build(streets);
   rocks = window.TsukiRocks.build(scene, terrain, {
     marks, plots, toPath, brook, townEdge, edge, solids,
     POND, WORK, OLD, entrance, startPose: startSpot, FACTS, windmillZ,
   });
   {
-    const geo = new T.PlaneGeometry(350, EDGE.rz * 2.42, 340, Math.max(260, Math.ceil(EDGE.rz * 2.48)));
+    const segX = 340, segZ = Math.max(260, Math.ceil(EDGE.rz * 2.48));
+    const geo = new T.PlaneGeometry(350, EDGE.rz * 2.42, segX, segZ);
     geo.rotateX(-Math.PI / 2);
     geo.translate(EDGE.x, 0, EDGE.z);
     const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
+    const posArr = pos.array;
+    const count = pos.count;
+    const hillDeltas = new Float32Array(count);
+    const shores = new Float32Array(count);
+    const edges = new Float32Array(count);
+    const gridY = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
       // Spend extra columns on the banks and the narrow bridge abutments.
-      let x = pos.getX(i);
+      const idx = i * 3;
+      let x = posArr[idx];
       if (x < -67) x = -171 + (x + 171) * 124 / 104;
       else if (x < -7) x = -47 + (x + 67) / 3;
       else x = -27 + (x + 7) * 206 / 186;
-      pos.setX(i, x);
-      const z = pos.getZ(i);
-      pos.setY(i, terrain(x, z));
+      posArr[idx] = x;
+      const z = posArr[idx + 2];
+      const te = townEdge(x, z);
+      const e = edge(x, z);
+      const shore = brook.shore(x, z);
+      const hd = hillDeltaAt(x, z, te, shore);
+      hillDeltas[i] = hd;
+      edges[i] = e;
+      shores[i] = shore;
+      let y = 2.2 * smooth(32, 42, x) - 1.3 * (1 - smooth(-43, -33, x));
+      const wdx = x + 2, wdz = z - windmillZ;
+      const wd2 = wdx * wdx + wdz * wdz;
+      if (wd2 < 64) y += 3.4 * (1 - smooth(1.8, 8, Math.sqrt(wd2)));
+      y += hd;
+      if (shore > 0) {
+        let extra = 0;
+        if (te > .98 && e > .72) {
+          const hills = smooth(.98, 1.16, te) * smooth(.72, .94, e) * Math.max(smooth(29, 48, Math.abs(z)), smooth(108, 126, Math.abs(x)));
+          if (hills > 0) extra += hills * (6 + 3.4 * Math.cos(x * .115 + z * .08) + 2.2 * Math.sin(z * .21));
+        }
+        if (z > 43 && e < .86) {
+          extra += smooth(43, 65, z) * (3 + Math.sin(x * .15) * 2) * (1 - smooth(.74, .86, e));
+        }
+        if (extra !== 0) y += smooth(0, 15, shore) * extra;
+      }
+      if (shore < .3) y -= (y + 2.6) * (1 - smooth(-1, .3, shore));
+      if (e > 1) y -= Math.min(16, (e - 1) * 70);
+      posArr[idx + 1] = y;
+      gridY[i] = y;
     }
+    pos.needsUpdate = true;
     geo.computeVertexNormals();
     const norm = geo.attributes.normal;
-    const colors = [], paving = [];
-    const c = new T.Color();
-    const tint = (hex, t) => c.lerp(new T.Color(hex), clamp(t, 0, 1));
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i);
-      const hd = hillDelta(x, z);
+    const normArr = norm.array;
+    const cols1 = segX + 1;
+    const gridX = new Float32Array(cols1);
+    for (let c = 0; c <= segX; c++) gridX[c] = posArr[c * 3];
+    const xMin = EDGE.x - 175, invStepX = segX / 350;
+    const zMin = EDGE.z - EDGE.rz * 1.21, invStepZ = segZ / (EDGE.rz * 2.42);
+    terrainGridHeight = (x, z) => {
+      const x0 = x < -47 ? -171 + (x + 171) * (104 / 124)
+        : x < -27 ? -67 + (x + 47) * 3
+        : -7 + (x + 27) * (186 / 206);
+      const cf = (x0 - xMin) * invStepX;
+      const rf = (z - zMin) * invStepZ;
+      if (cf < 0 || cf >= segX || rf < 0 || rf >= segZ) return terrain(x, z);
+      const c = cf | 0, r = rf | 0;
+      const tx = (x - gridX[c]) / (gridX[c + 1] - gridX[c]);
+      const tz = rf - r;
+      const i00 = r * cols1 + c, i10 = i00 + cols1;
+      const y0 = gridY[i00] + (gridY[i00 + 1] - gridY[i00]) * tx;
+      const y1 = gridY[i10] + (gridY[i10 + 1] - gridY[i10]) * tx;
+      return y0 + (y1 - y0) * tz;
+    };
+    terrainGridNormal = (x, z, out) => {
+      const x0 = x < -47 ? -171 + (x + 171) * (104 / 124)
+        : x < -27 ? -67 + (x + 47) * 3
+        : -7 + (x + 27) * (186 / 206);
+      const cf = (x0 - xMin) * invStepX;
+      const rf = (z - zMin) * invStepZ;
+      if (cf < 0 || cf >= segX || rf < 0 || rf >= segZ) {
+        return out.set(terrain(x - 0.35, z) - terrain(x + 0.35, z), 0.7,
+          terrain(x, z - 0.35) - terrain(x, z + 0.35)).normalize();
+      }
+      const c = cf | 0, r = rf | 0;
+      const tx = (x - gridX[c]) / (gridX[c + 1] - gridX[c]);
+      const tz = rf - r;
+      const i00 = (r * cols1 + c) * 3, i01 = i00 + 3;
+      const i10 = i00 + cols1 * 3, i11 = i10 + 3;
+      const w00 = (1 - tx) * (1 - tz), w01 = tx * (1 - tz), w10 = (1 - tx) * tz, w11 = tx * tz;
+      return out.set(
+        normArr[i00] * w00 + normArr[i01] * w01 + normArr[i10] * w10 + normArr[i11] * w11,
+        normArr[i00 + 1] * w00 + normArr[i01 + 1] * w01 + normArr[i10 + 1] * w10 + normArr[i11 + 1] * w11,
+        normArr[i00 + 2] * w00 + normArr[i01 + 2] * w01 + normArr[i10 + 2] * w10 + normArr[i11 + 2] * w11,
+      ).normalize();
+    };
+
+    const colors = new Float32Array(count * 3);
+    const paving = new Float32Array(count);
+    const colBase = new T.Color('#559559');
+    const colMeadow = new T.Color('#aabf54');
+    const colWash = new T.Color('#b6ca67');
+    const colHillSun = new T.Color('#c5d66b');
+    const colHillHollow = new T.Color('#4c8356');
+    const colEdge = new T.Color('#62894f');
+    const colWest = new T.Color('#599971');
+    const colEast = new T.Color('#e7b35d');
+    const colOld = new T.Color('#4f9a60');
+    const colLoam = new T.Color('#9d835d');
+    const colRockSoil = new T.Color('#7b7a5a');
+    const colPath = new T.Color('#edd3a9');
+    const colSq = new T.Color('#c8bb99');
+    const colWork = new T.Color('#d2bc98');
+    const colPond = new T.Color('#3f8f9a');
+    const colCliff1 = new T.Color('#a9825f');
+    const colCliff2 = new T.Color('#6f5548');
+    let cr, cg, cb;
+    const tint = (col, t) => {
+      if (t <= 0) return;
+      if (t >= 1) { cr = col.r; cg = col.g; cb = col.b; return; }
+      cr += (col.r - cr) * t;
+      cg += (col.g - cg) * t;
+      cb += (col.b - cb) * t;
+    };
+    const pondOuter2 = (POND.r + 0.3) * (POND.r + 0.3);
+    for (let i = 0; i < count; i++) {
+      const idx = i * 3;
+      const x = posArr[idx], z = posArr[idx + 2];
+      const hd = hillDeltas[i];
+      const e = edges[i];
       const n = 0.5 + 0.5 * Math.sin(x * 0.9 + Math.sin(z * 0.7) * 2) * Math.cos(z * 0.8);
-      c.set('#559559').lerp(new T.Color('#aabf54'), n);
-      tint('#b6ca67', .36 + .22 * Math.sin(.23 * z + x * .11));
+      cr = colBase.r + (colMeadow.r - colBase.r) * n;
+      cg = colBase.g + (colMeadow.g - colBase.g) * n;
+      cb = colBase.b + (colMeadow.b - colBase.b) * n;
+      tint(colWash, .36 + .22 * Math.sin(.23 * z + x * .11));
       // Sunlit hilltop glow and cool hollow depth give rolling hills crisp 3D read.
-      if (hd > 0.05) tint('#c5d66b', smooth(0.05, 1.85, hd) * 0.34);
-      else if (hd < -0.05) tint('#4c8356', smooth(0.05, 0.75, -hd) * 0.36);
-      tint('#62894f', .54 * smooth(.64, .82, edge(x,z)));
-      tint('#599971', .47 * (1 - smooth(-55, -30, x)));
-      tint('#e7b35d', .46 * smooth(40, 68, x));
-      tint('#4f9a60', 1 - smooth(5, 12, Math.hypot(x - OLD.x, z - OLD.z)));
+      if (hd > 0.05) tint(colHillSun, smooth(0.05, 1.85, hd) * 0.34);
+      else if (hd < -0.05) tint(colHillHollow, smooth(0.05, 0.75, -hd) * 0.36);
+      if (e > .64) tint(colEdge, .54 * smooth(.64, .82, e));
+      if (x < -30) tint(colWest, .47 * (1 - smooth(-55, -30, x)));
+      if (x > 40) tint(colEast, .46 * smooth(40, 68, x));
+      const odx = x - OLD.x, odz = z - OLD.z;
+      if (odx * odx + odz * odz < 144) tint(colOld, 1 - smooth(5, 12, Math.sqrt(odx * odx + odz * odz)));
       // Steeper hillsides show warm earthy loam peeking through the turf.
-      const steep = 1 - smooth(0.84, 0.955, norm.getY(i));
-      if (steep > 0.01 && brook.shore(x, z) > 0.5) tint('#9d835d', steep * 0.42);
+      const steep = 1 - smooth(0.84, 0.955, normArr[idx + 1]);
+      if (steep > 0.01 && shores[i] > 0.5) tint(colLoam, steep * 0.42);
       // Mossy earth under and around climbable rock bases seats boulders into the soil.
       const rockSoil = rocks.isNearBase(x, z);
-      if (rockSoil > 0.01) tint('#7b7a5a', rockSoil * 0.58);
-      const lane = toPath(x,z) + .26 * Math.sin(x * 1.7 + z);
-      paving.push(1 - smooth(.95,2.3,lane));
-      tint('#edd3a9', (1 - smooth(1.65,2.8,lane)) * .96);
-      tint('#c8bb99', (1 - smooth(13.2, 14.4, Math.hypot(x, z))) * 0.85);
-      tint('#d2bc98', 1 - smooth(10.2, 11.4, Math.hypot(x - WORK.x, z - WORK.z)));
-      tint('#3f8f9a', 1 - smooth(POND.r - 0.4, POND.r + 0.3, Math.hypot(x - POND.x, z - POND.z)));
-      const e = edge(x, z);
-      tint('#a9825f', smooth(0.985, 1.02, e));
-      tint('#6f5548', smooth(1.03, 1.2, e));
-      colors.push(c.r, c.g, c.b);
+      if (rockSoil > 0.01) tint(colRockSoil, rockSoil * 0.58);
+      const pathD = toPathNear(x, z);
+      if (pathD < 3.1) {
+        const lane = pathD + .26 * Math.sin(x * 1.7 + z);
+        paving[i] = 1 - smooth(.95, 2.3, lane);
+        if (lane < 2.8) tint(colPath, (1 - smooth(1.65, 2.8, lane)) * .96);
+      }
+      if (x * x + z * z < 207.36) tint(colSq, (1 - smooth(13.2, 14.4, Math.sqrt(x * x + z * z))) * 0.85);
+      const wdx = x - WORK.x, wdz = z - WORK.z;
+      if (wdx * wdx + wdz * wdz < 129.96) tint(colWork, 1 - smooth(10.2, 11.4, Math.sqrt(wdx * wdx + wdz * wdz)));
+      const pdx = x - POND.x, pdz = z - POND.z;
+      if (pdx * pdx + pdz * pdz < pondOuter2) tint(colPond, 1 - smooth(POND.r - 0.4, POND.r + 0.3, Math.sqrt(pdx * pdx + pdz * pdz)));
+      if (e > 0.985) tint(colCliff1, smooth(0.985, 1.02, e));
+      if (e > 1.03) tint(colCliff2, smooth(1.03, 1.2, e));
+      colors[idx] = cr;
+      colors[idx + 1] = cg;
+      colors[idx + 2] = cb;
     }
-    geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-    geo.setAttribute('paving', new T.Float32BufferAttribute(paving, 1));
+    geo.setAttribute('color', new T.BufferAttribute(colors, 3));
+    geo.setAttribute('paving', new T.BufferAttribute(paving, 1));
     const [tc, tg] = canvasOf(256, 256);
     tg.fillStyle = '#f0f1e7';
     tg.fillRect(0, 0, 256, 256);
@@ -582,7 +821,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
 
   // Load both libraries together before building the walkable scene.
-  const [actor] = await Promise.all([window.loadTsukiActor(K, reducedMotion), props.load()]);
+  const [actor] = await modelsPromise;
 
   // ---------- the project grounds ----------
 
@@ -829,42 +1068,96 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   tree(-2.3, 30.7, 1.35, false);
   anim((t) => crowns.forEach(({node: c}, i) => { c.rotation.z = Math.sin(t * 0.9 + i) * 0.03; c.rotation.x = Math.cos(t * 0.7 + i * 2) * 0.03; }));
 
-  const meadow = (x, z) => brook.shore(x, z) > .5 && Math.abs((x - entrance.x) * Math.cos(entrance.heading)
-    + (z - entrance.z) * Math.sin(entrance.heading)) + Math.max(0, Math.hypot(x, z - 21) - 9) > 2 &&
-    toPath(x, z) > 2 && Math.hypot(x, z) > 9.8 && Math.hypot(x - WORK.x, z - WORK.z) > 11.5 &&
-    !rocks.covers(x, z, 0.14) &&
-    !solids.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + 0.5) && !marks.some((m) => Math.hypot(m.sx - x, m.sz - z) < 3.4) && !marks.some(m => plots.contains(m, x, z));
-  const verge = window.TsukiStonework.fence(scene, town, townEdge, height);
-  window.TsukiGarden.borders(scene, height, entrance, PATHS, meadow, verge, rocks);
+  // Spatial hash for static solids during roadside border and meadow scatter checks.
+  const meadowSolidsHit = (() => {
+    const CELL = 6;
+    const grid = new Map();
+    for (let i = 0; i < solids.length; i++) {
+      const s = solids[i];
+      const pad = s.r + 0.5;
+      const minX = Math.floor((s.x - pad) / CELL), maxX = Math.floor((s.x + pad) / CELL);
+      const minZ = Math.floor((s.z - pad) / CELL), maxZ = Math.floor((s.z + pad) / CELL);
+      for (let gx = minX; gx <= maxX; gx++) {
+        for (let gz = minZ; gz <= maxZ; gz++) {
+          const key = (gx + 512) * 1024 + (gz + 512);
+          let bucket = grid.get(key);
+          if (!bucket) { bucket = []; grid.set(key, bucket); }
+          bucket.push(s);
+        }
+      }
+    }
+    return (x, z) => {
+      const bucket = grid.get((Math.floor(x / CELL) + 512) * 1024 + (Math.floor(z / CELL) + 512));
+      if (!bucket) return false;
+      for (let i = 0; i < bucket.length; i++) {
+        const s = bucket[i];
+        const dx = s.x - x, dz = s.z - z;
+        const lim = s.r + 0.5;
+        if (dx * dx + dz * dz < lim * lim) return true;
+      }
+      return false;
+    };
+  })();
+  const entCos = Math.cos(entrance.heading), entSin = Math.sin(entrance.heading);
+  const meadow = (x, z) => {
+    if (x * x + z * z <= 96.04) return false;
+    const wx = x - WORK.x, wz = z - WORK.z;
+    if (wx * wx + wz * wz <= 132.25) return false;
+    const edz = z - 21;
+    if (Math.abs((x - entrance.x) * entCos + (z - entrance.z) * entSin)
+      + Math.max(0, Math.sqrt(x * x + edz * edz) - 9) <= 2) return false;
+    if (brook.shore(x, z) <= .5) return false;
+    for (let i = 0; i < marks.length; i++) {
+      const m = marks[i];
+      if (plots.contains(m, x, z)) return false;
+      const dx = m.sx - x, dz = m.sz - z;
+      if (dx * dx + dz * dz < 11.56) return false;
+    }
+    if (rocks.covers(x, z, 0.14)) return false;
+    if (meadowSolidsHit(x, z)) return false;
+    return toPathNear(x, z) > 2;
+  };
+  const verge = window.TsukiStonework.fence(scene, town, townEdge, fastHeight);
+  window.TsukiGarden.borders(scene, fastHeight, entrance, PATHS, meadow, verge, rocks, terrainGridNormal);
   const flowerSpots = [];
   {
     const gUp = new T.Vector3(0, 1, 0), gN = new T.Vector3();
+    const gPos = new T.Vector3(), gScale = new T.Vector3();
     const gTilt = new T.Quaternion(), gSpin = new T.Quaternion();
-    const composeTuft = (x, z, s, tall, lift, tiltWeight) => {
-      const m = new T.Matrix4();
-      const y = terrain(x, z);
-      gN.set(terrain(x - 0.35, z) - terrain(x + 0.35, z), 0.7,
-        terrain(x, z - 0.35) - terrain(x, z + 0.35)).normalize();
+    const gMat = new T.Matrix4();
+    const writeTuft = (out, offset, x, z, s, tall, lift, tiltWeight) => {
+      const y = terrainGridHeight(x, z);
+      terrainGridNormal(x, z, gN);
       gN.lerp(gUp, 1 - tiltWeight).normalize();
       gTilt.setFromUnitVectors(gUp, gN);
       gSpin.setFromAxisAngle(gUp, rand() * 6.283);
       const sink = tiltWeight > 0 ? -0.035 * (1 + (1 - gN.y) * 4) : 0;
-      m.compose(new T.Vector3(x, y + lift * s + sink, z), gTilt.multiply(gSpin), new T.Vector3(s, s * tall, s));
-      return m;
+      gPos.set(x, y + lift * s + sink, z);
+      gScale.set(s, s * tall, s);
+      gMat.compose(gPos, gTilt.multiply(gSpin), gScale);
+      out.set(gMat.elements, offset);
     };
-    const scatter = (geo, material, count, test, lift, tall = 1, keep, cast = true, bounds = EDGE, tiltWeight = 0.65, extra = null) => {
-      const matrices = extra ? [...extra] : [];
-      for (let i = 0; i < count * 35 && matrices.length < count + (extra ? extra.length : 0); i++) {
+    const scatter = (geo, material, count, test, lift, tall = 1, keep, cast = true, bounds = EDGE, tiltWeight = 0.65, extra = null, extraCount = 0) => {
+      const totalCap = count + extraCount;
+      const mats = new Float32Array(totalCap * 16);
+      let n = 0;
+      if (extra && extraCount > 0) {
+        mats.set(extra.subarray(0, extraCount * 16), 0);
+        n = extraCount;
+      }
+      for (let i = 0; i < count * 35 && n < totalCap; i++) {
         const x = bounds.x + (rand() * 2 - 1) * bounds.rx;
         const z = bounds.z + (rand() * 2 - 1) * bounds.rz;
         if (edge(x, z) > 0.95 || !test(x, z)) continue;
         const s = 0.75 + rand() * 0.62;
-        matrices.push(composeTuft(x, z, s, tall, lift, tiltWeight));
+        writeTuft(mats, n * 16, x, z, s, tall, lift, tiltWeight);
+        n++;
         if (keep) keep.push({ x, z });
       }
-      if (matrices.length > 500) return window.TsukiGarden.plantPatches(scene, geo, material, matrices, 'Meadow');
-      const mesh = new T.InstancedMesh(geo, material, matrices.length);
-      matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
+      if (n > 500) return window.TsukiGarden.plantPatchesFlat(scene, geo, material, mats, n, 'Meadow');
+      const mesh = new T.InstancedMesh(geo, material, n);
+      mesh.instanceMatrix.array.set(mats.subarray(0, n * 16));
+      mesh.instanceMatrix.needsUpdate = true;
       mesh.castShadow = cast;
       mesh.receiveShadow = true;
       scene.add(mesh);
@@ -876,7 +1169,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       scatter(window.TsukiGarden.plantGeometry(color), plants, 350, walkableMeadow, 0, 1, flowerSpots, false, town, 0.6);
     }
     // Lush ring of tufts hugging the outer earth skirts of every climbable rock.
-    const rockEdgeTufts = [];
+    let rockLobeCount = 0;
+    for (let i = 0; i < rocks.lobes.length; i++) if (!rocks.lobes[i].isSlab) rockLobeCount++;
+    const rockEdgeMats = new Float32Array(rockLobeCount * 14 * 16);
+    let rockEdgeCount = 0;
     for (const lobe of rocks.lobes) {
       if (lobe.isSlab) continue;
       for (let k = 0; k < 14; k++) {
@@ -887,12 +1183,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         const wx = lobe.cx + lx * lobe.cos - lz * lobe.sin;
         const wz = lobe.cz + lx * lobe.sin + lz * lobe.cos;
         if (!walkableMeadow(wx, wz)) continue;
-        rockEdgeTufts.push(composeTuft(wx, wz, 0.85 + rand() * 0.55, 1.12, 0, 0.65));
+        writeTuft(rockEdgeMats, rockEdgeCount * 16, wx, wz, 0.85 + rand() * 0.55, 1.12, 0, 0.65);
+        rockEdgeCount++;
       }
     }
     const grassGeo = window.TsukiGarden.plantGeometry();
-    scatter(grassGeo, plants, 18000, walkableMeadow, 0, 1, null, false, town, 0.65, rockEdgeTufts);
-    scatter(window.TsukiGarden.plantGeometry(), plants, 3000, outerMeadow, 0, 1, null, false, EDGE, 0.65);
+    scatter(grassGeo, plants, 18000, walkableMeadow, 0, 1, null, false, town, 0.65, rockEdgeMats, rockEdgeCount);
+    scatter(grassGeo, plants, 3000, outerMeadow, 0, 1, null, false, EDGE, 0.65);
     scatter(new T.IcosahedronGeometry(0.2, 1), mat('#e2433f'), 26, (x, z) => Math.hypot(x - OLD.x, z - OLD.z) < 12 && meadow(x, z), 0.03, 0.35, null, false, town, 0);
   }
   const signboards = [];
@@ -1554,7 +1851,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   // ---------- getting about ----------
 
-  window.buildHighlands(scene, height, edge, EDGE,
+  window.buildHighlands(scene, fastHeight, edge, EDGE,
     (x,z) => toPath(x,z) < 2.5 || Math.abs(townEdge(x,z) - 1) < .04);
   const MAX_WALK_STEP = 0.14;
   const MAX_CLIMB_STEP = 0.72;
@@ -1595,7 +1892,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
   let lastPos = { x: player.x, z: player.z };
   let justTeleported = true;
-  const walkingPath = window.TsukiPaths(town, townEdge, solids, { height, maxClimb: 0.70, maxDrop: 1.60 });
+  const walkingPath = window.TsukiPaths(town, townEdge, solids, { height: fastHeight, maxClimb: 0.70, maxDrop: 1.60 });
   function setTarget(x, z, face, guided = false) {
     wantsToNoseBall = false;
     cam.face = null;
@@ -2379,16 +2676,20 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     return canThrowBall() && Math.hypot(player.x - ball.position.x, player.z - ball.position.z) < 6 &&
       ray.ray.distanceToPoint(ball.position) < .38;
   }
-  // Each leafy branch is painted on a rectangle. Cache the silhouette
-  // once at load time so a click through a gap can reach the sign beyond.
+  // Each leafy branch is painted on a rectangle. Cache the silhouette lazily
+  // on the first foliage hit so startup avoids synchronous image readback.
   const foliage = K.paintedTexture('foliage');
-  const {width: leafWidth, height: leafHeight} = foliage.image;
-  const leafAlpha = new Uint8Array(leafWidth * leafHeight);
-  {
+  let leafWidth = 0, leafHeight = 0, leafAlpha = null;
+  function getLeafAlpha() {
+    if (leafAlpha) return leafAlpha;
+    leafWidth = foliage.image.width;
+    leafHeight = foliage.image.height;
+    leafAlpha = new Uint8Array(leafWidth * leafHeight);
     const [, ink] = canvasOf(leafWidth, leafHeight);
     ink.drawImage(foliage.image, 0, 0);
     const pixels = ink.getImageData(0, 0, leafWidth, leafHeight).data;
-    for (let i = 0; i < leafAlpha.length; i++) leafAlpha[i] = pixels[4*i + 3];
+    for (let i = 0; i < leafAlpha.length; i++) leafAlpha[i] = pixels[4 * i + 3];
+    return leafAlpha;
   }
   // Match the midpoint of Kit.cutaway for both the sign and anything
   // in front of it. A faded trunk mustn't intercept a click through it.
@@ -2397,10 +2698,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     // A shop's walls, roof and front can share a mesh with separate paints.
     const paint = Array.isArray(object.material) ? object.material[face.materialIndex] : object.material;
     if (paint.map === foliage) {
+      const alpha = getLeafAlpha();
       const {x, y} = foliage.transformUv(uv.clone());
       const u = Math.min(leafWidth - 1, Math.floor(x * leafWidth));
       const v = Math.min(leafHeight - 1, Math.floor(y * leafHeight));
-      return leafAlpha[v * leafWidth + u] >= 255 * paint.alphaTest;
+      return alpha[v * leafWidth + u] >= 255 * paint.alphaTest;
     }
     const dog = K.sightTarget;
     if (!paint.userData.cutaway || dog.z >= 0) return true;

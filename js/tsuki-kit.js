@@ -137,13 +137,20 @@ window.Kit = (() => {
     images[name] = image;
     return image.decode();
   }));
-  const paintedTexture = (name, rx = 1, ry = 1) => memo(['paint', name, rx, ry].join(), () => {
+  // Share one uploaded Texture.source per painted image across different UV repeats.
+  const paintedBase = (name) => memo('paint-base-' + name, () => {
     const texture = new T.Texture(images[name]);
     texture.wrapS = texture.wrapT = T.MirroredRepeatWrapping;
     if (name === 'slate' || name === 'masonry') texture.wrapT = T.RepeatWrapping;
-    texture.repeat.set(rx, ry);
     texture.anisotropy = 4;
     texture.needsUpdate = true;
+    return texture;
+  });
+  const paintedTexture = (name, rx = 1, ry = 1) => memo(['paint', name, rx, ry].join(), () => {
+    const base = paintedBase(name);
+    if (rx === 1 && ry === 1) return base;
+    const texture = base.clone();
+    texture.repeat.set(rx, ry);
     return texture;
   });
   const seamlessSkyTexture = (name) => memo('sky-' + name, () => {
@@ -172,7 +179,7 @@ window.Kit = (() => {
     return tex;
   });
   const glow = (color) => memo('g' + color, () => new T.MeshBasicMaterial({ color }));
-  const glass = (color, opacity = 0.4) => new T.MeshBasicMaterial({ color, transparent: true, opacity, side: T.DoubleSide, depthWrite: false });
+  const glass = (color, opacity = 0.4) => new T.MeshBasicMaterial({ color, transparent: true, opacity, side: T.DoubleSide, depthWrite: false, forceSinglePass: true });
   const asMat = c => (typeof c === 'string' ? mat(c) : c);
   const dark = (c, t = 0.2) => mix(c, '#1a1030', t);
   const light = (c, t = 0.25) => mix(c, '#ffffff', t);
@@ -225,8 +232,8 @@ window.Kit = (() => {
     draw(g, c);
     const tex = pixelTexture(c);
     const material = lit
-      ? toon({ map: tex, transparent: true, alphaTest: 0.5, side: T.DoubleSide })
-      : new T.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5, side: T.DoubleSide, toneMapped: false });
+      ? toon({ map: tex, transparent: true, alphaTest: 0.5, side: T.DoubleSide, forceSinglePass: true })
+      : new T.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5, side: T.DoubleSide, toneMapped: false, forceSinglePass: true });
     material.userData = { canvas: c, ctx: g, tex };
     return material;
   };
@@ -642,29 +649,61 @@ window.Kit = (() => {
     }
     for (const [shadow, parts] of buckets) {
       if (parts.length < 2) continue;
-      const positions = [], normals = [], colors = [], indices = [];
+      let totalVerts = 0, totalIndices = 0;
+      for (let p = 0; p < parts.length; p++) {
+        const g = parts[p].geometry;
+        const vc = g.attributes.position.count;
+        totalVerts += vc;
+        totalIndices += g.index ? g.index.count : vc;
+      }
+      const positions = new Float32Array(totalVerts * 3);
+      const normals = new Float32Array(totalVerts * 3);
+      const colors = new Float32Array(totalVerts * 3);
+      const indices = totalVerts > 65535 ? new Uint32Array(totalIndices) : new Uint16Array(totalIndices);
       const v = new T.Vector3(), normal = new T.Matrix3();
-      for (const m of parts) {
+      let vOff = 0, iOff = 0;
+      for (let p = 0; p < parts.length; p++) {
+        const m = parts[p];
         m.updateMatrix();
         normal.getNormalMatrix(m.matrix);
         const {position, normal: n} = m.geometry.attributes;
-        const base = positions.length / 3, tint = m.material.color;
-        for (let i = 0; i < position.count; i++) {
-          v.fromBufferAttribute(position, i).applyMatrix4(m.matrix);
-          positions.push(v.x, v.y, v.z);
-          v.fromBufferAttribute(n, i).applyNormalMatrix(normal);
-          normals.push(v.x, v.y, v.z);
-          colors.push(tint.r, tint.g, tint.b);
+        const base = vOff, tint = m.material.color;
+        const tr = tint.r, tg = tint.g, tb = tint.b;
+        const pArr = position.array, nArr = n.array;
+        const me = m.matrix.elements, ne = normal.elements;
+        for (let i = 0, vc = position.count; i < vc; i++) {
+          const si = i * 3, di = (base + i) * 3;
+          const px = pArr[si], py = pArr[si + 1], pz = pArr[si + 2];
+          positions[di] = me[0] * px + me[4] * py + me[8] * pz + me[12];
+          positions[di + 1] = me[1] * px + me[5] * py + me[9] * pz + me[13];
+          positions[di + 2] = me[2] * px + me[6] * py + me[10] * pz + me[14];
+          let nx = nArr[si], ny = nArr[si + 1], nz = nArr[si + 2];
+          const rnx = ne[0] * nx + ne[3] * ny + ne[6] * nz;
+          const rny = ne[1] * nx + ne[4] * ny + ne[7] * nz;
+          const rnz = ne[2] * nx + ne[5] * ny + ne[8] * nz;
+          const invLen = 1 / (Math.sqrt(rnx * rnx + rny * rny + rnz * rnz) || 1);
+          normals[di] = rnx * invLen;
+          normals[di + 1] = rny * invLen;
+          normals[di + 2] = rnz * invLen;
+          colors[di] = tr;
+          colors[di + 1] = tg;
+          colors[di + 2] = tb;
         }
+        vOff += position.count;
         const ix = m.geometry.index;
-        for (let i = 0; i < (ix ? ix.count : position.count); i++) indices.push(base + (ix ? ix.getX(i) : i));
+        if (ix) {
+          const ixArr = ix.array;
+          for (let i = 0, ic = ix.count; i < ic; i++) indices[iOff++] = base + ixArr[i];
+        } else {
+          for (let i = 0, vc = position.count; i < vc; i++) indices[iOff++] = base + i;
+        }
         group.remove(m);
       }
       const geo = new T.BufferGeometry();
-      for (const [key, data] of [['position', positions], ['normal', normals], ['color', colors]]) {
-        geo.setAttribute(key, new T.Float32BufferAttribute(data, 3));
-      }
-      geo.setIndex(indices);
+      geo.setAttribute('position', new T.BufferAttribute(positions, 3));
+      geo.setAttribute('normal', new T.BufferAttribute(normals, 3));
+      geo.setAttribute('color', new T.BufferAttribute(colors, 3));
+      geo.setIndex(new T.BufferAttribute(indices, 1));
       add(group, geo, paint).castShadow = shadow;
     }
   }

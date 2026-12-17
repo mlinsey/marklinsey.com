@@ -10,10 +10,17 @@ window.TsukiPaths = function (bounds, edge, solids, surface) {
   const open = new Uint8Array(rows * cols);
   const cellY = surface ? new Float32Array(rows * cols) : null;
   const at = (i) => ({x: left + i % cols * cell, z: top + Math.floor(i / cols) * cell});
-  for (let i = 0; i < open.length; i++) {
-    const p = at(i);
-    open[i] = edge(p.x, p.z) < .994;
-    if (cellY && open[i]) cellY[i] = surface.height(p.x, p.z);
+  for (let row = 0; row < rows; row++) {
+    const z = top + row * cell;
+    const rowOff = row * cols;
+    for (let col = 0; col < cols; col++) {
+      const x = left + col * cell;
+      if (edge(x, z) < .994) {
+        const idx = rowOff + col;
+        open[idx] = 1;
+        if (cellY) cellY[idx] = surface.height(x, z);
+      }
+    }
   }
   for (const obstacle of solids) {
     // Keep the whole cell clear. This also makes a diagonal between adjacent

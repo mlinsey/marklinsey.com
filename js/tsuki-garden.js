@@ -149,8 +149,11 @@ window.TsukiGarden = (() => {
     return geometry;
   }
 
+  let sharedPlantMaterial = null;
   function plantMaterial() {
+    if (sharedPlantMaterial) return sharedPlantMaterial;
     const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+    material.customProgramCacheKey = () => 'tsuki-plant';
     material.onBeforeCompile = shader => {
       shader.uniforms.breeze = breeze;
       shader.uniforms.uTime = window.Kit.atmosphere.uTime;
@@ -309,6 +312,7 @@ window.TsukiGarden = (() => {
           #endif
         `);
     };
+    sharedPlantMaterial = material;
     return material;
   }
 
@@ -451,12 +455,59 @@ window.TsukiGarden = (() => {
     }
   }
 
+  function plantPatchesFlat(scene, geometry, material, matArray, count, name) {
+    if (!count) return;
+    const cells = new Map(), size = 32;
+    for (let i = 0; i < count; i++) {
+      const off = i * 16;
+      const x = matArray[off + 12], y = matArray[off + 13], z = matArray[off + 14];
+      const key = (Math.floor(x / size) + 512) * 1024 + (Math.floor(z / size) + 512);
+      let cell = cells.get(key);
+      if (!cell) {
+        cell = { minX: x, maxX: x, minY: y, maxY: y, minZ: z, maxZ: z, indices: [] };
+        cells.set(key, cell);
+      } else {
+        if (x < cell.minX) cell.minX = x; else if (x > cell.maxX) cell.maxX = x;
+        if (y < cell.minY) cell.minY = y; else if (y > cell.maxY) cell.maxY = y;
+        if (z < cell.minZ) cell.minZ = z; else if (z > cell.maxZ) cell.maxZ = z;
+      }
+      cell.indices.push(i);
+    }
+    const sphere = geometry.boundingSphere || (geometry.boundingSphere = new T.Sphere());
+    for (const cell of cells.values()) {
+      const n = cell.indices.length;
+      const mesh = new T.InstancedMesh(geometry, material, n);
+      const cx = (cell.minX + cell.maxX) * 0.5;
+      const cy = (cell.minY + cell.maxY) * 0.5;
+      const cz = (cell.minZ + cell.maxZ) * 0.5;
+      mesh.position.set(cx, cy, cz);
+      const hx = cell.maxX - cx, hy = cell.maxY - cy, hz = cell.maxZ - cz;
+      const r = Math.sqrt(hx * hx + hy * hy + hz * hz) + 2;
+      if (r > sphere.radius) sphere.radius = r;
+      const dst = mesh.instanceMatrix.array;
+      const indices = cell.indices;
+      for (let i = 0; i < n; i++) {
+        const srcOff = indices[i] * 16, dstOff = i * 16;
+        for (let k = 0; k < 12; k++) dst[dstOff + k] = matArray[srcOff + k];
+        dst[dstOff + 12] = matArray[srcOff + 12] - cx;
+        dst[dstOff + 13] = matArray[srcOff + 13] - cy;
+        dst[dstOff + 14] = matArray[srcOff + 14] - cz;
+        dst[dstOff + 15] = matArray[srcOff + 15];
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.name = name;
+      mesh.frustumCulled = mesh.receiveShadow = true;
+      scene.add(mesh);
+    }
+  }
+
   // Build a rosette, a spire of blue flowers or a single cupped bloom. Local
   // +Z is the sunward side, so we can turn the faces toward the path.
   function borderPlant(kind) {
     const positions = [], colors = [], faces = [];
+    const color = new T.Color();
     function point(x, y, z, tint) {
-      const color = new T.Color(tint);
+      color.set(tint);
       colors.push(color.r, color.g, color.b);
       return positions.push(x, y, z) / 3 - 1;
     }
@@ -532,28 +583,34 @@ window.TsukiGarden = (() => {
     return geometry;
   }
 
-  function borders(scene, height, entrance, paths, meadow, verge, rocks) {
+  function borders(scene, height, entrance, paths, meadow, verge, rocks, normalAt) {
     const random = window.Play.kit.mulberry(751);
     const beds = {leaves: [], daisy: [], gold: [], spire: [], poppy: []};
     const flowers = ['daisy', 'spire', 'poppy', 'daisy'];
     const species = () => flowers[Math.floor(random() * flowers.length)];
-    const transform = new T.Object3D();
+    const posV = new T.Vector3(), scaleV = new T.Vector3();
     const up = new T.Vector3(0, 1, 0), slopeN = new T.Vector3();
     const tiltQ = new T.Quaternion(), spinQ = new T.Quaternion();
+    const mat4 = new T.Matrix4();
     function plant(kind, x, z, yaw, scale) {
       if (rocks && rocks.covers(x, z, 0.15)) return;
       const y = height(x, z);
-      slopeN.set(height(x - 0.35, z) - height(x + 0.35, z), 0.7,
-        height(x, z - 0.35) - height(x, z + 0.35)).normalize();
+      if (normalAt) {
+        normalAt(x, z, slopeN);
+      } else {
+        slopeN.set(height(x - 0.35, z) - height(x + 0.35, z), 0.7,
+          height(x, z - 0.35) - height(x, z + 0.35)).normalize();
+      }
       slopeN.lerp(up, 0.55).normalize();
       tiltQ.setFromUnitVectors(up, slopeN);
       spinQ.setFromAxisAngle(up, yaw);
-      transform.position.set(x, y - .032, z);
-      transform.quaternion.copy(tiltQ).multiply(spinQ);
-      transform.scale.set(scale, scale * (.8 + random() * .4), scale);
-      transform.updateMatrix();
-      if (kind === 'daisy' && transform.scale.y < .92 && random() < .63) kind = 'gold';
-      beds[kind].push(transform.matrix.clone());
+      const sy = scale * (.8 + random() * .4);
+      posV.set(x, y - .032, z);
+      scaleV.set(scale, sy, scale);
+      mat4.compose(posV, tiltQ.multiply(spinQ), scaleV);
+      if (kind === 'daisy' && sy < .92 && random() < .63) kind = 'gold';
+      const arr = beds[kind], el = mat4.elements;
+      for (let k = 0; k < 16; k++) arr.push(el[k]);
     }
     // A pair of curved beds frames the first view. Leave a clear walk to the
     // gate, with the tall flowers behind the low, spilling edge of leaves.
@@ -619,8 +676,8 @@ window.TsukiGarden = (() => {
       }
     }
     const material = plantMaterial();
-    for (const [kind, matrices] of Object.entries(beds)) {
-      plantPatches(scene, borderPlant(kind), material, matrices, 'Roadside ' + kind);
+    for (const [kind, flat] of Object.entries(beds)) {
+      plantPatchesFlat(scene, borderPlant(kind), material, flat, flat.length / 16, 'Roadside ' + kind);
     }
   }
 
@@ -874,5 +931,5 @@ window.TsukiGarden = (() => {
       moteAttr.needsUpdate = true;
     });
   }
-  return { plantGeometry, plantMaterial, bindFoliageTrample, plantPatches, crown, borders, paperLantern, festival, drift, trample, trampleBurst, trampleState };
+  return { plantGeometry, plantMaterial, bindFoliageTrample, plantPatches, plantPatchesFlat, crown, borders, paperLantern, festival, drift, trample, trampleBurst, trampleState };
 })();

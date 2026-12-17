@@ -81,6 +81,14 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
   // Broad, fractured stone faces capped by an overhang of mossy turf. Put
   // these beyond the camera's reach even at the limit of the walkable map.
   const pines = [], moss = mulberry(718);
+  const bluffColors = [
+    null, new T.Color('#8a827e'), new T.Color('#b7a995'),
+    new T.Color('#716966'), new T.Color('#9c9186'), new T.Color('#c2b293'),
+    new T.Color('#60843f'), new T.Color('#94b548'),
+  ];
+  const bluffTopCol = new T.Color('#afc652'), bluffHangCol = new T.Color('#98b331');
+  const spruceDeep = new T.Color('#245953');
+  const pineTints = ['#fffde6', '#cfffff', '#ffecaf', '#b7edff'].map(h => new T.Color(h));
   function bluff(x, z, h, r) {
     const top = height(x, z) + h + 3;
     const ring = Array.from({length: 9}, (_, i) => {
@@ -90,15 +98,18 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
     const lean = (rand() - .5) * r * .55;
     const joint = top - 3.5 - moss() * 3;
     let previous;
-    for (const [scale, y, color] of [
-      [1.35, -18, null], [1.08, joint - .5, '#8a827e'], [.95, joint, '#b7a995'],
-      [.98, joint + .26, '#716966'], [1, top - 2, '#9c9186'], [.91, top - .6, '#c2b293'],
-      [.96, top - .38, '#60843f'], [.79, top, '#94b548'],
-    ]) {
+    const layers = [
+      [1.35, -18], [1.08, joint - .5], [.95, joint],
+      [.98, joint + .26], [1, top - 2], [.91, top - .6],
+      [.96, top - .38], [.79, top],
+    ];
+    for (let li = 0; li < layers.length; li++) {
+      const [scale, y] = layers[li];
+      const col = bluffColors[li];
       const row = ring.map(([dx, dz, dy]) => [x + scale * dx + lean * (scale - 1), y - dy, z + scale * dz]);
       if (previous) row.forEach((p, i) => {
         const n = (i + 1) % row.length;
-        tint.set(color).multiplyScalar(.83 + moss() * .28);
+        tint.copy(col).multiplyScalar(.83 + moss() * .28);
         triangle(previous[i], p, previous[n], tint);
         triangle(p, row[n], previous[n], tint.multiplyScalar(.91 + moss() * .17));
       });
@@ -106,7 +117,7 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
     }
     previous.forEach((p, i) => {
       const q = previous[(i + 1) % previous.length];
-      triangle(p, [x, top, z], q, tint.set('#afc652').multiplyScalar(.8 + .22 * moss()));
+      triangle(p, [x, top, z], q, tint.copy(bluffTopCol).multiplyScalar(.8 + .22 * moss()));
       // Smaller patches of hanging turf break up the rock strata.
       if (moss() < .36) return;
       for (let j = 0; j < 3; j++) {
@@ -116,7 +127,7 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
         const shoulder = [x + 1.28 * dx, y - .44, z + 1.28 * dz];
         const left = [shoulder[0] + .14 * dz, y - .4, shoulder[2] - .14 * dx];
         const right = [shoulder[0] - .14 * dz, y - .4, shoulder[2] + .14 * dx];
-        tint.set('#98b331').multiplyScalar(.74 + .3 * moss());
+        tint.copy(bluffHangCol).multiplyScalar(.74 + .3 * moss());
         triangle(left, [x + dx, y + .08, z + dz], right, tint);
         triangle(left, right, [x + dx * 1.35, y - .6 - moss() * 2, z + dz * 1.35], tint.multiplyScalar(.79));
       }
@@ -160,7 +171,7 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
       const left = polar(a, w * .61, y + .038);
       const right = polar(b, w * .61, y + .038);
       const tip = polar((a + b) / 2, w * (.84 + rand() * .28), y - rand() * .054);
-      tint.set('#245953').lerp(needles, j / 5).multiplyScalar(.79 + rand() * .36);
+      tint.copy(spruceDeep).lerp(needles, j / 5).multiplyScalar(.79 + rand() * .36);
       triangle(left, peak, tip, tint);
       triangle(tip, peak, right, tint);
       tint.multiplyScalar(.59);
@@ -175,7 +186,13 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
       const x = cx + d * Math.cos(a), z = cz + d * Math.sin(a);
       const e = edge(x, z);
       if (e < .74 || e > 1.012 || reserved(x,z) || river(x, z) || (Math.abs(x) > 83 && Math.abs(x) < 111 && Math.abs(z) < 31)) continue;
-      if (solids.some(s => Math.hypot(s.x - x, s.z - z) < 2.9 + s.r)) continue;
+      let blocked = false;
+      for (let sIdx = 0; sIdx < solids.length; sIdx++) {
+        const s = solids[sIdx];
+        const sdx = s.x - x, sdz = s.z - z, lim = 2.9 + s.r;
+        if (sdx * sdx + sdz * sdz < lim * lim) { blocked = true; break; }
+      }
+      if (blocked) continue;
       const h = e < .976 ? 10 + rand() * 5 : 5 + rand() * 7;
       pines.push([x, height(x, z), z, h]);
       solids.push({x, z, r: .32, tall: true});
@@ -191,7 +208,7 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
     tree.scale.set(w, h, w);
     tree.updateMatrix();
     trees.setMatrixAt(i, tree.matrix);
-    trees.setColorAt(i, tint.set(['#fffde6', '#cfffff', '#ffecaf', '#b7edff'][i % 4]).multiplyScalar(.83 + rand() * .52));
+    trees.setColorAt(i, tint.copy(pineTints[i % 4]).multiplyScalar(.83 + rand() * .52));
   });
   trees.receiveShadow = trees.castShadow = true;
   group.add(trees);

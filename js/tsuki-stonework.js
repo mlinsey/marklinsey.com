@@ -90,9 +90,9 @@ window.TsukiStonework = (() => {
     geo.computeVertexNormals();
     // Softly bias herb blade normals upward for lush painterly shading.
     const n = geo.attributes.normal;
-    const v = new T.Vector3();
+    const v = new T.Vector3(), up = new T.Vector3(0, 1, 0);
     for (let i = 0; i < n.count; i++) {
-      v.fromBufferAttribute(n, i).lerp(new T.Vector3(0, 1, 0), 0.55).normalize();
+      v.fromBufferAttribute(n, i).lerp(up, 0.55).normalize();
       n.setXYZ(i, v.x, v.y, v.z);
     }
     return geo;
@@ -162,6 +162,7 @@ window.TsukiStonework = (() => {
     const mesh = new T.InstancedMesh(geometry.clone(), material, cells.length);
     const bounds = new T.Box3();
     const transform = new T.Object3D();
+    const col = new T.Color();
     cells.forEach(([x, y, z, sx, sy, sz, yaw, tint], i) => {
       transform.position.set(x, y, z);
       bounds.expandByPoint(transform.position);
@@ -169,7 +170,7 @@ window.TsukiStonework = (() => {
       transform.rotation.set(0, yaw, 0);
       transform.updateMatrix();
       mesh.setMatrixAt(i, transform.matrix);
-      mesh.setColorAt(i, new T.Color(tint));
+      mesh.setColorAt(i, col.set(tint));
     });
     // The small meshes in each yard fit within a metre of their centres.
     mesh.geometry.boundingSphere = bounds.expandByScalar(1).getBoundingSphere(new T.Sphere());
@@ -303,6 +304,7 @@ window.TsukiStonework = (() => {
     const timber = new T.InstancedMesh(new T.BoxGeometry(), K.cutaway(paint.clone()), count * 5);
     timber.name = 'Orchard fence';
     const piece = new T.Object3D();
+    const col = new T.Color();
     let used = 0;
     function beam(x, y, z, w, h, d, tint, yaw = 0, slope = 0) {
       piece.position.set(x, y, z);
@@ -310,7 +312,7 @@ window.TsukiStonework = (() => {
       piece.rotation.set(0, yaw, slope, 'YXZ');
       piece.updateMatrix();
       timber.setMatrixAt(used, piece.matrix);
-      timber.setColorAt(used++, new T.Color(tint));
+      timber.setColorAt(used++, col.set(tint));
     }
     const verge = [];
     for (let i = 0; i < count; i++) {

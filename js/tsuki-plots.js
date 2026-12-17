@@ -172,6 +172,7 @@ window.TsukiPlots = (() => {
     batchScenery(yard);
   }
 
+  let featherScratch = null;
   // Paint a bounded lawn, two side courts and a worn path to the doorstep.
   // The survey line and the paired gate flags make the threshold visible.
   function ground(group, mark, block, rocks) {
@@ -218,18 +219,38 @@ window.TsukiPlots = (() => {
       ctx.fillStyle = '#947e63';
       for (let i = 0; i < 19; i++) ctx.fillRect(43, 215 + i * 7, 99 + roll() * 4, 6.1);
     }
+    const darkSpecks = new Float32Array(1034 * 4);
+    let darkN = 0;
+    ctx.fillStyle = 'rgba(255,248,213,.18)';
     for (let i = 0; i < 3100; i++) {
-      ctx.fillStyle = i % 3 ? 'rgba(255,248,213,.18)' : 'rgba(73,97,72,.16)';
-      ctx.fillRect(roll() * 512, roll() * 512, 1 + roll() * 4, 1 + roll() * 1.8);
+      const sx = roll() * 512, sy = roll() * 512, sw = 1 + roll() * 4, sh = 1 + roll() * 1.8;
+      if (i % 3) {
+        ctx.fillRect(sx, sy, sw, sh);
+      } else {
+        darkSpecks[darkN++] = sx;
+        darkSpecks[darkN++] = sy;
+        darkSpecks[darkN++] = sw;
+        darkSpecks[darkN++] = sh;
+      }
+    }
+    ctx.fillStyle = 'rgba(73,97,72,.16)';
+    for (let i = 0; i < darkN; i += 4) {
+      ctx.fillRect(darkSpecks[i], darkSpecks[i + 1], darkSpecks[i + 2], darkSpecks[i + 3]);
     }
     // Feather the courtyard lawn's outer perimeter organically into the surrounding meadow.
-    const [feather, fctx] = canvasOf(512, 512);
-    fctx.clearRect(0, 0, 512, 512);
+    // A quarter-scale (128x128) scratch canvas with blur(3.5px) matches a 512x512 blur(14px)
+    // at 1/16th the software-blur pixel work and zero per-plot canvas allocations.
+    if (!featherScratch) featherScratch = canvasOf(128, 128);
+    const [feather, fctx] = featherScratch;
+    fctx.setTransform(1, 0, 0, 1, 0, 0);
+    fctx.filter = 'none';
+    fctx.clearRect(0, 0, 128, 128);
+    fctx.scale(0.25, 0.25);
     fctx.fillStyle = '#ffffff';
-    fctx.filter = 'blur(14px)';
+    fctx.filter = 'blur(3.5px)';
     fctx.beginPath();
     const pad = 26;
-    const steps = 64;
+    const steps = 32;
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const x = pad + t * (512 - pad * 2);
@@ -259,7 +280,7 @@ window.TsukiPlots = (() => {
     // Keep the gate threshold strip opaque where the paving meets the street.
     fctx.fillRect(175, 455, 162, 62);
     ctx.globalCompositeOperation = 'destination-in';
-    ctx.drawImage(feather, 0, 0);
+    ctx.drawImage(feather, 0, 0, 512, 512);
     ctx.globalCompositeOperation = 'source-over';
     const tile = new T.Mesh(new T.PlaneGeometry(halfWidth * 2, front - back), K.toon({
       map: K.pixelTexture(canvas),
