@@ -2747,6 +2747,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     cam.face = null;
     const path = walkingPath(player, {x, z});
     target = path.length ? { x, z, path, face, guided, stuck: 0 } : null;
+    state.target = target;
   }
   function goTo(mark, focusLinks) {
     setTarget(mark.sx, mark.sz, mark.yaw, true);
@@ -3863,6 +3864,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     press.lastX = event.clientX;
   });
+  function deferSoundUnlock() {
+    if (Sound && !Sound.isMuted() && !Sound.isRunning()) {
+      setTimeout(() => Sound?.unlock(), 0);
+    }
+  }
   stage.addEventListener('pointerup', event => {
     if (press?.id !== event.pointerId) return;
     const isMouse = event.pointerType === 'mouse';
@@ -3870,22 +3876,19 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     suppressClick = dragged || orbit;
     endPress();
     if (orbit || (dragged && !isMouse)) return;
-    if (!dragged && !orbit) {
-      if (surface === canvas || surface === active?.button) {
-        const hitEl = isMouse ? document.elementFromPoint(event.clientX, event.clientY) : surface;
-        const overSurface = !isMouse || hitEl === canvas || hitEl?.closest('.mark') === active?.button;
-        if (overSurface) {
-          aimRay(event.clientX, event.clientY);
-          if (pickActiveExhibit()) {
-            suppressClick = true;
-            barkTime = Math.max(barkTime, 0.34);
-            actor?.bark();
-            interactActiveExhibit(active);
-            return;
-          }
+    if (!dragged && !orbit && (surface === canvas || surface === active?.button)) {
+      const hitEl = isMouse ? document.elementFromPoint(event.clientX, event.clientY) : surface;
+      const overSurface = !isMouse || hitEl === canvas || hitEl?.closest('.mark') === active?.button;
+      if (overSurface) {
+        aimRay(event.clientX, event.clientY);
+        if (pickActiveExhibit()) {
+          suppressClick = true;
+          barkTime = Math.max(barkTime, 0.34);
+          actor?.bark();
+          interactActiveExhibit(active);
+          return;
         }
       }
-      Sound?.unlock();
     }
     if (surface !== canvas && !dragged) {
       if (surface.matches('.mark')) {
@@ -3896,14 +3899,19 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
           followSign(sign);
         }
       }
+      deferSoundUnlock();
       return;
     }
     if (isMouse && document.elementFromPoint(event.clientX, event.clientY) !== canvas) return;
     aimRay(event.clientX, event.clientY);
-    if (!dragged && aimsAtBall() && tossBall()) return;
+    if (!dragged && aimsAtBall() && tossBall()) {
+      deferSoundUnlock();
+      return;
+    }
     const {sign, point} = pickStreet(null, dragged);
     if (sign) {
       followSign(sign);
+      if (!dragged) deferSoundUnlock();
       return;
     }
     if (point) {
@@ -3911,6 +3919,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       focusOnArrive = null;
       if (isMouse && target) walkFeedback.confirm(point);
     }
+    if (!dragged) deferSoundUnlock();
   });
   stage.addEventListener('pointerleave', () => { mouse = null; });
   function cancelPress(event) {
