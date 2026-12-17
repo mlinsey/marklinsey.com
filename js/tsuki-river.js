@@ -1,7 +1,7 @@
 // Mill Brook cuts into the terrace between Main Street and Lantern Quarter.
 // The bridge is a second walkable surface above the riverbed.
 window.MillBrook = (() => {
-  const { T, G, B, C, S, add, mat, solids, batchScenery } = Kit;
+  const { T, G, B, C, S, add, mat, solids, batchScenery, composeShader } = Kit;
   const water = -1.65, crossing = 25.5;
   const mid = z => -38 + (z > 42 ? 4 * Math.sin((z - 42) * .14) ** 2 : 0);
   const radius = z => 4.7 + .3 * Math.cos(z * .6) + Math.max(0, Math.min(2, (z - 46) / 4));
@@ -14,6 +14,84 @@ window.MillBrook = (() => {
     const t = Math.min(1, Math.max(0, (x + 45) / 14));
     return -1.3 + 1.3 * t + .86 * Math.sin(Math.PI * t);
   }
+
+  // Defensive Kit.atmosphere uniform lookup so standalone branches work before merge.
+  const atmFallbacks = {};
+  function atmUniform(name, fallback) {
+    const a = window.Kit && window.Kit.atmosphere;
+    if (a && a[name]) return a[name];
+    return atmFallbacks[name] || (atmFallbacks[name] = { value: fallback() });
+  }
+  function bindAtmosphere(uniforms) {
+    uniforms.uTime = atmUniform('uTime', () => 0);
+    uniforms.uSunDir = atmUniform('uSunDir', () => new T.Vector3(-40, 43, -10).normalize());
+    uniforms.uShadowTint = atmUniform('uShadowTint', () => new T.Color(0.76, 0.85, 1.06));
+    uniforms.uSunTint = atmUniform('uSunTint', () => new T.Color(1.06, 1.02, 0.93));
+    uniforms.uRimColor = atmUniform('uRimColor', () => new T.Color(0.20, 0.17, 0.11));
+    uniforms.uHazeTint = atmUniform('uHazeTint', () => new T.Color(0.97, 0.91, 0.78));
+    uniforms.uSkyTint = atmUniform('uSkyTint', () => new T.Color(1.0, 1.0, 1.0));
+    uniforms.uDusk = atmUniform('uDusk', () => 0.0);
+  }
+
+  // WebGL1 & WebGL2 safe painterly water GLSL helpers (Voronoi caustic webs,
+  // Fresnel sky reflection, and crisp mood-reactive sun/moon glints).
+  const WATER_GLSL = `
+    vec2 _wHash(vec2 p) {
+      p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+      return fract(sin(p) * 43758.5453);
+    }
+    float _voronoi(vec2 p, float t) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      float md = 8.0;
+      for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+          vec2 g = vec2(float(x), float(y));
+          vec2 o = _wHash(i + g);
+          o = 0.5 + 0.42 * sin(t + 6.2831 * o);
+          vec2 r = g + o - f;
+          float d = dot(r, r);
+          md = min(md, d);
+        }
+      }
+      return sqrt(md);
+    }
+    vec2 _causticWeb(vec2 uv, float t, vec2 flowA, vec2 flowB) {
+      vec2 warp = vec2(sin(uv.y * 2.3 + t * 0.9), cos(uv.x * 2.1 - t * 0.8)) * 0.16;
+      vec2 uv1 = uv + warp + flowA * t;
+      mat2 rot = mat2(0.82, -0.57, 0.57, 0.82);
+      vec2 uv2 = rot * (uv * 1.18 - warp * 0.75) + flowB * t;
+      float c1 = _voronoi(uv1, t * 0.95);
+      float c2 = _voronoi(uv2, -t * 0.72 + 1.7);
+      float blend = c1 * 0.54 + c2 * 0.52;
+      float softWeb = smoothstep(0.44, 0.76, blend);
+      float ribbon = smoothstep(0.66, 0.83, blend);
+      return vec2(softWeb, ribbon);
+    }
+    vec3 _skyReflect(sampler2D valleyTex, vec3 ray, float wave, vec3 skyTint, vec3 hazeTint, float dusk) {
+      float horizon = atan(-ray.z, ray.x) * 0.63662 + 0.57;
+      vec3 sky = texture2D(valleyTex, vec2(horizon + 0.015 * wave, clamp(0.065 + ray.y * 1.35 + 0.075 * wave, 0.01, 0.99))).rgb;
+      sky *= skyTint;
+      float graze = pow(1.0 - clamp(abs(ray.y), 0.0, 1.0), 2.4);
+      sky = mix(sky, hazeTint, graze * 0.42);
+      vec3 duskSky = mix(vec3(0.13, 0.21, 0.40), vec3(0.28, 0.34, 0.56), graze);
+      return mix(sky, mix(sky, duskSky, 0.55), dusk);
+    }
+    vec3 _waterGlints(vec3 ray, vec3 wNorm, vec3 sunDir, vec3 sunTint, float dusk, vec2 p, float t) {
+      vec3 sDir = normalize(sunDir);
+      vec3 hVec = normalize(sDir + ray);
+      float ndh = max(dot(wNorm, hVec), 0.0);
+      float broad = pow(ndh, 24.0);
+      float g1 = sin(p.x * 11.3 + p.y * 8.7 + t * 2.6 + sin(p.y * 5.2 - t * 1.7));
+      float g2 = cos(p.x * 15.7 - p.y * 13.1 - t * 2.1 + cos(p.x * 6.4 + t * 1.4));
+      float sparkle = smoothstep(0.74, 0.96, g1 * g2 * 0.5 + 0.5) * pow(ndh, 7.0);
+      vec3 dayCol = mix(vec3(1.0, 0.98, 0.90), sunTint * vec3(1.12, 1.0, 0.78), 0.55);
+      vec3 moonCol = vec3(0.68, 0.80, 1.0);
+      vec3 glintCol = mix(dayCol, moonCol, dusk * 0.85);
+      float strength = mix(1.0, 0.78, dusk);
+      return glintCol * (broad * 0.34 + sparkle * 0.82) * strength;
+    }
+  `;
   function build(scene) {
     const random = Play.kit.mulberry(482);
     const bridge = G(scene, -38, 0, crossing);
@@ -65,19 +143,9 @@ window.MillBrook = (() => {
     // Only reveal() below can hide the railing that crosses the sightline.
     batchScenery(bridge, Kit.toon({vertexColors:true}));
 
-    // A strip with vertex-painted shallows and a drifting pencil texture.
+    // A flowing strip with painterly Voronoi caustics, bank/waterfall foam ribbons,
+    // Fresnel sky reflections, and mood-reactive sun/lantern glints.
     const points = [], colors = [], uvs = [], faces = [];
-    const [canvas, ctx] = Play.kit.canvasOf(512, 512);
-    ctx.fillStyle = '#d1eaf0';
-    ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 320; i++) {
-      ctx.fillStyle = i % 6 ? '#83c1cc70' : '#ffffff';
-      ctx.beginPath();
-      ctx.ellipse(512 * random(), 512 * random(), 2 + random() * 15, 1 + random() * 1.9, -.09, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    const map = Kit.pixelTexture(canvas);
-    map.wrapT = map.wrapS = T.RepeatWrapping;
     const banks = G(scene);
     const rock = new T.DodecahedronGeometry(1, 0);
     const boulder = (x, y, z, size, tint) => {
@@ -125,10 +193,114 @@ window.MillBrook = (() => {
     surface.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
     surface.setIndex(faces);
     surface.computeVertexNormals();
-    const brook = add(scene, surface, new T.MeshLambertMaterial({map, vertexColors:true, emissive:'#123542'}));
+    const brookTime = { value: 0 };
+    const brookMat = new T.MeshLambertMaterial({ vertexColors: true, emissive: '#0c2630' });
+    composeShader(brookMat, 'mill-brook-water', shader => {
+      shader.uniforms.uBrookTime = brookTime;
+      shader.uniforms.valley = { value: Kit.paintedTexture('valley') };
+      bindAtmosphere(shader.uniforms);
+      shader.vertexShader = `
+        varying vec2 vBrookUv;
+        varying vec3 vWorldPos;
+      ` + shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        vBrookUv = uv;
+        vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      `);
+      shader.fragmentShader = `
+        varying vec2 vBrookUv;
+        varying vec3 vWorldPos;
+        uniform float uBrookTime;
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform vec3 uShadowTint;
+        uniform vec3 uSunTint;
+        uniform vec3 uHazeTint;
+        uniform vec3 uSkyTint;
+        uniform float uDusk;
+        uniform sampler2D valley;
+        ${WATER_GLSL}
+      ` + shader.fragmentShader
+        .replace('#include <color_fragment>', `
+          #include <color_fragment>
+          float _t = uBrookTime;
+          float _bankU = abs(vBrookUv.x);
+          vec2 _wp = vWorldPos.xz;
+          float _wA = sin(_wp.y * 2.4 - _t * 2.6 + sin(_wp.x * 1.9 + _t * 0.7));
+          float _wB = cos(_wp.x * 3.1 + _wp.y * 1.7 - _t * 2.0);
+          float _wave = _wA * 0.65 + _wB * 0.35;
+          vec3 _wNorm = normalize(vec3(_wB * 0.14, 1.0, _wA * 0.14));
+
+          // Depth/edge turquoise-to-emerald tinting modulated by mood.
+          float _edge = smoothstep(0.42, 0.96, _bankU + _wave * 0.035);
+          vec3 _deep = vec3(0.07, 0.42, 0.52);
+          vec3 _mid = vec3(0.15, 0.58, 0.54);
+          vec3 _shallow = vec3(0.42, 0.74, 0.54);
+          vec3 _water = mix(mix(_deep, _mid, smoothstep(0.0, 0.55, _bankU)), _shallow, _edge);
+          _water = mix(_water, _water * vec3(0.44, 0.58, 0.84), uDusk * 0.78);
+
+          // Dual-layer scrolling Voronoi caustic light-web ribbons flowing downstream (+z).
+          vec2 _caust = _causticWeb(_wp * 0.44, _t, vec2(0.04, -0.58), vec2(-0.06, -0.34));
+          vec3 _caustCol = mix(vec3(0.54, 0.96, 0.88), uSunTint * vec3(0.95, 0.96, 0.78), 0.35);
+          _caustCol = mix(_caustCol, vec3(0.36, 0.58, 0.84), uDusk * 0.78);
+          float _caustMask = (1.0 - _edge * 0.30);
+          _water += _caustCol * (_caust.x * 0.14 + _caust.y * 0.28) * _caustMask;
+
+          // Hand-drawn animated bank shoreline foam + waterfall plunge rings + current streaks.
+          float _scallop = sin(_wp.y * 3.6 - _t * 2.4) * 0.045 + sin(_wp.y * 7.8 - _t * 3.6) * 0.02;
+          float _bankFoam = smoothstep(0.80, 0.93, _bankU + _scallop);
+          float _bankInner = smoothstep(0.68, 0.75, _bankU + _scallop) * (1.0 - smoothstep(0.75, 0.81, _bankU + _scallop))
+            * smoothstep(0.1, 0.7, sin(_wp.y * 4.5 - _t * 3.1 + _bankU * 14.0));
+          float _fallD = length(vec2(_wp.x + 38.0, _wp.y - 16.5));
+          float _fallRing = smoothstep(0.55, 0.92, sin(_fallD * 6.5 - _t * 5.2 + _wave * 0.8))
+            * (1.0 - smoothstep(1.6, 5.4, _fallD)) * smoothstep(0.4, 1.3, _fallD);
+          float _fallPool = (1.0 - smoothstep(0.8, 2.5, _fallD)) * (0.65 + 0.35 * _caust.y);
+          float _streakWave = sin(_wp.x * 5.2 + sin(_wp.y * 0.9 - _t * 1.8) * 2.2);
+          float _currentLine = smoothstep(0.91, 0.985, _streakWave) * (1.0 - _edge)
+            * smoothstep(0.25, 0.85, sin(_wp.y * 1.4 - _t * 2.6 + _wp.x * 2.0));
+          float _foam = clamp(_bankFoam * 0.82 + _bankInner * 0.45 + _fallRing * 0.78 + _fallPool * 0.75 + _currentLine * 0.34, 0.0, 1.0);
+          vec3 _foamCol = mix(vec3(0.94, 0.99, 0.96), uSunTint * vec3(1.0, 0.96, 0.88), 0.30);
+          _foamCol = mix(_foamCol, vec3(0.64, 0.75, 0.90), uDusk * 0.78);
+          _water = mix(_water, _foamCol, _foam * 0.76);
+          diffuseColor.rgb = _water;
+        `)
+        .replace('#include <output_fragment>', `
+          vec3 _ray = normalize(cameraPosition - vWorldPos);
+          vec3 _dl = reflectedLight.directDiffuse;
+          float _lit = clamp((_dl.r + _dl.g + _dl.b) / max(0.001, (diffuseColor.r + diffuseColor.g + diffuseColor.b) * 0.72), 0.0, 1.0);
+          outgoingLight *= mix(uShadowTint, uSunTint, smoothstep(0.15, 0.78, _lit));
+
+          // Sky Fresnel reflection modulated by uSkyTint & uHazeTint.
+          float _fresnel = 0.07 + 0.34 * pow(1.0 - clamp(dot(_ray, _wNorm), 0.0, 1.0), 2.8);
+          vec3 _sky = _skyReflect(valley, _ray, _wave, uSkyTint, uHazeTint, uDusk);
+          outgoingLight = mix(outgoingLight, _sky, _fresnel * (1.0 - _foam * 0.68));
+
+          // Crisp sun-glint sparkles + warm lantern sheen under Mill Bridge at dusk.
+          outgoingLight += _waterGlints(_ray, _wNorm, uSunDir, uSunTint, uDusk, vWorldPos.xz * 0.55, uBrookTime)
+            * (1.0 - _foam * 0.5) * (0.35 + 0.65 * _lit);
+          float _bridgeNear = 1.0 - smoothstep(1.5, 7.5, abs(vWorldPos.z - 25.5));
+          float _lanternRipple = smoothstep(0.35, 0.95, sin(vWorldPos.z * 6.0 - uBrookTime * 2.8 + _wave * 1.4) * 0.5 + 0.5);
+          outgoingLight += vec3(0.95, 0.66, 0.28) * (_bridgeNear * (0.14 + 0.22 * _lanternRipple) * uDusk * (1.0 - _foam * 0.5));
+          // Keep hand-drawn foam crisp even in shaded channels.
+          outgoingLight = mix(outgoingLight, _foamCol * mix(0.96, 0.72, uDusk), _foam * 0.28);
+          #include <output_fragment>
+        `)
+        .replace('#include <fog_fragment>', `
+          #ifdef USE_FOG
+            float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+            float elevFade = 1.0 - smoothstep(1.5, 22.0, vWorldPos.y) * 0.35;
+            vec3 viewRay = normalize(vWorldPos - cameraPosition);
+            float sunAlign = pow(max(0.0, dot(viewRay, normalize(uSunDir))), 3.0);
+            vec3 horizonHaze = mix(fogColor, uHazeTint, 0.22 + 0.28 * sunAlign);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, horizonHaze, clamp(fogFactor * elevFade, 0.0, 1.0));
+          #endif
+        `);
+    });
+    const brook = add(scene, surface, brookMat);
     brook.castShadow = false;
+    brook.receiveShadow = true;
     brook.name = 'Mill Brook';
-    Kit.anim(t => { map.offset.y = -t * .13; });
+    Kit.anim(t => { brookTime.value = t; });
 
     // The spring falls between basalt columns into the head of the brook.
     solids.push({x:-38, z:14, r:2});
@@ -194,14 +366,51 @@ window.MillBrook = (() => {
     }
     const map = Kit.pixelTexture(canvas);
     map.wrapT = T.RepeatWrapping;
-    const falls = add(scene, sheet, new T.MeshBasicMaterial({map,vertexColors:true,side:T.DoubleSide}), -38);
+    const fallsMat = new T.MeshBasicMaterial({ map, vertexColors: true, side: T.DoubleSide });
+    composeShader(fallsMat, 'mill-falls-mood', shader => {
+      bindAtmosphere(shader.uniforms);
+      shader.vertexShader = 'varying vec3 vWorldPos;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+      );
+      shader.fragmentShader = `
+        uniform vec3 uSunDir;
+        uniform vec3 uSunTint;
+        uniform vec3 uSkyTint;
+        uniform vec3 uHazeTint;
+        uniform float uDusk;
+        varying vec3 vWorldPos;
+      ` + shader.fragmentShader
+        .replace('#include <output_fragment>', `
+          vec3 _fallTint = mix(mix(vec3(1.0), uSunTint, 0.35) * mix(vec3(1.0), uSkyTint, 0.3), vec3(0.46, 0.58, 0.78), uDusk * 0.76);
+          outgoingLight *= _fallTint;
+          #include <output_fragment>
+        `)
+        .replace('#include <fog_fragment>', `
+          #ifdef USE_FOG
+            float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+            float elevFade = 1.0 - smoothstep(1.5, 22.0, vWorldPos.y) * 0.35;
+            vec3 viewRay = normalize(vWorldPos - cameraPosition);
+            float sunAlign = pow(max(0.0, dot(viewRay, normalize(uSunDir))), 3.0);
+            vec3 horizonHaze = mix(fogColor, uHazeTint, 0.22 + 0.28 * sunAlign);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, horizonHaze, clamp(fogFactor * elevFade, 0.0, 1.0));
+          #endif
+        `);
+    });
+    const falls = add(scene, sheet, fallsMat, -38);
     falls.name = 'Mill falls';
     falls.castShadow = false;
-    const spray = new T.InstancedMesh(new T.IcosahedronGeometry(.05), Kit.glow('#e3fff5'), 48);
+    const sprayMat = new T.MeshBasicMaterial({ color: '#e3fff5' });
+    const sprayDay = new T.Color('#e3fff5'), sprayGolden = new T.Color('#ffeed0'), sprayDusk = new T.Color('#7894bd');
+    const spray = new T.InstancedMesh(new T.IcosahedronGeometry(.05), sprayMat, 48);
+    spray.raycast = () => {};
     const drop = new T.Object3D();
     falls.add(spray);
     Kit.anim(t => {
       map.offset.y = t * .97;
+      const dusk = (window.Kit.atmosphere && window.Kit.atmosphere.uDusk) ? window.Kit.atmosphere.uDusk.value : 0;
+      if (dusk < 0.4) sprayMat.color.copy(sprayDay).lerp(sprayGolden, dusk / 0.4);
+      else sprayMat.color.copy(sprayGolden).lerp(sprayDusk, (dusk - 0.4) / 0.6);
       for (let i = 0; i < spray.count; i++) {
         const age = (i * .617 + t * (1.3 + (i%7) * .12)) % 1;
         const arc = 4 * age * (1 - age);
@@ -214,54 +423,130 @@ window.MillBrook = (() => {
       spray.instanceMatrix.needsUpdate = true;
     });
   }
-  // Carry the sky down into the water. Shape each wake in the bird's own
-  // frame so that it turns with the duck even during a scattering bark.
+  // Carry the sky down into the water. Stylized Ghibli / Wind Waker Voronoi
+  // caustics, hand-drawn shoreline & duck wake rings, Fresnel reflections, and sun glints.
   function pond(group, radius, ducks) {
     const time = {value:0};
     const swimmers = ducks.map(() => new T.Vector4());
-    const surface = new T.MeshLambertMaterial({emissive:'#092023'});
-    surface.customProgramCacheKey = () => 'mill-pond';
-    surface.onBeforeCompile = shader => {
+    const surface = new T.MeshLambertMaterial({emissive:'#081e22'});
+    composeShader(surface, 'mill-pond-water', shader => {
       shader.uniforms.lakeTime = time;
       shader.uniforms.ducks = {value:swimmers};
       shader.uniforms.valley = {value:Kit.paintedTexture('valley')};
       shader.uniforms.radius = {value:radius};
-      shader.vertexShader = 'varying vec2 pond; varying vec3 eye;\n' + shader.vertexShader.replace(
+      bindAtmosphere(shader.uniforms);
+      shader.vertexShader = `
+        varying vec2 pond;
+        varying vec3 vWorldPos;
+      ` + shader.vertexShader.replace(
         '#include <begin_vertex>', `
           #include <begin_vertex>
-          pond = vec2(position.x,-position.y);
-          eye = cameraPosition - (modelMatrix * vec4(position,1.)).xyz;
+          pond = vec2(position.x, -position.y);
+          vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
         `);
       shader.fragmentShader = `
         varying vec2 pond;
-        varying vec3 eye;
+        varying vec3 vWorldPos;
         uniform vec4 ducks[3];
         uniform float lakeTime, radius;
+        uniform vec3 uSunDir;
+        uniform vec3 uShadowTint;
+        uniform vec3 uSunTint;
+        uniform vec3 uHazeTint;
+        uniform vec3 uSkyTint;
+        uniform float uDusk;
         uniform sampler2D valley;
-      ` + shader.fragmentShader.replace('#include <color_fragment>', `
-        vec3 ray = normalize(eye);
-        float t = lakeTime, x = pond.x, z = pond.y;
-        float wave = sin(z*19. + t*2. + 2.3*sin(x*4. - t)) + .52*sin(x*13. - z*26. + t + sin(z*9.));
-        float bank = smoothstep(.58,1.,(length(pond) + wave*.04) / radius);
-        vec3 water = mix(vec3(.18,.53,.52),vec3(.49,.71,.43),bank);
-        float horizon = atan(-ray.z,ray.x) * .63662 + .57;
-        vec3 sky = texture2D(valley,vec2(horizon + .014*wave,clamp(.065 + ray.y*1.35 + .09*wave,.01,.99))).rgb;
-        water = mix(water, sky, .085 + .22*pow(max(0.,1.-abs(ray.y)),2.));
-        water += .023*wave + vec3(.44,.42,.32)*smoothstep(1.46,1.52,wave);
-        for (int i=0; i<3; ++i) {
-          vec2 p = pond - ducks[i].xy;
-          vec2 dir = ducks[i].zw;
-          vec2 local = vec2(dot(p,vec2(dir.y,-dir.x)),dot(p,dir)) / (i==0 ? 1. : .6);
-          float r = length(local * vec2(1.,.62));
-          water *= .58 + .42*smoothstep(.10,.4,r);
-          float trailing = 1.-smoothstep(-.21,.34,local.y);
-          float ring = sin(25.*(r + local.y*.24) - 5.*t + .45*wave);
-          water += vec3(.48,.43,.33) * smoothstep(.84,.99,ring) * (.24 + trailing)
-            * smoothstep(.16,.24,r) * (1.-smoothstep(.28,1.,r));
-        }
-        diffuseColor.rgb = water;
-      `);
-    };
+        ${WATER_GLSL}
+      ` + shader.fragmentShader
+        .replace('#include <color_fragment>', `
+          #include <color_fragment>
+          float _t = lakeTime, _x = pond.x, _z = pond.y;
+          float _wA = sin(_z * 5.8 + _t * 1.65 + 1.5 * sin(_x * 2.1 - _t * 0.8));
+          float _wB = cos(_x * 6.4 - _z * 4.9 + _t * 1.25 + sin(_z * 3.1));
+          float _wave = _wA * 0.62 + _wB * 0.38;
+          vec3 _wNorm = normalize(vec3(_wB * 0.13, 1.0, _wA * 0.13));
+
+          float _rNorm = length(pond) / radius;
+          float _bank = smoothstep(0.46, 0.98, _rNorm + _wave * 0.025);
+          vec3 _deep = vec3(0.06, 0.39, 0.48);
+          vec3 _mid = vec3(0.14, 0.55, 0.50);
+          vec3 _shallow = vec3(0.40, 0.72, 0.48);
+          vec3 _water = mix(mix(_deep, _mid, smoothstep(0.0, 0.58, _rNorm)), _shallow, _bank);
+          _water = mix(_water, _water * vec3(0.44, 0.58, 0.84), uDusk * 0.78);
+
+          // Dual-layer gently drifting Voronoi caustic light-web ribbons.
+          vec2 _caust = _causticWeb(pond * 1.05, _t, vec2(0.14, -0.11), vec2(-0.12, 0.16));
+          vec3 _caustCol = mix(vec3(0.56, 0.98, 0.88), uSunTint * vec3(0.96, 0.98, 0.78), 0.38);
+          _caustCol = mix(_caustCol, vec3(0.36, 0.58, 0.84), uDusk * 0.78);
+          _water += _caustCol * (_caust.x * 0.14 + _caust.y * 0.32) * (1.0 - _bank * 0.25);
+
+          // Animated hand-drawn shoreline lapping foam rings.
+          float _ang = atan(_z, _x);
+          float _scallop = sin(_ang * 9.0 + _t * 1.35) * 0.026 + sin(_ang * 17.0 - _t * 2.0) * 0.013;
+          float _shoreD = 1.0 - _rNorm + _scallop;
+          float _shoreBand = 1.0 - smoothstep(0.02, 0.11, _shoreD);
+          float _shoreLap = smoothstep(0.60, 0.90, sin(_shoreD * 44.0 - _t * 2.8))
+            * smoothstep(0.04, 0.09, _shoreD) * (1.0 - smoothstep(0.11, 0.24, _shoreD));
+          float _foam = clamp(_shoreBand * 0.88 + _shoreLap * 0.58, 0.0, 1.0);
+
+          // Delicate contact ripple rings around the 3 water lilies.
+          vec2 _l0 = pond - vec2(1.2, 1.6);
+          vec2 _l1 = pond - vec2(-1.6, 0.6);
+          vec2 _l2 = pond - vec2(0.4, -1.9);
+          float _ld = min(length(_l0), min(length(_l1), length(_l2)));
+          float _lilyRing = smoothstep(0.75, 0.95, sin(_ld * 24.0 - _t * 2.2))
+            * smoothstep(0.28, 0.38, _ld) * (1.0 - smoothstep(0.42, 0.78, _ld));
+          _foam = clamp(_foam + _lilyRing * 0.38, 0.0, 1.0);
+
+          // Duck-zone contact shading + local-frame trailing wake foam rings.
+          for (int i = 0; i < 3; ++i) {
+            vec2 _p = pond - ducks[i].xy;
+            vec2 _dir = ducks[i].zw;
+            vec2 _local = vec2(dot(_p, vec2(_dir.y, -_dir.x)), dot(_p, _dir)) / (i == 0 ? 1.0 : 0.6);
+            float _r = length(_local * vec2(1.0, 0.62));
+            _water *= 0.60 + 0.40 * smoothstep(0.10, 0.42, _r);
+            float _trailing = 1.0 - smoothstep(-0.22, 0.34, _local.y);
+            float _ring = sin(24.0 * (_r + _local.y * 0.24) - 4.8 * _t + 0.45 * _wave);
+            float _duckFoam = smoothstep(0.78, 0.96, _ring) * (0.28 + _trailing * 0.85)
+              * smoothstep(0.15, 0.24, _r) * (1.0 - smoothstep(0.28, 1.05, _r));
+            _foam = clamp(_foam + _duckFoam * 0.88, 0.0, 1.0);
+          }
+
+          vec3 _foamCol = mix(vec3(0.95, 0.99, 0.96), uSunTint * vec3(1.0, 0.96, 0.88), 0.32);
+          _foamCol = mix(_foamCol, vec3(0.66, 0.76, 0.92), uDusk * 0.76);
+          _water = mix(_water, _foamCol, _foam * 0.78);
+          diffuseColor.rgb = _water;
+        `)
+        .replace('#include <output_fragment>', `
+          vec3 _ray = normalize(cameraPosition - vWorldPos);
+          vec3 _dl = reflectedLight.directDiffuse;
+          float _lit = clamp((_dl.r + _dl.g + _dl.b) / max(0.001, (diffuseColor.r + diffuseColor.g + diffuseColor.b) * 0.72), 0.0, 1.0);
+          outgoingLight *= mix(uShadowTint, uSunTint, smoothstep(0.15, 0.78, _lit));
+
+          // Sky Fresnel reflection modulated by uSkyTint & uHazeTint.
+          float _fresnel = 0.06 + 0.30 * pow(1.0 - clamp(dot(_ray, _wNorm), 0.0, 1.0), 2.8);
+          vec3 _sky = _skyReflect(valley, _ray, _wave, uSkyTint, uHazeTint, uDusk);
+          outgoingLight = mix(outgoingLight, _sky, _fresnel * (1.0 - _foam * 0.72));
+
+          // Crisp sun-glint sparkles + warm lantern/firefly reflection sheen at dusk.
+          outgoingLight += _waterGlints(_ray, _wNorm, uSunDir, uSunTint, uDusk, pond * 0.95, lakeTime)
+            * (1.0 - _foam * 0.5) * (0.35 + 0.65 * _lit);
+          float _duskShimmer = smoothstep(0.62, 0.96, sin(pond.x * 5.2 + lakeTime * 1.4) * cos(pond.y * 4.8 - lakeTime * 1.1) * 0.5 + 0.5);
+          outgoingLight += vec3(0.96, 0.70, 0.30) * (_duskShimmer * 0.14 * uDusk * (1.0 - _foam * 0.6));
+          outgoingLight = mix(outgoingLight, _foamCol * mix(0.96, 0.74, uDusk), _foam * 0.28);
+          #include <output_fragment>
+        `)
+        .replace('#include <fog_fragment>', `
+          #ifdef USE_FOG
+            float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+            float elevFade = 1.0 - smoothstep(1.5, 22.0, vWorldPos.y) * 0.35;
+            vec3 viewRay = normalize(vWorldPos - cameraPosition);
+            float sunAlign = pow(max(0.0, dot(viewRay, normalize(uSunDir))), 3.0);
+            vec3 horizonHaze = mix(fogColor, uHazeTint, 0.22 + 0.28 * sunAlign);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, horizonHaze, clamp(fogFactor * elevFade, 0.0, 1.0));
+          #endif
+        `);
+    });
     const water = new T.Mesh(new T.CircleGeometry(radius,72),surface);
     water.name = 'Duck pond';
     water.position.y = .05;

@@ -6,6 +6,25 @@ window.TsukiGarden = (() => {
   const breeze = { value: 0 };
   window.Kit.anim(time => { breeze.value = time; });
 
+  // Defensive Kit.atmosphere uniform lookup so standalone branches work before merge
+  // and automatically share live uniform objects once Kit.atmosphere defines them.
+  const atmFallbacks = {};
+  function atmUniform(name, fallback) {
+    const a = window.Kit && window.Kit.atmosphere;
+    if (a && a[name]) return a[name];
+    return atmFallbacks[name] || (atmFallbacks[name] = { value: fallback() });
+  }
+  function bindAtmosphere(uniforms) {
+    uniforms.uTime = atmUniform('uTime', () => 0);
+    uniforms.uSunDir = atmUniform('uSunDir', () => new T.Vector3(-40, 43, -10).normalize());
+    uniforms.uShadowTint = atmUniform('uShadowTint', () => new T.Color(0.76, 0.85, 1.06));
+    uniforms.uSunTint = atmUniform('uSunTint', () => new T.Color(1.06, 1.02, 0.93));
+    uniforms.uRimColor = atmUniform('uRimColor', () => new T.Color(0.20, 0.17, 0.11));
+    uniforms.uHazeTint = atmUniform('uHazeTint', () => new T.Color(0.97, 0.91, 0.78));
+    uniforms.uSkyTint = atmUniform('uSkyTint', () => new T.Color(1.0, 1.0, 1.0));
+    uniforms.uDusk = atmUniform('uDusk', () => 0.0);
+  }
+
   const MAX_STAMPS = 28;
   const trampleBody = new T.Vector4(0, -100, 0, 0.86);
   const trampleHeading = new T.Vector4(0, -1, 1, 0);
@@ -153,11 +172,9 @@ window.TsukiGarden = (() => {
   function plantMaterial() {
     if (sharedPlantMaterial) return sharedPlantMaterial;
     const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
-    material.customProgramCacheKey = () => 'tsuki-plant';
-    material.onBeforeCompile = shader => {
+    window.Kit.composeShader(material, 'tsuki-plant', shader => {
       shader.uniforms.breeze = breeze;
-      shader.uniforms.uTime = window.Kit.atmosphere.uTime;
-      shader.uniforms.uSunDir = window.Kit.atmosphere.uSunDir;
+      bindAtmosphere(shader.uniforms);
       shader.uniforms.trampleBody = { value: trampleBody };
       shader.uniforms.trampleHeading = { value: trampleHeading };
       shader.uniforms.tramplePos = { value: tramplePos };
@@ -272,6 +289,11 @@ window.TsukiGarden = (() => {
       shader.fragmentShader = `
         uniform float uTime;
         uniform vec3 uSunDir;
+        uniform vec3 uShadowTint;
+        uniform vec3 uSunTint;
+        uniform vec3 uRimColor;
+        uniform vec3 uHazeTint;
+        uniform float uDusk;
         varying float vCrush;
         varying float vGust;
         varying float vBladeT;
@@ -287,18 +309,23 @@ window.TsukiGarden = (() => {
           meadowGround = mix(meadowGround, vec3(0.82, 0.66, 0.34), eastWarm * 0.38);
           float rootMatch = (1.0 - smoothstep(0.0, 0.48, vBladeT)) * 0.48;
           diffuseColor.rgb = mix(diffuseColor.rgb, meadowGround, rootMatch);
-          diffuseColor.rgb *= 1.0 + vGust * 0.17 * (1.0 - vCrush);
+          diffuseColor.rgb *= 1.0 + vGust * 0.17 * (1.0 - vCrush) * (1.0 - uDusk * 0.55);
           diffuseColor.rgb *= 1.0 - vCrush * 0.22;
         `)
         .replace('#include <output_fragment>', `
           vec3 _dl = reflectedLight.directDiffuse;
           float _lit = clamp((_dl.r + _dl.g + _dl.b) / max(0.001, (diffuseColor.r + diffuseColor.g + diffuseColor.b) * 0.65), 0.0, 1.0);
-          outgoingLight *= mix(vec3(0.78, 0.88, 1.05), vec3(1.06, 1.02, 0.92), smoothstep(0.12, 0.75, _lit));
+          float _litMix = smoothstep(0.12, 0.75, _lit);
+          outgoingLight *= mix(uShadowTint, uSunTint, _litMix);
+          vec3 _vRay = normalize(vWorldPos - cameraPosition);
+          float _sunBack = pow(clamp(dot(_vRay, normalize(uSunDir)), 0.0, 1.0), 3.0);
+          outgoingLight += diffuseColor.rgb * uSunTint * (_sunBack * 0.20 * vBladeT * (1.0 - uDusk * 0.78));
+          outgoingLight += uRimColor * (0.12 * vBladeT * (0.35 + 0.65 * _litMix));
           vec2 _cUv = vWorldPos.xz * 0.022 + vec2(uTime * 0.014, uTime * 0.008);
           float _cw1 = sin(_cUv.x * 2.1 + sin(_cUv.y * 1.7)) * 0.5 + 0.5;
           float _cw2 = cos(_cUv.x * 1.1 - _cUv.y * 2.3 + 1.4) * 0.5 + 0.5;
           float _cld = smoothstep(0.38, 0.86, _cw1 * 0.6 + _cw2 * 0.4);
-          outgoingLight *= 1.0 - _cld * 0.13 * 0.85 * (0.35 + 0.65 * _lit);
+          outgoingLight *= 1.0 - _cld * 0.13 * 0.85 * (1.0 - uDusk * 0.72) * (0.35 + 0.65 * _lit);
           #include <output_fragment>
         `)
         .replace('#include <fog_fragment>', `
@@ -306,12 +333,12 @@ window.TsukiGarden = (() => {
             float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
             float elevFade = 1.0 - smoothstep(1.5, 22.0, vWorldPos.y) * 0.35;
             vec3 viewRay = normalize(vWorldPos - cameraPosition);
-            float sunAlign = pow(max(0.0, dot(viewRay, uSunDir)), 3.0);
-            vec3 horizonHaze = mix(fogColor, vec3(0.97, 0.91, 0.78), 0.22 + 0.28 * sunAlign);
+            float sunAlign = pow(max(0.0, dot(viewRay, normalize(uSunDir))), 3.0);
+            vec3 horizonHaze = mix(fogColor, uHazeTint, 0.22 + 0.28 * sunAlign);
             gl_FragColor.rgb = mix(gl_FragColor.rgb, horizonHaze, clamp(fogFactor * elevFade, 0.0, 1.0));
           #endif
         `);
-    };
+    });
     sharedPlantMaterial = material;
     return material;
   }
@@ -681,23 +708,144 @@ window.TsukiGarden = (() => {
     }
   }
 
-  // Each spray has depth and a visible woody fork. Painted cutouts overlap
-  // at different angles so the crown has a silhouette from every street.
+  // Each spray has depth and a visible woody fork. Spherical canopy normal
+  // transfer lets the overlapping painted cutouts shade as one lush sunlit volume
+  // with cool shadow undersides, backlit translucent leaf glow and breeze flutter.
   const crownTemplates = new Map();
+  const crownMaterials = new Map();
+  function crownMaterial(amber) {
+    const key = !!amber;
+    if (crownMaterials.has(key)) return crownMaterials.get(key);
+    const { paintedTexture, composeShader } = window.Kit;
+    const material = new T.MeshLambertMaterial({
+      map: paintedTexture('foliage'),
+      color: key ? '#ffd59c' : '#edf2ce',
+      side: T.DoubleSide,
+      alphaTest: 0.45,
+    });
+    composeShader(material, key ? 'volumetric-canopy-amber' : 'volumetric-canopy-green', shader => {
+      shader.uniforms.breeze = breeze;
+      shader.uniforms.trampleHeading = { value: trampleHeading };
+      shader.uniforms.uAmber = { value: key ? 1.0 : 0.0 };
+      bindAtmosphere(shader.uniforms);
+      shader.vertexShader = `
+        attribute vec2 aCanopy;
+        uniform float breeze;
+        uniform vec4 trampleHeading;
+        varying vec3 vWorldPos;
+        varying vec3 vCanopyN;
+        varying vec2 vCanopy;
+      ` + shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        vCanopy = aCanopy;
+        vec3 _wp0 = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        float _swayW = smoothstep(0.16, 1.0, aCanopy.x) * (1.0 - trampleHeading.w);
+        if (_swayW > 0.001) {
+          float _wPhase = dot(_wp0.xz, vec2(0.42, 0.31)) + _wp0.y * 0.65 - breeze * 1.85;
+          float _wGust = sin(_wPhase) + 0.45 * cos(_wPhase * 1.7 + 1.1);
+          transformed.x += _wGust * 0.072 * _swayW;
+          transformed.y += cos(_wPhase * 1.3 + 0.7) * 0.045 * _swayW;
+          transformed.z += cos(_wPhase * 0.92 - 0.5) * 0.062 * _swayW;
+        }
+        vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vCanopyN = normalize(mat3(modelMatrix) * objectNormal);
+      `);
+      shader.fragmentShader = `
+        uniform float uTime;
+        uniform float uAmber;
+        uniform vec3 uSunDir;
+        uniform vec3 uShadowTint;
+        uniform vec3 uSunTint;
+        uniform vec3 uRimColor;
+        uniform vec3 uHazeTint;
+        uniform float uDusk;
+        varying vec3 vWorldPos;
+        varying vec3 vCanopyN;
+        varying vec2 vCanopy;
+      ` + shader.fragmentShader
+        .replace('#include <normal_fragment_begin>', `
+          #include <normal_fragment_begin>
+          normal = normalize(vNormal);
+        `)
+        .replace('#include <color_fragment>', `
+          #include <color_fragment>
+          float _coreAO = 0.80 + 0.22 * smoothstep(0.10, 0.92, vCanopy.x);
+          float _domeLift = 0.85 + 0.25 * vCanopy.y;
+          diffuseColor.rgb *= _coreAO * _domeLift;
+        `)
+        .replace('#include <output_fragment>', `
+          vec3 _wN = normalize(vCanopyN);
+          vec3 _sunD = normalize(uSunDir);
+          float _sunDot = dot(_wN, _sunD);
+          float _sunWrap = smoothstep(-0.36, 0.72, _sunDot);
+          // Soft wrap-diffuse bounce keeps shadowed undersides lush and painterly.
+          outgoingLight += diffuseColor.rgb * uShadowTint * (0.17 * (1.0 - _sunWrap) + 0.07 * (1.0 - uDusk * 0.55));
+          vec3 _litPop = uAmber > 0.5
+            ? mix(vec3(1.0), vec3(1.13, 1.04, 0.86), _sunWrap * (1.0 - uDusk * 0.55))
+            : mix(vec3(1.0), vec3(1.13, 1.11, 0.82), _sunWrap * (1.0 - uDusk * 0.65));
+          outgoingLight *= mix(uShadowTint, uSunTint * _litPop, smoothstep(0.08, 0.78, _sunWrap));
+          // Backlit translucent leaf-glow subsurface scattering + sunlit/moonlit crown rim.
+          vec3 _vRay = normalize(vWorldPos - cameraPosition);
+          float _backLight = pow(clamp(dot(_vRay, _sunD), 0.0, 1.0), 2.8);
+          float _edgeRim = pow(1.0 - clamp(abs(dot(_wN, -_vRay)), 0.0, 1.0), 2.0);
+          float _outer = smoothstep(0.20, 0.92, vCanopy.x);
+          vec3 _sssTint = uAmber > 0.5 ? vec3(0.56, 0.34, 0.12) : vec3(0.42, 0.52, 0.14);
+          outgoingLight += diffuseColor.rgb * _sssTint * uSunTint
+            * (_backLight * 0.88 + _edgeRim * 0.42 * _sunWrap) * _outer * (1.0 - uDusk * 0.76);
+          float _skyUp = smoothstep(-0.2, 0.85, _wN.y);
+          outgoingLight += (uRimColor * (0.26 + 0.58 * _sunWrap) + vec3(0.06, 0.10, 0.18) * _skyUp * (0.55 + 0.75 * uDusk)) * _edgeRim * _outer;
+          #include <output_fragment>
+        `)
+        .replace('#include <fog_fragment>', `
+          #ifdef USE_FOG
+            float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+            float elevFade = 1.0 - smoothstep(1.5, 22.0, vWorldPos.y) * 0.35;
+            vec3 viewRay = normalize(vWorldPos - cameraPosition);
+            float sunAlign = pow(max(0.0, dot(viewRay, normalize(uSunDir))), 3.0);
+            vec3 horizonHaze = mix(fogColor, uHazeTint, 0.22 + 0.28 * sunAlign);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, horizonHaze, clamp(fogFactor * elevFade, 0.0, 1.0));
+          #endif
+        `);
+    });
+    crownMaterials.set(key, material);
+    return material;
+  }
   function crown(parent, amber) {
     if (crownTemplates.has(amber)) {
       parent.add(crownTemplates.get(amber).clone());
       return;
     }
-    const { paintedTexture, mat } = window.Kit;
+    const { mat } = window.Kit;
     const random = window.Play.kit.mulberry(amber ? 27 : 41);
-    const positions = [], uvs = [], indices = [];
+    const positions = [], normals = [], uvs = [], canopies = [], indices = [];
     const twig = new T.CylinderGeometry(0.095, 0.2, 1.7, 9);
     const forks = new T.InstancedMesh(twig, mat('#735544'), 7);
     twig.boundingSphere = new T.Sphere(new T.Vector3(), 2.5);
     forks.frustumCulled = true;
     const transform = new T.Object3D();
     const up = new T.Vector3(0, 1, 0);
+    const centerY = 0.45;
+    const pushCard = (cellIdx, px, py, pz, rx, ry, rz, sx, sy) => {
+      transform.position.set(px, py, pz);
+      transform.rotation.set(rx, ry, rz);
+      transform.scale.set(sx, sy, 1);
+      transform.updateMatrix();
+      const offset = positions.length / 3;
+      for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+        const point = new T.Vector3(u - 0.5, v - 0.5, 0).applyMatrix4(transform.matrix);
+        positions.push(point.x, point.y, point.z);
+        // Spherical canopy normal transfer: radial outward + skyward bias from crown center.
+        const dy = point.y - centerY;
+        let nx = point.x, ny = dy * 0.88 + 0.72, nz = point.z;
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+        normals.push(nx / nLen, ny / nLen, nz / nLen);
+        uvs.push((cellIdx % 2 + u) / 2, (Math.floor(cellIdx / 2) % 2 + v) / 2);
+        const radial = Math.min(1, Math.max(0, (Math.hypot(point.x, dy, point.z) - 0.5) / 2.35));
+        const heightT = Math.min(1, Math.max(0, (point.y + 1.05) / 3.7));
+        canopies.push(radial, heightT);
+      }
+      indices.push(offset, offset + 1, offset + 2, offset, offset + 2, offset + 3);
+    };
     for (let i = 0; i < 7; i++) {
       const angle = i * 2.39996;
       const reach = i < 5 ? 1.15 : 0.43;
@@ -709,27 +857,29 @@ window.TsukiGarden = (() => {
       transform.updateMatrix();
       forks.setMatrixAt(i, transform.matrix);
       for (let j = 0; j < 2; j++) {
-        transform.position.set(x, y, z);
-        transform.rotation.set(-0.16, angle + j * Math.PI / 2, (random() - 0.5) * 0.3);
-        transform.scale.set(3.5 + random() * 0.45, 2.9 + random() * 0.25, 1);
-        transform.updateMatrix();
-        const offset = positions.length / 3;
-        for (const [u,v] of [[0,0],[1,0],[1,1],[0,1]]) {
-          const point = new T.Vector3(u - 0.5, v - 0.5, 0).applyMatrix4(transform.matrix);
-          positions.push(point.x, point.y, point.z);
-          uvs.push((i % 2 + u) / 2, (Math.floor(i / 2) % 2 + v) / 2);
-        }
-        indices.push(offset, offset + 1, offset + 2, offset, offset + 2, offset + 3);
+        pushCard(
+          i, x, y, z,
+          -0.16, angle + j * Math.PI / 2, (random() - 0.5) * 0.3,
+          3.5 + random() * 0.45, 2.9 + random() * 0.25,
+        );
       }
+    }
+    // Two domed crown-cap puffs round out the sunlit peak from street and aerial views.
+    for (let k = 0; k < 2; k++) {
+      const a = k * Math.PI + 0.65;
+      pushCard(
+        k + 1, Math.cos(a) * 0.32, 1.48 + k * 0.14, Math.sin(a) * 0.32,
+        -0.88, a, (random() - 0.5) * 0.25,
+        3.15, 2.75,
+      );
     }
     const geometry = new T.BufferGeometry();
     geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
     geometry.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+    geometry.setAttribute('aCanopy', new T.Float32BufferAttribute(canopies, 2));
     geometry.setIndex(indices);
-    const spray = new T.Mesh(geometry, new T.MeshBasicMaterial({
-      map: paintedTexture('foliage'), color: amber ? '#ffcc96' : '#ecedcb',
-      side: T.DoubleSide, alphaTest: 0.45,
-    }));
+    const spray = new T.Mesh(geometry, crownMaterial(amber));
     forks.castShadow = spray.castShadow = true;
     const template = new T.Group();
     template.add(forks, spray);
@@ -769,7 +919,11 @@ window.TsukiGarden = (() => {
     group.add(lanterns);
     hooks.forEach((_,i) => lanterns.setColorAt(i, new T.Color(i%2 ? '#ff9966' : '#fff9dc')));
     const pivot = new T.Object3D();
+    const dayEmissive = new T.Color('#230e02');
+    const duskEmissive = new T.Color('#d97822');
     Kit.anim(t => {
+      const dusk = (window.Kit.atmosphere && window.Kit.atmosphere.uDusk) ? window.Kit.atmosphere.uDusk.value : 0;
+      lanterns.material.emissive.copy(dayEmissive).lerp(duskEmissive, dusk * dusk * 0.85 + dusk * 0.15);
       hooks.forEach((p,i) => {
         pivot.position.copy(p);
         const gust = t * 2.7 - p.x * .53 + p.z * .4;
@@ -906,8 +1060,11 @@ window.TsukiGarden = (() => {
     }));
     motePoints.name = 'Sunlit motes';
     motePoints.frustumCulled = false;
+    motePoints.raycast = () => {};
     scene.add(motePoints);
     Kit.anim(t => {
+      const dusk = (window.Kit.atmosphere && window.Kit.atmosphere.uDusk) ? window.Kit.atmosphere.uDusk.value : 0;
+      motePoints.material.opacity = 0.62 * (1 - dusk * 0.82);
       seeds.forEach(({x,z,fall,phase,period,scale},i) => {
         const age = (t / period + phase) % 1;
         const spin = age * 15 + i;
@@ -931,5 +1088,552 @@ window.TsukiGarden = (() => {
       moteAttr.needsUpdate = true;
     });
   }
-  return { plantGeometry, plantMaterial, bindFoliageTrample, plantPatches, plantPatchesFlat, crown, borders, paperLantern, festival, drift, trample, trampleBurst, trampleState };
+
+  // ---------- tiered meadow ground cover (tall stalks, clover, tiny blooms) ----------
+
+  function buildSeedStalkGeometry() {
+    const positions = [], colors = [];
+    const tint = new T.Color();
+    const tri = (a, b, c, hex) => {
+      positions.push(...a, ...b, ...c);
+      tint.set(hex);
+      for (let k = 0; k < 3; k++) colors.push(tint.r, tint.g, tint.b);
+    };
+    const rand = window.Play.kit.mulberry(613);
+    // 3 slender arching oat/meadow-grass stalks topped with golden seed plumes.
+    for (let i = 0; i < 3; i++) {
+      const a = i * 2.1 + rand() * 0.5;
+      const dx = Math.cos(a), dz = Math.sin(a);
+      const px = -dz, pz = dx;
+      const bx = dx * (0.04 + rand() * 0.09);
+      const bz = dz * (0.04 + rand() * 0.09);
+      const h = 0.44 + rand() * 0.32;
+      const lean = 0.14 + rand() * 0.14;
+      const w0 = 0.015, w1 = 0.010;
+      const midX = bx + dx * lean * 0.36, midY = h * 0.56, midZ = bz + dz * lean * 0.36;
+      const tipX = bx + dx * lean, tipY = h, tipZ = bz + dz * lean;
+      tri([bx - px * w0, 0, bz - pz * w0], [bx + px * w0, 0, bz + pz * w0], [midX - px * w1, midY, midZ - pz * w1], '#4d823d');
+      tri([bx + px * w0, 0, bz + pz * w0], [midX + px * w1, midY, midZ + pz * w1], [midX - px * w1, midY, midZ - pz * w1], '#5f9442');
+      tri([midX - px * w1, midY, midZ - pz * w1], [midX + px * w1, midY, midZ + pz * w1], [tipX, tipY, tipZ], '#9fc152');
+      // Feathery crossed golden seed plume near the arching top.
+      const plumeBaseX = bx + dx * lean * 0.72, plumeBaseY = h * 0.80, plumeBaseZ = bz + dz * lean * 0.72;
+      const plumeTipX = tipX + dx * 0.07, plumeTipY = tipY + 0.055, plumeTipZ = tipZ + dz * 0.07;
+      const pw = 0.036;
+      const goldA = i === 1 ? '#f2df8b' : '#e6ca70';
+      const goldB = i === 1 ? '#fff0ad' : '#f4df8d';
+      tri([plumeBaseX, plumeBaseY, plumeBaseZ], [tipX - px * pw, tipY - 0.01, tipZ - pz * pw], [plumeTipX, plumeTipY, plumeTipZ], goldA);
+      tri([plumeBaseX, plumeBaseY, plumeBaseZ], [plumeTipX, plumeTipY, plumeTipZ], [tipX + px * pw, tipY - 0.01, tipZ + pz * pw], goldB);
+      tri([plumeBaseX, plumeBaseY, plumeBaseZ], [tipX - dx * pw * 0.7, tipY + 0.015, tipZ - dz * pw * 0.7], [plumeTipX, plumeTipY, plumeTipZ], goldB);
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    const norm = geo.attributes.normal;
+    const up = new T.Vector3(0, 1, 0), v = new T.Vector3();
+    for (let i = 0; i < norm.count; i++) {
+      v.fromBufferAttribute(norm, i).lerp(up, 0.72).normalize();
+      norm.setXYZ(i, v.x, v.y, v.z);
+    }
+    return geo;
+  }
+
+  function buildCloverTuftGeometry() {
+    const positions = [], colors = [];
+    const tint = new T.Color();
+    const tri = (a, b, c, hex) => {
+      positions.push(...a, ...b, ...c);
+      tint.set(hex);
+      for (let k = 0; k < 3; k++) colors.push(tint.r, tint.g, tint.b);
+    };
+    const rand = window.Play.kit.mulberry(641);
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.08 + rand() * 0.35;
+      const r = 0.05 + rand() * 0.22;
+      const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+      const h = 0.075 + rand() * 0.095;
+      // Short petiole
+      tri([cx - 0.008, 0, cz], [cx + 0.008, 0, cz], [cx, h, cz], '#3c743a');
+      // 3 rounded clover leaflets around stem top
+      const baseAngle = rand() * 6.283;
+      const leafCol = i % 2 ? '#4d9246' : '#5da44e';
+      const tipCol = i % 2 ? '#7dbb5b' : '#8ec768';
+      for (let l = 0; l < 3; l++) {
+        const la = baseAngle + l * (Math.PI * 2 / 3);
+        const lx = Math.cos(la), lz = Math.sin(la);
+        const px = -lz, pz = lx;
+        const len = 0.068 + rand() * 0.024;
+        const wid = 0.036;
+        const midX = cx + lx * len * 0.58, midY = h + 0.012, midZ = cz + lz * len * 0.58;
+        const endX = cx + lx * len, endY = h + 0.004, endZ = cz + lz * len;
+        tri([cx, h, cz], [midX - px * wid, midY, midZ - pz * wid], [endX, endY, endZ], leafCol);
+        tri([cx, h, cz], [endX, endY, endZ], [midX + px * wid, midY, midZ + pz * wid], tipCol);
+      }
+    }
+    // One tiny white clover puff bloom nestled in the tuft
+    const fx = 0.04, fy = 0.145, fz = -0.03;
+    tri([fx - 0.007, 0, fz], [fx + 0.007, 0, fz], [fx, fy, fz], '#4e8442');
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI * 0.5;
+      const dx = Math.cos(a) * 0.038, dz = Math.sin(a) * 0.038;
+      tri([fx, fy + 0.022, fz], [fx + dx, fy, fz + dz], [fx - dz * 0.7, fy + 0.008, fz + dx * 0.7], '#fff8e8');
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    const norm = geo.attributes.normal;
+    const up = new T.Vector3(0, 1, 0), v = new T.Vector3();
+    for (let i = 0; i < norm.count; i++) {
+      v.fromBufferAttribute(norm, i).lerp(up, 0.80).normalize();
+      norm.setXYZ(i, v.x, v.y, v.z);
+    }
+    return geo;
+  }
+
+  function buildMeadowBloomGeometry() {
+    const positions = [], colors = [];
+    const tint = new T.Color();
+    const tri = (a, b, c, hex) => {
+      positions.push(...a, ...b, ...c);
+      tint.set(hex);
+      for (let k = 0; k < 3; k++) colors.push(tint.r, tint.g, tint.b);
+    };
+    const rand = window.Play.kit.mulberry(677);
+    const palettes = [
+      ['#ffd858', '#f7b932'], // buttercup
+      ['#fffaf0', '#ffd85c'], // chamomile
+      ['#9db8f5', '#eef4ff'], // speedwell
+      ['#f7a59e', '#ffe0a8'], // blush meadow bloom
+    ];
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.65 + rand() * 0.5;
+      const r = 0.06 + rand() * 0.24;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const h = 0.21 + rand() * 0.21;
+      const tipX = x + Math.cos(a) * 0.05, tipZ = z + Math.sin(a) * 0.05;
+      tri([x - 0.009, 0, z], [x + 0.009, 0, z], [tipX, h, tipZ], '#528744');
+      const [petalCol, centerCol] = palettes[i];
+      for (let p = 0; p < 5; p++) {
+        const pa = p * (Math.PI * 2 / 5);
+        const dx = Math.cos(pa), dz = Math.sin(pa);
+        const px = -dz * 0.022, pz = dx * 0.022;
+        const rad = 0.052;
+        tri(
+          [tipX, h + 0.004, tipZ],
+          [tipX + dx * rad * 0.65 - px, h + 0.015, tipZ + dz * rad * 0.65 - pz],
+          [tipX + dx * rad, h + 0.012, tipZ + dz * rad],
+          petalCol,
+        );
+        tri(
+          [tipX, h + 0.004, tipZ],
+          [tipX + dx * rad, h + 0.012, tipZ + dz * rad],
+          [tipX + dx * rad * 0.65 + px, h + 0.015, tipZ + dz * rad * 0.65 + pz],
+          petalCol,
+        );
+      }
+      tri([tipX - 0.018, h + 0.018, tipZ], [tipX + 0.016, h + 0.018, tipZ + 0.014], [tipX + 0.010, h + 0.018, tipZ - 0.016], centerCol);
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    const norm = geo.attributes.normal;
+    const up = new T.Vector3(0, 1, 0), v = new T.Vector3();
+    for (let i = 0; i < norm.count; i++) {
+      v.fromBufferAttribute(norm, i).lerp(up, 0.72).normalize();
+      norm.setXYZ(i, v.x, v.y, v.z);
+    }
+    return geo;
+  }
+
+  function meadowStalks(scene, fastHeight, terrainNormal, meadow, rocks, town) {
+    const uStalkTime = { value: 0 };
+    const uTsukiPos = { value: new T.Vector4(0, -100, 0, 0) };
+    const stalkMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+    window.Kit.composeShader(stalkMat, 'tsuki-meadow-stalks', shader => {
+      shader.uniforms.uStalkTime = uStalkTime;
+      shader.uniforms.uTsukiPos = uTsukiPos;
+      shader.uniforms.trampleBody = { value: trampleBody };
+      shader.uniforms.trampleHeading = { value: trampleHeading };
+      bindAtmosphere(shader.uniforms);
+      shader.vertexShader = `
+        uniform float uStalkTime;
+        uniform vec4 uTsukiPos;
+        uniform vec4 trampleBody;
+        uniform vec4 trampleHeading;
+        varying float vStalkT;
+        varying float vCrush;
+        varying float vGust;
+        varying vec3 vWorldPos;
+      ` + shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        #ifdef USE_INSTANCING
+          mat3 instM = mat3(instanceMatrix);
+          vec3 baseW = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+          vec3 vertW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+          float h = max(0.0, position.y * length(instM[1]));
+        #else
+          mat3 instM = mat3(1.0);
+          vec3 baseW = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+          vec3 vertW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          float h = max(0.0, position.y);
+        #endif
+        vStalkT = clamp(h / 0.55, 0.0, 1.0);
+        vCrush = 0.0;
+        vGust = 0.0;
+        vWorldPos = vertW;
+        if (h > 0.004) {
+          float motionMask = 1.0 - trampleHeading.w;
+          float gust = sin(dot(baseW.xz, vec2(0.46, 0.27)) - uStalkTime * 1.65)
+            + 0.38 * sin(dot(baseW.xz, vec2(-0.22, 0.54)) - uStalkTime * 2.4);
+          vGust = clamp(gust * 0.35 + 0.5, 0.0, 1.0) * smoothstep(0.08, 0.45, h);
+          float swayAmt = min(h, 0.68);
+          vec2 windDisp = vec2(0.86, 0.50) * ((gust + 0.32) * swayAmt * swayAmt * 0.29 * motionMask);
+
+          vec3 activeDog = uTsukiPos.w > 0.5 ? uTsukiPos.xyz : trampleBody.xyz;
+          vec2 diff = baseW.xz - activeDog.xz;
+          float d2 = dot(diff, diff);
+          float pushR = 0.96;
+          vec2 pushXZ = vec2(0.0);
+          float dropY = 0.0;
+          if (d2 < pushR * pushR && abs(activeDog.y - baseW.y) < 0.95) {
+            float d = sqrt(d2);
+            float c = 1.0 - smoothstep(pushR * 0.25, pushR, d);
+            vCrush = c;
+            vec2 dir = d > 0.02 ? diff / d : vec2(1.0, 0.0);
+            float bend = c * 1.28;
+            windDisp *= (1.0 - c * 0.8);
+            dropY = max(h * (cos(bend) - 1.0), -max(0.0, h - 0.03));
+            pushXZ = dir * (h * sin(bend));
+          }
+          vec3 worldDelta = vec3(windDisp.x + pushXZ.x, dropY, windDisp.y + pushXZ.y);
+          vWorldPos = vertW + worldDelta;
+          vec3 c0 = instM[0], c1 = instM[1], c2 = instM[2];
+          transformed += vec3(
+            dot(worldDelta, c0) / max(dot(c0, c0), 0.00001),
+            dot(worldDelta, c1) / max(dot(c1, c1), 0.00001),
+            dot(worldDelta, c2) / max(dot(c2, c2), 0.00001)
+          );
+        }
+      `);
+      shader.fragmentShader = `
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform vec3 uShadowTint;
+        uniform vec3 uSunTint;
+        uniform vec3 uRimColor;
+        uniform vec3 uHazeTint;
+        uniform float uDusk;
+        varying float vStalkT;
+        varying float vCrush;
+        varying float vGust;
+        varying vec3 vWorldPos;
+      ` + shader.fragmentShader
+        .replace('#include <color_fragment>', `
+          #include <color_fragment>
+          diffuseColor.rgb *= 1.0 + vGust * 0.14 * (1.0 - vCrush) * (1.0 - uDusk * 0.55);
+          diffuseColor.rgb *= 1.0 - vCrush * 0.18;
+        `)
+        .replace('#include <output_fragment>', `
+          vec3 _dl = reflectedLight.directDiffuse;
+          float _lit = clamp((_dl.r + _dl.g + _dl.b) / max(0.001, (diffuseColor.r + diffuseColor.g + diffuseColor.b) * 0.65), 0.0, 1.0);
+          float _litMix = smoothstep(0.12, 0.76, _lit);
+          outgoingLight *= mix(uShadowTint, uSunTint, _litMix);
+          vec3 _vRay = normalize(vWorldPos - cameraPosition);
+          float _sunBack = pow(clamp(dot(_vRay, normalize(uSunDir)), 0.0, 1.0), 2.8);
+          outgoingLight += diffuseColor.rgb * uSunTint * (_sunBack * 0.28 * vStalkT * (1.0 - uDusk * 0.78));
+          outgoingLight += uRimColor * (0.14 * vStalkT * (0.35 + 0.65 * _litMix));
+          vec2 _cUv = vWorldPos.xz * 0.022 + vec2(uTime * 0.014, uTime * 0.008);
+          float _cw1 = sin(_cUv.x * 2.1 + sin(_cUv.y * 1.7)) * 0.5 + 0.5;
+          float _cw2 = cos(_cUv.x * 1.1 - _cUv.y * 2.3 + 1.4) * 0.5 + 0.5;
+          float _cld = smoothstep(0.38, 0.86, _cw1 * 0.6 + _cw2 * 0.4);
+          outgoingLight *= 1.0 - _cld * 0.12 * (1.0 - uDusk * 0.72) * (0.35 + 0.65 * _lit);
+          #include <output_fragment>
+        `)
+        .replace('#include <fog_fragment>', `
+          #ifdef USE_FOG
+            float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+            float elevFade = 1.0 - smoothstep(1.5, 22.0, vWorldPos.y) * 0.35;
+            vec3 viewRay = normalize(vWorldPos - cameraPosition);
+            float sunAlign = pow(max(0.0, dot(viewRay, normalize(uSunDir))), 3.0);
+            vec3 horizonHaze = mix(fogColor, uHazeTint, 0.22 + 0.28 * sunAlign);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, horizonHaze, clamp(fogFactor * elevFade, 0.0, 1.0));
+          #endif
+        `);
+    });
+
+    const bounds = town || { x: 0, z: -12, rx: 108, rz: 62 };
+    const rand = window.Play.kit.mulberry(829);
+    const up = new T.Vector3(0, 1, 0), slopeN = new T.Vector3();
+    const tiltQ = new T.Quaternion(), spinQ = new T.Quaternion();
+    const posV = new T.Vector3(), scaleV = new T.Vector3(), mat4 = new T.Matrix4();
+
+    const sampleNormal = (x, z, out) => {
+      if (terrainNormal) return terrainNormal(x, z, out);
+      return out.set(
+        fastHeight(x - 0.35, z) - fastHeight(x + 0.35, z), 0.7,
+        fastHeight(x, z - 0.35) - fastHeight(x, z + 0.35),
+      ).normalize();
+    };
+
+    const isClear = (x, z) => {
+      if (Math.abs(x - bounds.x) > bounds.rx * 0.94 || Math.abs(z - bounds.z) > bounds.rz * 0.94) return false;
+      if (meadow && !meadow(x, z)) return false;
+      if (rocks && rocks.covers && rocks.covers(x, z, 0.78)) return false;
+      if (meadow) {
+        // Check a 0.75m safety halo so stalks/clover never poke through curbs, paving, or buildings.
+        if (!meadow(x + 0.75, z) || !meadow(x - 0.75, z) || !meadow(x, z + 0.75) || !meadow(x, z - 0.75)) {
+          return false;
+        }
+      }
+      const y = fastHeight(x, z);
+      if (y < -1.35) return false;
+      sampleNormal(x, z, slopeN);
+      return slopeN.y >= 0.85;
+    };
+
+    const sunnyPatch = (x, z) =>
+      Math.sin(x * 0.14 + Math.cos(z * 0.11) * 1.4) * Math.cos(z * 0.13 - x * 0.06)
+      + 0.45 * Math.sin(x * 0.29 - z * 0.24 + 1.2);
+
+    const buildLayer = (name, geo, targetCount, patchThreshold, minScale, maxScale, tallMin, tallMax) => {
+      const mats = new Float32Array(targetCount * 16);
+      let count = 0;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      const maxAttempts = targetCount * 12;
+      for (let i = 0; i < maxAttempts && count < targetCount; i++) {
+        // Favor sunny front & pond meadows on ~25% of draws so arrival & pond views feel rich.
+        let x, z;
+        if (i % 4 === 0) {
+          x = -32 + rand() * 72;
+          z = 8 + rand() * 36;
+        } else {
+          x = bounds.x + (rand() * 2 - 1) * bounds.rx * 0.93;
+          z = bounds.z + (rand() * 2 - 1) * bounds.rz * 0.93;
+        }
+        if (sunnyPatch(x, z) < patchThreshold) continue;
+        if (!isClear(x, z)) continue;
+        const y = fastHeight(x, z);
+        // slopeN was already populated by isClear(x, z)
+        slopeN.lerp(up, 0.55).normalize();
+        tiltQ.setFromUnitVectors(up, slopeN);
+        spinQ.setFromAxisAngle(up, rand() * 6.283);
+        const s = minScale + rand() * (maxScale - minScale);
+        const sy = s * (tallMin + rand() * (tallMax - tallMin));
+        posV.set(x, y - 0.028, z);
+        scaleV.set(s, sy, s);
+        mat4.compose(posV, tiltQ.multiply(spinQ), scaleV);
+        mats.set(mat4.elements, count * 16);
+        count++;
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+        if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+      }
+      if (!count) return null;
+      const mesh = new T.InstancedMesh(geo, stalkMat, count);
+      mesh.instanceMatrix.array.set(mats.subarray(0, count * 16));
+      mesh.instanceMatrix.needsUpdate = true;
+      const cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5, cz = (minZ + maxZ) * 0.5;
+      geo.boundingSphere = new T.Sphere(
+        new T.Vector3(cx, cy, cz),
+        Math.hypot(maxX - cx, maxY - cy, maxZ - cz) + 2,
+      );
+      mesh.name = name;
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = true;
+      mesh.raycast = () => {};
+      scene.add(mesh);
+      return mesh;
+    };
+
+    buildLayer('Meadow seed stalks', buildSeedStalkGeometry(), 1150, 0.08, 0.85, 1.32, 0.88, 1.24);
+    buildLayer('Meadow clover tufts', buildCloverTuftGeometry(), 1050, -0.18, 0.88, 1.38, 0.85, 1.18);
+    buildLayer('Meadow tiny wildflowers', buildMeadowBloomGeometry(), 820, 0.02, 0.85, 1.30, 0.88, 1.22);
+
+    return {
+      update(t, tsukiPos) {
+        uStalkTime.value = t || 0;
+        if (tsukiPos && tsukiPos.x !== undefined) {
+          uTsukiPos.value.set(tsukiPos.x, tsukiPos.y ?? 0, tsukiPos.z, 1.0);
+        }
+      },
+    };
+  }
+
+  // ---------- fireflies (warm-amber additive circular glow particles) ----------
+
+  function fireflies(scene, fastHeight, POND, entrance, marks) {
+    const rand = window.Play.kit.mulberry(917);
+    const pond = POND || { x: -12, z: 35, r: 3.4 };
+    const gate = entrance || { x: 0, z: 21, heading: 1.18 };
+    const list = Array.isArray(marks) ? marks : [];
+    const seeds = [];
+    const pushFly = (x, z, minLift, maxLift, minYFloor) => {
+      const ground = fastHeight ? fastHeight(x, z) : 0;
+      const baseY = Math.max(ground, minYFloor ?? -Infinity) + minLift + rand() * (maxLift - minLift);
+      seeds.push({
+        x, y: baseY, z,
+        phase: rand() * 6.283,
+        speed: 0.36 + rand() * 0.44,
+        radXZ: 0.42 + rand() * 0.95,
+        radY: 0.22 + rand() * 0.48,
+        size: 0.28 + rand() * 0.24,
+        pulseFreq: 1.45 + rand() * 1.9,
+        warmShift: rand(),
+      });
+    };
+
+    // 1. Duck Pond rim & overhanging reeds (~30)
+    for (let i = 0; i < 30; i++) {
+      const a = rand() * 6.283;
+      const r = pond.r * (0.35 + rand() * 1.15);
+      pushFly(pond.x + Math.cos(a) * r, pond.z + Math.sin(a) * r, 0.38, 2.05, 0.0);
+    }
+    // 2. Mill Brook banks, waterfall mist & Mill Bridge (~32)
+    for (let i = 0; i < 32; i++) {
+      const z = 14.5 + rand() * 29.0;
+      const x = -38 + (rand() - 0.5) * 11.5;
+      pushFly(x, z, 0.45, 2.35, -1.5);
+    }
+    // 3. Welcome arch entrance & opening flower borders (~26)
+    const entCos = Math.cos(gate.heading), entSin = Math.sin(gate.heading);
+    for (let i = 0; i < 26; i++) {
+      const along = -6.5 + rand() * 14.5;
+      const across = (rand() - 0.5) * 11.5;
+      const x = gate.x + entSin * along + entCos * across;
+      const z = gate.z - entCos * along + entSin * across;
+      pushFly(x, z, 0.55, 2.55);
+    }
+    // 4. Main Square, Heron Fountain & surrounding benches (~14)
+    for (let i = 0; i < 14; i++) {
+      const a = rand() * 6.283;
+      const r = 2.6 + rand() * 8.2;
+      pushFly(Math.cos(a) * r, Math.sin(a) * r, 0.65, 2.6);
+    }
+    // 5. Courtyard herbs & hero landmarks/lanterns (~50)
+    if (list.length) {
+      const targetLandmarkFlies = 50;
+      for (let i = 0; i < targetLandmarkFlies; i++) {
+        const m = list[i % list.length];
+        const anchorX = (i % 2 === 0 && m.sx !== undefined) ? m.sx : m.x;
+        const anchorZ = (i % 2 === 0 && m.sz !== undefined) ? m.sz : m.z;
+        const a = rand() * 6.283;
+        const r = 1.6 + rand() * 5.6;
+        pushFly(anchorX + Math.cos(a) * r, anchorZ + Math.sin(a) * r, 0.55, 2.65);
+      }
+    }
+
+    const count = seeds.length;
+    const posArr = new Float32Array(count * 3);
+    const phaseArr = new Float32Array(count * 4);
+    const styleArr = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const s = seeds[i];
+      posArr[i * 3] = s.x;
+      posArr[i * 3 + 1] = s.y;
+      posArr[i * 3 + 2] = s.z;
+      phaseArr[i * 4] = s.phase;
+      phaseArr[i * 4 + 1] = s.speed;
+      phaseArr[i * 4 + 2] = s.radXZ;
+      phaseArr[i * 4 + 3] = s.radY;
+      styleArr[i * 3] = s.size;
+      styleArr[i * 3 + 1] = s.pulseFreq;
+      styleArr[i * 3 + 2] = s.warmShift;
+    }
+
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(posArr, 3));
+    geo.setAttribute('aPhase', new T.Float32BufferAttribute(phaseArr, 4));
+    geo.setAttribute('aStyle', new T.Float32BufferAttribute(styleArr, 3));
+
+    const uniforms = {
+      uTime: { value: 0 },
+      uDusk: { value: (window.Kit.atmosphere && window.Kit.atmosphere.uDusk) ? window.Kit.atmosphere.uDusk.value : 0 },
+      uReduced: { value: 0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+    };
+
+    const material = new T.ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      toneMapped: false,
+      vertexShader: `
+        attribute vec4 aPhase;
+        attribute vec3 aStyle;
+        uniform float uTime;
+        uniform float uDusk;
+        uniform float uReduced;
+        uniform float uPixelRatio;
+        varying float vAlpha;
+        varying vec3 vColor;
+        void main() {
+          float mt = uTime * (1.0 - uReduced * 0.85);
+          float a = mt * aPhase.y + aPhase.x;
+          vec3 drift = vec3(
+            sin(a * 0.73) * aPhase.z + cos(a * 0.41 + 1.3) * aPhase.z * 0.42,
+            sin(a * 1.12 + 0.7) * aPhase.w + cos(a * 0.53) * aPhase.w * 0.34,
+            cos(a * 0.67 + 2.1) * aPhase.z + sin(a * 0.37) * aPhase.z * 0.42
+          );
+          vec3 pos = position + drift;
+          vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          float dist = max(-mvPosition.z, 1.0);
+
+          // Early drifters wake gently in Golden Hour (~0.38); full swarm glows at Dusk (1.0).
+          float earlyThreshold = 0.05 + fract(aPhase.x * 1.37) * 0.46;
+          float duskRamp = smoothstep(earlyThreshold, earlyThreshold + 0.30, uDusk);
+          float globalDusk = smoothstep(0.05, 0.30, uDusk) * (0.56 + 0.44 * smoothstep(0.30, 0.92, uDusk));
+          float pulseWave = 0.5 + 0.5 * sin(uTime * aStyle.y + aPhase.x * 3.7);
+          float pulse = mix(0.32 + 0.68 * pow(pulseWave, 1.9), 0.84, uReduced);
+          float distFade = 1.0 - smoothstep(46.0, 115.0, dist);
+          vAlpha = duskRamp * globalDusk * pulse * distFade;
+          vColor = mix(vec3(1.0, 0.72, 0.22), vec3(1.0, 0.93, 0.52), aStyle.z);
+          float sizePulse = 0.82 + 0.38 * pulse;
+          gl_PointSize = clamp(aStyle.x * sizePulse * uPixelRatio * (245.0 / dist), 5.0, 48.0);
+        }
+      `,
+      fragmentShader: `
+        varying float vAlpha;
+        varying vec3 vColor;
+        void main() {
+          vec2 uv = gl_PointCoord - vec2(0.5);
+          float d = length(uv) * 2.0;
+          if (d > 1.0) discard;
+          float core = exp(-d * d * 9.0);
+          float halo = pow(max(0.0, 1.0 - d), 2.1) * 0.82;
+          float glow = (core * 1.25 + halo) * vAlpha;
+          if (glow < 0.004) discard;
+          vec3 col = mix(vColor, vec3(1.0, 0.99, 0.90), core * 0.78);
+          gl_FragColor = vec4(col * glow, min(1.0, glow));
+        }
+      `,
+    });
+
+    const points = new T.Points(geo, material);
+    points.name = 'Fireflies';
+    points.raycast = () => {};
+    points.frustumCulled = false;
+    points.renderOrder = 5;
+    points.visible = uniforms.uDusk.value >= 0.05;
+    scene.add(points);
+
+    return {
+      update(t, duskFactor, reducedMotion) {
+        const dusk = duskFactor !== undefined
+          ? duskFactor
+          : ((window.Kit.atmosphere && window.Kit.atmosphere.uDusk) ? window.Kit.atmosphere.uDusk.value : 0);
+        uniforms.uTime.value = t || 0;
+        uniforms.uDusk.value = dusk;
+        uniforms.uReduced.value = reducedMotion ? 1.0 : 0.0;
+        uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio || 1, 2);
+        points.visible = dusk >= 0.05;
+      },
+    };
+  }
+
+  return { plantGeometry, plantMaterial, bindFoliageTrample, plantPatches, plantPatchesFlat, crown, borders, paperLantern, festival, drift, meadowStalks, fireflies, trample, trampleBurst, trampleState };
 })();
