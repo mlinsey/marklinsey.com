@@ -5,6 +5,17 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const T = window.THREE;
   const SITE = window.SITE;
   const K = window.Kit;
+  const ATMO = K.atmosphere || (K.atmosphere = {});
+  if (!ATMO.uTime) ATMO.uTime = { value: 0 };
+  if (!ATMO.uSunDir) ATMO.uSunDir = { value: new T.Vector3(-40, 43, -10).normalize() };
+  if (!ATMO.uShadowTint) ATMO.uShadowTint = { value: new T.Color(0.76, 0.85, 1.06) };
+  if (!ATMO.uSunTint) ATMO.uSunTint = { value: new T.Color(1.06, 1.02, 0.93) };
+  if (!ATMO.uRimColor) ATMO.uRimColor = { value: new T.Color(0.20, 0.17, 0.11) };
+  if (!ATMO.uHazeTint) ATMO.uHazeTint = { value: new T.Color(0.97, 0.91, 0.78) };
+  if (!ATMO.uSkyTint) ATMO.uSkyTint = { value: new T.Color(1.0, 1.0, 1.0) };
+  if (!ATMO.uDusk) ATMO.uDusk = { value: 0.0 };
+  if (!ATMO.uSunbeam) ATMO.uSunbeam = { value: 0.65 };
+  if (!ATMO.uHaloBoost) ATMO.uHaloBoost = { value: 1.0 };
   const { mulberry, clamp, canvasOf, rect } = window.Play.kit;
   const { anim, ticks, solids, mat, glow, glass, skin, add, B, C, S, N, G, lamp, bench, planter, bush } = K;
   const props = window.TownModels;
@@ -268,9 +279,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // ---------- scene ----------
 
   const scene = new T.Scene();
+  scene.background = new T.Color('#c8dff2');
   scene.fog = new T.Fog('#c8dff2', 32, 168);
   const camera = new T.PerspectiveCamera(50, 1, 0.3, 500);
-  scene.add(new T.HemisphereLight('#b2d6ff', '#dfa182', 0.64));
+  const hemi = new T.HemisphereLight('#b2d6ff', '#dfa182', 0.64);
+  scene.add(hemi);
   const sun = new T.DirectionalLight('#ffefc8', 0.86);
   sun.position.set(-38 + EDGE.x, 42, 18);
   sun.target.position.set(EDGE.x, 0, 0);
@@ -278,10 +291,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   sun.castShadow = true;
   const shadowPixels = innerWidth < 650 ? 1024 : 2048;
   sun.shadow.mapSize.set(shadowPixels, shadowPixels);
-  Object.assign(sun.shadow.camera, { left: -27, right: 27, top: 25, bottom: -25, near: 10, far: 112 });
+  Object.assign(sun.shadow.camera, { left: -19, right: 19, top: 18, bottom: -18, near: 10, far: 112 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.00035;
-  sun.shadow.normalBias = 0.026;
+  sun.shadow.normalBias = 0.024;
   scene.add(sun);
   // Only the street scenery can stand between a visitor and a sign.
   // Keep the sky, mountain ranges and distant forest out of pointer tests.
@@ -289,6 +302,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const site = (x, z, rotY = 0) => G(streets, x, height(x, z), z, rotY);
 
   // Latitude maps the seamlessly cross-faded valley panorama onto a dome (no mirror seam).
+  let skyMat;
   {
     const dome = new T.SphereGeometry(380, 96, 48);
     const uv = dome.attributes.uv;
@@ -297,12 +311,304 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const elevation = Math.asin(clamp(pos.getY(i) / 380, -1, 1));
       uv.setXY(i, uv.getX(i) * 3 + 0.35, clamp(0.065 + elevation * 1.35, 0.002, 0.998));
     }
-    const sky = new T.Mesh(dome, new T.MeshBasicMaterial({
+    skyMat = new T.MeshBasicMaterial({
       map: K.seamlessSkyTexture('valley'), side: T.BackSide, fog: false, depthWrite: false, toneMapped: false,
-    }));
+    });
+    K.composeShader(skyMat, 'sky-mood', shader => {
+      shader.uniforms.uSunDir = ATMO.uSunDir;
+      shader.uniforms.uDusk = ATMO.uDusk;
+      shader.vertexShader = 'varying vec3 vSkyDir;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\n vSkyDir = normalize((modelMatrix * vec4(position, 0.0)).xyz);');
+      shader.fragmentShader = 'uniform vec3 uSunDir; uniform float uDusk; varying vec3 vSkyDir;\n' + shader.fragmentShader.replace(
+        '#include <output_fragment>', `
+          float elev = clamp(vSkyDir.y, 0.0, 1.0);
+          float goldenMix = smoothstep(0.0, 0.38, uDusk) * (1.0 - smoothstep(0.38, 0.85, uDusk));
+          float nightMix = smoothstep(0.42, 1.0, uDusk);
+          if (goldenMix > 0.001) {
+            float sunGlow = pow(max(0.0, dot(normalize(vSkyDir), uSunDir)), 4.0);
+            float horizonBand = pow(1.0 - elev, 3.2);
+            outgoingLight += (vec3(0.30, 0.16, 0.05) * horizonBand + vec3(0.42, 0.22, 0.07) * sunGlow * (0.45 + 0.55 * horizonBand)) * goldenMix;
+          }
+          if (nightMix > 0.001) {
+            vec3 twilightSky = mix(vec3(0.20, 0.27, 0.48), vec3(0.06, 0.09, 0.22), smoothstep(0.02, 0.62, elev));
+            outgoingLight = mix(outgoingLight, mix(outgoingLight, twilightSky, 0.62), nightMix);
+          }
+          #include <output_fragment>
+        `);
+    });
+    const sky = new T.Mesh(dome, skyMat);
     sky.renderOrder = -1;
+    sky.raycast = () => {};
     scene.add(sky);
     if (!reducedMotion) anim(t => { sky.rotation.y = t * 0.004; });
+  }
+
+  // Twilight stars across the upper sky dome hemisphere, fading in smoothly with uDusk.
+  const starPixelRatio = { value: Math.min(window.devicePixelRatio || 1, 2) };
+  const stars = (() => {
+    const count = 240;
+    const positions = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const phases = new Float32Array(count);
+    const tints = new Float32Array(count * 3);
+    const elevs = new Float32Array(count);
+    const starRand = mulberry(913);
+    const palette = [
+      [1.0, 0.97, 0.88],
+      [0.84, 0.92, 1.0],
+      [1.0, 0.90, 0.70],
+      [0.98, 0.98, 1.0],
+    ];
+    for (let i = 0; i < count; i++) {
+      // Bias slightly toward the mid-low sky band visible above the mountains in third-person view.
+      const sinElev = 0.07 + 0.92 * Math.pow(starRand(), 1.38);
+      const cosElev = Math.sqrt(Math.max(0, 1 - sinElev * sinElev));
+      const az = starRand() * Math.PI * 2;
+      const r = 355;
+      positions[i * 3] = Math.cos(az) * cosElev * r;
+      positions[i * 3 + 1] = sinElev * r;
+      positions[i * 3 + 2] = Math.sin(az) * cosElev * r;
+      const bright = starRand();
+      sizes[i] = 2.9 + bright * bright * 5.6;
+      phases[i] = starRand() * Math.PI * 2;
+      elevs[i] = sinElev;
+      const c = palette[i % palette.length];
+      tints[i * 3] = c[0];
+      tints[i * 3 + 1] = c[1];
+      tints[i * 3 + 2] = c[2];
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.BufferAttribute(positions, 3));
+    geo.setAttribute('aSize', new T.BufferAttribute(sizes, 1));
+    geo.setAttribute('aPhase', new T.BufferAttribute(phases, 1));
+    geo.setAttribute('aTint', new T.BufferAttribute(tints, 3));
+    geo.setAttribute('aElev', new T.BufferAttribute(elevs, 1));
+    const starMat = new T.ShaderMaterial({
+      uniforms: {
+        uTime: ATMO.uTime,
+        uDusk: ATMO.uDusk,
+        uPixelRatio: starPixelRatio,
+        uAnimate: { value: reducedMotion ? 0.0 : 1.0 },
+      },
+      vertexShader: `
+        attribute float aSize;
+        attribute float aPhase;
+        attribute vec3 aTint;
+        attribute float aElev;
+        uniform float uTime;
+        uniform float uDusk;
+        uniform float uPixelRatio;
+        uniform float uAnimate;
+        varying vec3 vTint;
+        varying float vAlpha;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          float speed = 1.6 + mod(aPhase, 2.2);
+          float twinkle = mix(0.92, 0.68 + 0.32 * sin(uTime * speed + aPhase), uAnimate);
+          float goldenSparkle = smoothstep(0.18, 0.44, uDusk) * smoothstep(0.26, 0.65, aElev) * 0.32;
+          float nightField = smoothstep(0.45, 0.96, uDusk) * smoothstep(0.06, 0.19, aElev);
+          vAlpha = clamp(max(goldenSparkle, nightField) * twinkle, 0.0, 1.0);
+          vTint = aTint;
+          gl_PointSize = clamp(aSize * uPixelRatio * (0.86 + 0.24 * twinkle), 2.0, 18.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vTint;
+        varying float vAlpha;
+        void main() {
+          vec2 p = gl_PointCoord - 0.5;
+          float d = length(p) * 2.0;
+          if (d > 1.0) discard;
+          float core = exp(-d * d * 6.5);
+          float halo = pow(max(0.0, 1.0 - d), 2.2) * 0.65;
+          float alpha = clamp(core + halo, 0.0, 1.0) * vAlpha;
+          if (alpha < 0.005) discard;
+          gl_FragColor = vec4(vTint, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: T.AdditiveBlending,
+      fog: false,
+      toneMapped: false,
+    });
+    const pts = new T.Points(geo, starMat);
+    pts.name = 'TwilightStars';
+    pts.raycast = () => {};
+    pts.frustumCulled = false;
+    pts.renderOrder = 0;
+    pts.visible = false;
+    scene.add(pts);
+    return pts;
+  })();
+
+  // Time-of-day mood controller: Morning (exact baseline), Golden Hour, Lantern Dusk.
+  const MOOD_ORDER = ['morning', 'golden', 'dusk'];
+  const MOOD_UI = {
+    morning: { label: 'Morning', full: 'Morning', icon: '☀', next: 'Golden Hour' },
+    golden: { label: 'Golden', full: 'Golden Hour', icon: '☼', next: 'Lantern Dusk' },
+    dusk: { label: 'Dusk', full: 'Lantern Dusk', icon: '☾', next: 'Morning' },
+  };
+  const MOODS = {
+    morning: {
+      sunOffset: new T.Vector3(-40, 43, -10),
+      sunColor: new T.Color('#ffefc8'), sunIntensity: 0.86,
+      hemiSky: new T.Color('#b2d6ff'), hemiGround: new T.Color('#dfa182'), hemiIntensity: 0.64,
+      fogColor: new T.Color('#c8dff2'), fogNear: 32, fogFar: 168,
+      skyTint: new T.Color(1.0, 1.0, 1.0),
+      bgColor: new T.Color('#c8dff2'),
+      exposure: 1.02,
+      shadowTint: new T.Color(0.76, 0.85, 1.06),
+      sunTint: new T.Color(1.06, 1.02, 0.93),
+      rimColor: new T.Color(0.20, 0.17, 0.11),
+      hazeTint: new T.Color(0.97, 0.91, 0.78),
+      dusk: 0.0, sunbeam: 0.65, haloBoost: 1.0,
+    },
+    golden: {
+      sunOffset: new T.Vector3(-54, 21, -18),
+      sunColor: new T.Color('#ffb868'), sunIntensity: 1.08,
+      hemiSky: new T.Color('#f7b88d'), hemiGround: new T.Color('#8f647c'), hemiIntensity: 0.58,
+      fogColor: new T.Color('#e8b288'), fogNear: 26, fogFar: 152,
+      skyTint: new T.Color(1.04, 0.78, 0.58),
+      bgColor: new T.Color('#e6a97c'),
+      exposure: 1.00,
+      shadowTint: new T.Color(0.66, 0.62, 0.88),
+      sunTint: new T.Color(1.18, 0.94, 0.70),
+      rimColor: new T.Color(0.36, 0.21, 0.09),
+      hazeTint: new T.Color(1.00, 0.79, 0.56),
+      dusk: 0.38, sunbeam: 1.0, haloBoost: 1.45,
+    },
+    dusk: {
+      sunOffset: new T.Vector3(-28, 48, 22),
+      sunColor: new T.Color('#9ab8f2'), sunIntensity: 0.56,
+      hemiSky: new T.Color('#5b74b8'), hemiGround: new T.Color('#474266'), hemiIntensity: 0.68,
+      fogColor: new T.Color('#344675'), fogNear: 28, fogFar: 156,
+      skyTint: new T.Color(0.24, 0.31, 0.58),
+      bgColor: new T.Color('#283760'),
+      exposure: 0.98,
+      shadowTint: new T.Color(0.46, 0.54, 0.84),
+      sunTint: new T.Color(0.76, 0.86, 1.12),
+      rimColor: new T.Color(0.18, 0.26, 0.44),
+      hazeTint: new T.Color(0.34, 0.40, 0.66),
+      dusk: 1.0, sunbeam: 0.0, haloBoost: 2.35,
+    },
+  };
+  const sunOffset = MOODS.morning.sunOffset.clone();
+  const cloneMoodSnap = (m) => ({
+    sunOffset: m.sunOffset.clone(),
+    sunColor: m.sunColor.clone(), sunIntensity: m.sunIntensity,
+    hemiSky: m.hemiSky.clone(), hemiGround: m.hemiGround.clone(), hemiIntensity: m.hemiIntensity,
+    fogColor: m.fogColor.clone(), fogNear: m.fogNear, fogFar: m.fogFar,
+    skyTint: m.skyTint.clone(), bgColor: m.bgColor.clone(), exposure: m.exposure,
+    shadowTint: m.shadowTint.clone(), sunTint: m.sunTint.clone(),
+    rimColor: m.rimColor.clone(), hazeTint: m.hazeTint.clone(),
+    dusk: m.dusk, sunbeam: m.sunbeam, haloBoost: m.haloBoost,
+  });
+  const moodState = {
+    target: 'morning',
+    from: cloneMoodSnap(MOODS.morning),
+    to: MOODS.morning,
+    elapsed: 1,
+    duration: 0.85,
+    active: false,
+  };
+  const moodButton = $('#mood-toggle');
+  function syncMoodButton(name) {
+    if (!moodButton) return;
+    const ui = MOOD_UI[name] || MOOD_UI.morning;
+    moodButton.dataset.mood = name;
+    moodButton.setAttribute('aria-label', 'Time of day: ' + ui.full + '. Switch to ' + ui.next);
+    const iconEl = moodButton.querySelector('.mood-icon, [data-mood-icon]');
+    const labelEl = moodButton.querySelector('.mood-label, [data-mood-label]');
+    if (iconEl && labelEl) {
+      if (!iconEl.querySelector('svg')) iconEl.textContent = ui.icon;
+      labelEl.textContent = ui.label;
+    } else if (labelEl) {
+      labelEl.textContent = ui.label;
+    } else {
+      moodButton.textContent = ui.icon + ' ' + ui.label;
+    }
+  }
+  function captureCurrentMood(out) {
+    out.sunOffset.copy(sunOffset);
+    out.sunColor.copy(sun.color);
+    out.sunIntensity = sun.intensity;
+    out.hemiSky.copy(hemi.color);
+    out.hemiGround.copy(hemi.groundColor);
+    out.hemiIntensity = hemi.intensity;
+    out.fogColor.copy(scene.fog.color);
+    out.fogNear = scene.fog.near;
+    out.fogFar = scene.fog.far;
+    out.skyTint.copy(ATMO.uSkyTint.value);
+    out.bgColor.copy(scene.background);
+    out.exposure = renderer.toneMappingExposure;
+    out.shadowTint.copy(ATMO.uShadowTint.value);
+    out.sunTint.copy(ATMO.uSunTint.value);
+    out.rimColor.copy(ATMO.uRimColor.value);
+    out.hazeTint.copy(ATMO.uHazeTint.value);
+    out.dusk = ATMO.uDusk.value;
+    out.sunbeam = ATMO.uSunbeam.value;
+    out.haloBoost = ATMO.uHaloBoost.value;
+  }
+  function applyMoodBlend(a, b, k) {
+    sunOffset.copy(a.sunOffset).lerp(b.sunOffset, k);
+    ATMO.uSunDir.value.copy(sunOffset).normalize();
+    sun.color.copy(a.sunColor).lerp(b.sunColor, k);
+    sun.intensity = T.MathUtils.lerp(a.sunIntensity, b.sunIntensity, k);
+    hemi.color.copy(a.hemiSky).lerp(b.hemiSky, k);
+    hemi.groundColor.copy(a.hemiGround).lerp(b.hemiGround, k);
+    hemi.intensity = T.MathUtils.lerp(a.hemiIntensity, b.hemiIntensity, k);
+    scene.fog.color.copy(a.fogColor).lerp(b.fogColor, k);
+    scene.fog.near = T.MathUtils.lerp(a.fogNear, b.fogNear, k);
+    scene.fog.far = T.MathUtils.lerp(a.fogFar, b.fogFar, k);
+    ATMO.uSkyTint.value.copy(a.skyTint).lerp(b.skyTint, k);
+    skyMat.color.copy(ATMO.uSkyTint.value);
+    scene.background.copy(a.bgColor).lerp(b.bgColor, k);
+    renderer.toneMappingExposure = T.MathUtils.lerp(a.exposure, b.exposure, k);
+    ATMO.uShadowTint.value.copy(a.shadowTint).lerp(b.shadowTint, k);
+    ATMO.uSunTint.value.copy(a.sunTint).lerp(b.sunTint, k);
+    ATMO.uRimColor.value.copy(a.rimColor).lerp(b.rimColor, k);
+    ATMO.uHazeTint.value.copy(a.hazeTint).lerp(b.hazeTint, k);
+    ATMO.uDusk.value = T.MathUtils.lerp(a.dusk, b.dusk, k);
+    ATMO.uSunbeam.value = T.MathUtils.lerp(a.sunbeam, b.sunbeam, k);
+    ATMO.uHaloBoost.value = T.MathUtils.lerp(a.haloBoost, b.haloBoost, k);
+    stars.visible = ATMO.uDusk.value > 0.02;
+  }
+  function setMood(name, instant = false) {
+    if (!Object.hasOwn(MOODS, name)) return moodState.target;
+    moodState.target = name;
+    syncMoodButton(name);
+    const next = MOODS[name];
+    if (instant || reducedMotion) {
+      moodState.to = next;
+      moodState.elapsed = moodState.duration;
+      moodState.active = false;
+      applyMoodBlend(next, next, 1);
+      if (typeof player !== 'undefined') lightAt(player.x, player.z);
+    } else {
+      captureCurrentMood(moodState.from);
+      moodState.to = next;
+      moodState.elapsed = 0;
+      moodState.active = true;
+    }
+    return moodState.target;
+  }
+  function updateMood(dt) {
+    if (!moodState.active) return;
+    moodState.elapsed = Math.min(moodState.duration, moodState.elapsed + dt);
+    const u = moodState.elapsed / moodState.duration;
+    applyMoodBlend(moodState.from, moodState.to, smooth(0, 1, u));
+    if (u >= 1) moodState.active = false;
+  }
+  syncMoodButton('morning');
+  if (moodButton) {
+    moodButton.addEventListener('click', (event) => {
+      const next = MOOD_ORDER[(MOOD_ORDER.indexOf(moodState.target) + 1) % MOOD_ORDER.length];
+      setMood(next, false);
+      if (event.detail) moodButton.blur();
+    });
   }
   // Terrain colors blend the meadow, clay paths, plaza and cliff strata.
   const PATHS = [[OLD.x, 25.5, WORK.x, 25.5]];
@@ -621,12 +927,40 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     tg.fillStyle = '#f0f1e7';
     tg.fillRect(0, 0, 256, 256);
     const brush = mulberry(741);
-    for (let i = 0; i < 1600; i++) {
+    for (let i = 0; i < 1300; i++) {
       const x = brush() * 256, y = brush() * 256;
-      tg.fillStyle = i % 3 ? 'rgba(255,254,229,.34)' : 'rgba(126,139,112,.24)';
+      tg.fillStyle = i % 3 ? 'rgba(255,254,229,.34)' : 'rgba(126,139,112,.22)';
       tg.beginPath();
-      tg.ellipse(x, y, 1.5 + brush() * 7, 0.6 + brush() * 1.7, -0.52 + brush() * 0.6, 0, Math.PI * 2);
+      tg.ellipse(x, y, 1.5 + brush() * 6.8, 0.6 + brush() * 1.6, -0.52 + brush() * 0.6, 0, Math.PI * 2);
       tg.fill();
+    }
+    // Organic micro-grass wisps and subtle painted 3-leaf clover clusters.
+    for (let i = 0; i < 420; i++) {
+      const x = brush() * 256, y = brush() * 256;
+      const len = 2.2 + brush() * 4.4;
+      const ang = -1.15 + brush() * 0.9;
+      tg.fillStyle = i % 2 ? 'rgba(253,254,228,.28)' : 'rgba(136,154,116,.20)';
+      tg.beginPath();
+      tg.ellipse(x, y, len, 0.45 + brush() * 0.45, ang, 0, Math.PI * 2);
+      tg.fill();
+    }
+    for (let i = 0; i < 95; i++) {
+      const cx = brush() * 256, cy = brush() * 256;
+      const r = 1.45 + brush() * 0.95;
+      const rot = brush() * Math.PI * 2;
+      tg.fillStyle = i % 3 ? 'rgba(148,166,124,.21)' : 'rgba(164,178,132,.19)';
+      for (let k = 0; k < 3; k++) {
+        const a = rot + k * 2.0944;
+        tg.beginPath();
+        tg.arc(cx + Math.cos(a) * r * 0.85, cy + Math.sin(a) * r * 0.85, r, 0, Math.PI * 2);
+        tg.fill();
+      }
+      if (i % 4 === 0) {
+        tg.fillStyle = 'rgba(255,253,238,.40)';
+        tg.beginPath();
+        tg.arc(cx + (brush() - 0.5) * 1.2, cy + (brush() - 0.5) * 1.2, 0.95 + brush() * 0.5, 0, Math.PI * 2);
+        tg.fill();
+      }
     }
     const tex = K.pixelTexture(tc);
     tex.wrapS = tex.wrapT = T.RepeatWrapping;
@@ -870,8 +1204,71 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     props.place(g, 'HeronBasin');
     // Turn the bill and lantern into silhouette from the road in.
     props.place(g, 'LanternHeron', 0, 0, 0, -.92);
-    C(g, '#65aaa3', 2.25, 2.25, .025, 0, .61, 0, 64);
-    C(g, '#76beb2', .95, .95, .026, 0, 1.56, 0, 48);
+    // Shimmering caustic/ripple fountain water surfaces (mood-reactive via Kit.atmosphere).
+    const makeFountainWater = (radius, tier) => {
+      const m = new T.MeshLambertMaterial({ color: '#ffffff', emissive: '#0c2426' });
+      K.composeShader(m, 'fountain-water-' + tier, shader => {
+        shader.uniforms.uTime = ATMO.uTime;
+        shader.uniforms.uSunDir = ATMO.uSunDir;
+        shader.uniforms.uSunTint = ATMO.uSunTint;
+        shader.uniforms.uSkyTint = ATMO.uSkyTint;
+        shader.uniforms.uHazeTint = ATMO.uHazeTint;
+        shader.uniforms.uDusk = ATMO.uDusk;
+        shader.uniforms.uRadius = { value: radius };
+        shader.uniforms.uTier = { value: tier };
+        shader.uniforms.uFlow = { value: reducedMotion ? 0.0 : 1.0 };
+        shader.vertexShader = 'varying vec2 vBasinXZ; varying vec3 vBasinWorld;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', `
+            #include <begin_vertex>
+            vBasinXZ = position.xz;
+            vBasinWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+          `);
+        shader.fragmentShader = `
+          uniform float uTime, uDusk, uRadius, uTier, uFlow;
+          uniform vec3 uSunDir, uSunTint, uSkyTint, uHazeTint;
+          varying vec2 vBasinXZ;
+          varying vec3 vBasinWorld;
+        ` + shader.fragmentShader.replace('#include <color_fragment>', `
+          #include <color_fragment>
+          float ft = uTime * uFlow;
+          float r = length(vBasinXZ);
+          float rn = clamp(r / uRadius, 0.0, 1.0);
+          float ang = atan(vBasinXZ.y, vBasinXZ.x);
+          // Concentric ripples radiating from pedestal and jet impact ring.
+          float centerWave = sin(r * 16.0 - ft * 4.4) * 0.5 + 0.5;
+          float jetRing = uTier < 0.5 ? exp(-pow((r - 1.76) * 4.6, 2.0)) : exp(-pow((r - 0.52) * 5.2, 2.0));
+          float jetRipples = sin(abs(r - (uTier < 0.5 ? 1.76 : 0.52)) * 28.0 - ft * 6.5 + cos(ang * 8.0) * 1.4) * 0.5 + 0.5;
+          // Dual-layer animated caustic light web.
+          vec2 p1 = vBasinXZ * 4.2 + vec2(ft * 0.42, -ft * 0.34);
+          vec2 p2 = vBasinXZ * 5.6 + vec2(-ft * 0.36, ft * 0.48);
+          float c1 = sin(p1.x + sin(p1.y * 1.4 + ft * 0.7)) * cos(p1.y - cos(p1.x * 1.2));
+          float c2 = sin(p2.x - cos(p2.y * 1.3 - ft * 0.6)) * cos(p2.y + sin(p2.x * 1.1));
+          float caustic = smoothstep(0.28, 0.88, (c1 * 0.5 + 0.5) * 0.55 + (c2 * 0.5 + 0.5) * 0.45);
+          vec3 deepCol = mix(vec3(0.26, 0.58, 0.57), vec3(0.14, 0.25, 0.40), smoothstep(0.2, 1.0, uDusk));
+          vec3 shallowCol = mix(vec3(0.50, 0.80, 0.74), vec3(0.24, 0.42, 0.58), smoothstep(0.2, 1.0, uDusk));
+          vec3 col = mix(deepCol, shallowCol, smoothstep(0.12, 0.92, rn) * 0.72 + centerWave * 0.14);
+          // Sky Fresnel reflection & warm sun/caustic shimmer.
+          vec3 viewDir = normalize(cameraPosition - vBasinWorld);
+          float fresnel = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 2.5);
+          col = mix(col, mix(uHazeTint, uSkyTint, 0.45) * 0.85, fresnel * 0.34);
+          col += uSunTint * caustic * (0.28 - 0.10 * uDusk);
+          // Splash foam around jet landings and stone rim.
+          float rimFoam = smoothstep(0.89, 0.99, rn) * (0.35 + 0.25 * sin(ang * 14.0 + ft * 2.1));
+          float splashFoam = jetRing * (0.36 + 0.48 * jetRipples) * (0.55 + 0.45 * cos(ang * 8.0) * cos(ang * 8.0));
+          vec3 foamCol = mix(vec3(0.90, 0.99, 0.97), vec3(1.0, 0.90, 0.72), smoothstep(0.15, 0.55, uDusk));
+          col = mix(col, foamCol, clamp(splashFoam * 0.68 + rimFoam * 0.46, 0.0, 0.88));
+          // Warm heron lantern reflection shimmering across the basin at Golden Hour & Dusk.
+          float lanternGlow = smoothstep(0.08, 1.0, uDusk) * exp(-rn * rn * 2.2) * (0.72 + 0.28 * centerWave);
+          col += vec3(0.86, 0.54, 0.20) * lanternGlow * 0.78;
+          diffuseColor.rgb = col;
+        `);
+      });
+      return m;
+    };
+    const lowerWater = add(g, new T.CircleGeometry(2.25, 56).rotateX(-Math.PI / 2), makeFountainWater(2.25, 0), 0, 0.623, 0);
+    lowerWater.castShadow = false;
+    const upperWater = add(g, new T.CircleGeometry(0.95, 40).rotateX(-Math.PI / 2), makeFountainWater(0.95, 1), 0, 1.573, 0);
+    upperWater.castShadow = false;
     const jets = [];
     for (let i = 0; i < 8; i++) {
       const a = i * Math.PI / 4, x = Math.sin(a), z = Math.cos(a);
@@ -881,19 +1278,142 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       jets.push(spout);
       const stream = add(g, new T.TubeGeometry(spout, 12, .028, 6, false), glass('#bef0dc', .84));
       stream.castShadow = false;
+      stream.raycast = () => {};
     }
-    const drops = [];
-    for (let i = 0; i < 16; i++) {
-      const d = S(g, glow('#d6f4ff'), 0.07, 0, 0, 0);
-      d.castShadow = false;
-      drops.push(d);
+    // Single pooled InstancedMesh for jet droplets, lower-basin splash droplets, and heron spout drops.
+    const dropletCount = 56;
+    const dropletMat = new T.MeshBasicMaterial({ color: '#ddf7ff', transparent: true, opacity: 0.9, depthWrite: false });
+    const droplets = new T.InstancedMesh(new T.IcosahedronGeometry(0.055, 1), dropletMat, dropletCount);
+    droplets.castShadow = false;
+    droplets.receiveShadow = false;
+    droplets.raycast = () => {};
+    g.add(droplets);
+    // Lightweight soft circular mist sparkles around the splash ring and heron spout.
+    const mistCount = 28;
+    const mistPos = new Float32Array(mistCount * 3);
+    const mistPhase = new Float32Array(mistCount);
+    const mistSize = new Float32Array(mistCount);
+    const mistRand = mulberry(521);
+    for (let i = 0; i < mistCount; i++) {
+      if (i < 20) {
+        const a = (i % 8) * Math.PI / 4 + (mistRand() - 0.5) * 0.24;
+        const rad = 1.64 + mistRand() * 0.26;
+        mistPos[i * 3] = Math.sin(a) * rad;
+        mistPos[i * 3 + 1] = 0.67 + mistRand() * 0.26;
+        mistPos[i * 3 + 2] = Math.cos(a) * rad;
+      } else {
+        const a = mistRand() * Math.PI * 2;
+        const rad = 0.22 + mistRand() * 0.45;
+        mistPos[i * 3] = Math.sin(a) * rad;
+        mistPos[i * 3 + 1] = 1.62 + mistRand() * 0.28;
+        mistPos[i * 3 + 2] = Math.cos(a) * rad;
+      }
+      mistPhase[i] = mistRand() * Math.PI * 2;
+      mistSize[i] = 3.5 + mistRand() * 4.5;
     }
-    anim((t) => {
-      drops.forEach((d, i) => {
-        const k = (t * 0.7 + i / 16) % 1;
-        jets[i % 8].getPoint(k, d.position);
-      });
+    const mistGeo = new T.BufferGeometry();
+    mistGeo.setAttribute('position', new T.BufferAttribute(mistPos, 3));
+    mistGeo.setAttribute('aPhase', new T.BufferAttribute(mistPhase, 1));
+    mistGeo.setAttribute('aSize', new T.BufferAttribute(mistSize, 1));
+    const mistMat = new T.ShaderMaterial({
+      uniforms: {
+        uTime: ATMO.uTime,
+        uSunTint: ATMO.uSunTint,
+        uDusk: ATMO.uDusk,
+        uPixelRatio: starPixelRatio,
+        uFlow: { value: reducedMotion ? 0.0 : 1.0 },
+      },
+      vertexShader: `
+        attribute float aPhase;
+        attribute float aSize;
+        uniform float uTime, uPixelRatio, uFlow;
+        varying float vAlpha;
+        void main() {
+          float cyc = fract(uTime * 0.58 * uFlow + aPhase * 0.15915);
+          vec3 p = position;
+          p.y += cyc * 0.34;
+          p.x += sin(uTime * 1.4 * uFlow + aPhase) * 0.045;
+          p.z += cos(uTime * 1.2 * uFlow + aPhase) * 0.045;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+          float env = sin(cyc * 3.14159);
+          vAlpha = mix(0.45, env * 0.62, uFlow);
+          gl_PointSize = clamp(aSize * uPixelRatio * (10.0 / max(1.0, -mv.z)), 2.0, 14.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uSunTint;
+        uniform float uDusk;
+        varying float vAlpha;
+        void main() {
+          vec2 p = gl_PointCoord - 0.5;
+          float d = length(p) * 2.0;
+          if (d > 1.0) discard;
+          float glow = pow(1.0 - d, 2.2);
+          vec3 tint = mix(vec3(0.86, 0.98, 1.0) * uSunTint, vec3(0.95, 0.84, 0.64), smoothstep(0.25, 1.0, uDusk));
+          gl_FragColor = vec4(tint, glow * vAlpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
     });
+    const mist = new T.Points(mistGeo, mistMat);
+    mist.raycast = () => {};
+    mist.frustumCulled = false;
+    g.add(mist);
+    const dropDummy = new T.Object3D();
+    const dropPos = new T.Vector3();
+    const dropColorDay = new T.Color('#ddf7ff');
+    const dropColorGold = new T.Color('#ffebc4');
+    const dropColorDusk = new T.Color('#b8d6f6');
+    const updateFountainDrops = (t) => {
+      const dusk = ATMO.uDusk.value;
+      if (dusk < 0.45) dropletMat.color.copy(dropColorDay).lerp(dropColorGold, dusk / 0.45);
+      else dropletMat.color.copy(dropColorGold).lerp(dropColorDusk, (dusk - 0.45) / 0.55);
+      // 0..15: bright beads sliding down the 8 water jets
+      for (let i = 0; i < 16; i++) {
+        const k = (t * 0.7 + i / 16) % 1;
+        jets[i % 8].getPoint(k, dropPos);
+        dropDummy.position.copy(dropPos);
+        dropDummy.scale.setScalar(1.05);
+        dropDummy.updateMatrix();
+        droplets.setMatrixAt(i, dropDummy.matrix);
+      }
+      // 16..47: bouncing micro splash droplets where the 8 jets strike the lower basin
+      for (let i = 0; i < 32; i++) {
+        const jetIdx = i % 8;
+        const sub = (i / 8) | 0;
+        const a = jetIdx * Math.PI / 4;
+        const spread = a + (sub - 1.5) * 0.24;
+        const age = (t * (1.25 + sub * 0.19) + jetIdx * 0.137 + sub * 0.27) % 1;
+        const arc = 4 * age * (1 - age);
+        const rad = 1.74 + Math.cos(spread - a) * (0.04 + age * 0.26);
+        const side = Math.sin(spread - a) * (0.06 + age * 0.24);
+        const bx = Math.sin(a) * rad + Math.cos(a) * side;
+        const bz = Math.cos(a) * rad - Math.sin(a) * side;
+        dropDummy.position.set(bx, 0.63 + arc * (0.21 + sub * 0.05), bz);
+        const s = 0.64 * arc;
+        dropDummy.scale.set(s, s * 1.25, s);
+        dropDummy.updateMatrix();
+        droplets.setMatrixAt(16 + i, dropDummy.matrix);
+      }
+      // 48..55: gentle falling droplets splashing around the upper basin spout & rim
+      for (let i = 0; i < 8; i++) {
+        const age = (t * 1.1 + i / 8) % 1;
+        const a = (i / 8) * Math.PI * 2 + 0.3;
+        const rOut = 0.35 + age * 0.42;
+        const arc = 4 * age * (1 - age);
+        dropDummy.position.set(Math.sin(a) * rOut, 1.58 + arc * 0.26, Math.cos(a) * rOut);
+        const s = 0.52 * arc;
+        dropDummy.scale.set(s, s * 1.35, s);
+        dropDummy.updateMatrix();
+        droplets.setMatrixAt(48 + i, dropDummy.matrix);
+      }
+      droplets.instanceMatrix.needsUpdate = true;
+    };
+    updateFountainDrops(0);
+    anim((t) => updateFountainDrops(t));
     solids.push({ x: 0, z: 0, r: 2.7, tall: true });
     for (let i = 0; i < 4; i++) {
       const a = i * 1.571 + 0.785;
@@ -1192,6 +1712,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     scatter(grassGeo, plants, 3000, outerMeadow, 0, 1, null, false, EDGE, 0.65);
     scatter(new T.IcosahedronGeometry(0.2, 1), mat('#e2433f'), 26, (x, z) => Math.hypot(x - OLD.x, z - OLD.z) < 12 && meadow(x, z), 0.03, 0.35, null, false, town, 0);
   }
+  const meadowStalks = window.TsukiGarden && typeof window.TsukiGarden.meadowStalks === 'function'
+    ? window.TsukiGarden.meadowStalks(scene, fastHeight, terrainGridNormal, meadow, rocks, town)
+    : null;
   const signboards = [];
   function signboard(label, x, z, rotY, destination, scale = 1) {
     const [c, g] = canvasOf(480, 120);
@@ -1287,6 +1810,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
   }
   if (!reducedMotion) window.TsukiGarden.drift(scene, crowns, arch);
+  const fireflies = window.TsukiGarden && typeof window.TsukiGarden.fireflies === 'function'
+    ? window.TsukiGarden.fireflies(scene, fastHeight, POND, entrance, marks)
+    : null;
   const greet = window.buildWildlife(scene, arch, flowerSpots, height, WORK.x);
   let arrival = 0;
 
@@ -1450,6 +1976,157 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
   }
 
+  // Lightweight pooled paw micro-puffs (stone dust, grass flecks, pond edge droplets).
+  const pawPuffs = (() => {
+    if (reducedMotion) return { step() {}, burst() {}, update() {} };
+    const CAP = 24;
+    const puffGeo = new T.IcosahedronGeometry(0.055, 1);
+    const puffMat = K.toon({ color: '#ffffff', rim: 0.15, cloudShadow: 0.0 });
+    const mesh = new T.InstancedMesh(puffGeo, puffMat, CAP);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.frustumCulled = false;
+    mesh.raycast = () => {};
+    const zeroMat = new T.Matrix4().makeScale(0, 0, 0);
+    const tmpColor = new T.Color();
+    for (let i = 0; i < CAP; i++) {
+      mesh.setMatrixAt(i, zeroMat);
+      mesh.setColorAt(i, tmpColor.set('#ede2c9'));
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.instanceColor.needsUpdate = true;
+    scene.add(mesh);
+
+    const slots = Array.from({ length: CAP }, () => ({
+      life: 0, maxLife: 0.36, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0,
+      scale: 0.7, gravity: 0.8, drag: 3.5, rx: 0, ry: 0,
+    }));
+    const STONE_COLORS = ['#ede2c9', '#dfd4bc', '#f4ebd6'];
+    const GRASS_COLORS = ['#8ec258', '#b4d468', '#e6edd0'];
+    const WATER_COLORS = ['#d4f4ff', '#a8e6f2', '#eefbff'];
+    const puffDummy = new T.Object3D();
+    const puffRand = mulberry(809);
+    let cursor = 0, stepAccum = 0, sideFlip = 1, anyActive = false;
+
+    function surfaceKind(x, z, y) {
+      if (!brook.onBridge(x, z) && (Math.hypot(x - POND.x, z - POND.z) < POND.r + 1.35 || brook.shore(x, z) < 1.15)) {
+        return 'water';
+      }
+      if (brook.onBridge(x, z)) return 'stone';
+      if (rocks && rocks.topAt(x, z, y + 0.25) > terrainGridHeight(x, z) + 0.03) return 'stone';
+      if (toPathNear(x, z) < 2.2 || x * x + z * z < 100 || Math.hypot(x - WORK.x, z - WORK.z) < 11.5) return 'stone';
+      if (active && plots.contains(active, x, z)) return 'stone';
+      return 'grass';
+    }
+    function spawnOne(x, y, z, vx, vy, vz, kind, scaleMul = 1) {
+      const idx = cursor;
+      cursor = (cursor + 1) % CAP;
+      const s = slots[idx];
+      s.px = x; s.py = y; s.pz = z;
+      s.vx = vx; s.vy = vy; s.vz = vz;
+      s.rx = puffRand() * 6.28; s.ry = puffRand() * 6.28;
+      if (kind === 'water') {
+        s.maxLife = 0.30 + puffRand() * 0.14;
+        s.scale = (0.58 + puffRand() * 0.32) * scaleMul;
+        s.gravity = 3.1; s.drag = 1.6;
+        tmpColor.set(WATER_COLORS[(puffRand() * WATER_COLORS.length) | 0]);
+      } else if (kind === 'grass') {
+        s.maxLife = 0.34 + puffRand() * 0.14;
+        s.scale = (0.52 + puffRand() * 0.34) * scaleMul;
+        s.gravity = 2.4; s.drag = 2.2;
+        tmpColor.set(GRASS_COLORS[(puffRand() * GRASS_COLORS.length) | 0]);
+      } else {
+        s.maxLife = 0.36 + puffRand() * 0.16;
+        s.scale = (0.68 + puffRand() * 0.38) * scaleMul;
+        s.gravity = 0.45; s.drag = 4.2;
+        tmpColor.set(STONE_COLORS[(puffRand() * STONE_COLORS.length) | 0]);
+      }
+      s.life = s.maxLife;
+      mesh.setColorAt(idx, tmpColor);
+      mesh.instanceColor.needsUpdate = true;
+      anyActive = true;
+    }
+    function step(x, y, z, heading, speed, travelled) {
+      if (speed < 0.75 || travelled <= 0.0001) return;
+      stepAccum += travelled;
+      const stride = speed > 4.4 ? 0.52 : 0.72;
+      if (stepAccum < stride) return;
+      stepAccum = 0;
+      sideFlip = -sideFlip;
+      const fwdX = Math.sin(heading), fwdZ = -Math.cos(heading);
+      const rightX = Math.cos(heading), rightZ = Math.sin(heading);
+      const px = x - fwdX * 0.22 + rightX * (0.16 * sideFlip) + (puffRand() - 0.5) * 0.08;
+      const pz = z - fwdZ * 0.22 + rightZ * (0.16 * sideFlip) + (puffRand() - 0.5) * 0.08;
+      const py = y + 0.05;
+      const kind = surfaceKind(px, pz, y);
+      const kick = 0.35 + Math.min(0.65, speed * 0.11);
+      const count = speed > 4.4 ? 2 : 1;
+      for (let i = 0; i < count; i++) {
+        spawnOne(
+          px + (puffRand() - 0.5) * 0.07,
+          py,
+          pz + (puffRand() - 0.5) * 0.07,
+          -fwdX * kick * (0.55 + puffRand() * 0.45) + (puffRand() - 0.5) * 0.35,
+          (kind === 'water' ? 0.95 : kind === 'grass' ? 0.72 : 0.48) + puffRand() * 0.32,
+          -fwdZ * kick * (0.55 + puffRand() * 0.45) + (puffRand() - 0.5) * 0.35,
+          kind,
+          speed > 4.4 ? 1.05 : 0.85,
+        );
+      }
+    }
+    function burst(x, y, z, count = 5) {
+      const kind = surfaceKind(x, z, y);
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + puffRand() * 0.5;
+        const r = 0.12 + puffRand() * 0.16;
+        const spd = (kind === 'water' ? 0.85 : 0.58) + puffRand() * 0.4;
+        spawnOne(
+          x + Math.cos(a) * r,
+          y + 0.06,
+          z + Math.sin(a) * r,
+          Math.cos(a) * spd,
+          (kind === 'water' ? 1.15 : 0.72) + puffRand() * 0.38,
+          Math.sin(a) * spd,
+          kind,
+          1.1,
+        );
+      }
+    }
+    function update(dt) {
+      if (!anyActive || dt <= 0) return;
+      let stillAlive = false;
+      for (let i = 0; i < CAP; i++) {
+        const s = slots[i];
+        if (s.life <= 0) continue;
+        s.life -= dt;
+        if (s.life <= 0) {
+          s.life = 0;
+          mesh.setMatrixAt(i, zeroMat);
+          continue;
+        }
+        stillAlive = true;
+        const u = 1 - s.life / s.maxLife;
+        const damp = Math.exp(-s.drag * dt);
+        s.vx *= damp;
+        s.vz *= damp;
+        s.vy -= s.gravity * dt;
+        s.px += s.vx * dt;
+        s.py += s.vy * dt;
+        s.pz += s.vz * dt;
+        const env = smooth(0, 0.16, u) * (1 - u) * (1 - u);
+        const sc = s.scale * env;
+        puffDummy.position.set(s.px, s.py, s.pz);
+        puffDummy.rotation.set(s.rx + u * 2.1, s.ry + u * 2.6, 0);
+        puffDummy.scale.set(sc, sc * 0.85, sc);
+        puffDummy.updateMatrix();
+        mesh.setMatrixAt(i, puffDummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      anyActive = stillAlive;
+    }
+    return { step, burst, update };
+  })();
+
   // ---------- state ----------
 
   let greeting = false;
@@ -1460,7 +2137,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const state = {
     player, cam, camera, actor, marks, facts: FACTS, found, active: null, target: null,
     solids, height, terrain, rocks, trample: window.TsukiGarden.trampleState,
+    setMood,
   };
+  Object.defineProperty(state, 'mood', { get: () => moodState.target, enumerable: true });
   let target = null;
   let arrivalYaw = null;
   let focusOnArrive = null;
@@ -2101,6 +2780,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         player.land = 0.14;
         if (wasDown) {
           window.TsukiGarden.trampleBurst(player.x, player.y, player.z, Math.sin(yaw), -Math.cos(yaw), 1.18, 0.84);
+          pawPuffs.burst(player.x, player.y, player.z, 5);
         }
         if (ax || az || target) {
           player.vx = Math.sin(yaw) * 1.6;
@@ -2148,6 +2828,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const travelled = Math.hypot(player.x - before.x, player.z - before.z);
       player.speed = travelled / Math.max(dt, 0.001);
       player.step += travelled;
+      if (player.grounded && !justTeleported) pawPuffs.step(player.x, player.y, player.z, player.heading, player.speed, travelled);
       if (target && (ax || az)) {
         target.stuck = travelled < 0.004 ? target.stuck + dt : 0;
         if (target.stuck > 0.5) { target = null; focusOnArrive = null; }
@@ -2267,6 +2948,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
             player.vy = 0;
             player.grounded = true;
             player.land = 0.18;
+            pawPuffs.burst(player.x, player.y, player.z, 5);
           }
         }
       }
@@ -2561,15 +3243,18 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
   }
   let frames = 0;
+  const tsukiPos = new T.Vector3();
   function lightAt(x, z) {
-    const texel = 54 / shadowPixels;
+    const texel = 38 / shadowPixels;
     const shadowX = Math.round(x / texel) * texel, shadowZ = Math.round(z / texel) * texel;
     const groundY = height(shadowX, shadowZ);
-    sun.position.set(shadowX - 40, groundY + 43, shadowZ - 10);
+    sun.position.set(shadowX + sunOffset.x, groundY + sunOffset.y, shadowZ + sunOffset.z);
     sun.target.position.set(shadowX, groundY, shadowZ);
   }
   function draw(dt) {
+    updateMood(dt);
     walkFeedback.update(dt);
+    pawPuffs.update(dt);
     for (const mark of marks) {
       const distance = Math.hypot(mark.x - player.x, mark.z - player.z);
       mark.group.visible = distance < scene.fog.far + 17;
@@ -2580,6 +3265,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     lightAt(player.x, player.z);
     if (!reducedMotion || !frames) for (const tick of ticks) tick(clock, dt);
+    const animTime = reducedMotion ? 0 : clock;
+    tsukiPos.set(player.x, player.y, player.z);
+    if (meadowStalks && typeof meadowStalks.update === 'function') meadowStalks.update(animTime, tsukiPos);
+    if (fireflies && typeof fireflies.update === 'function') fireflies.update(clock, ATMO.uDusk.value, reducedMotion);
+    if (window.Town && typeof window.Town.update === 'function') window.Town.update(animTime, dt);
     swimDucks(dt);
     pose(dt);
     frameCamera(dt);
@@ -2597,6 +3287,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     // Cap the drawing buffer on dense/large displays; all input stays in CSS pixels.
     displayDensity = window.devicePixelRatio;
     const density = Math.min(displayDensity || 1, 2, Math.sqrt(4200000 / (cssW * cssH)));
+    starPixelRatio.value = density;
     renderer.setDrawingBufferSize(cssW, cssH, density);
     camera.aspect = cssW / cssH;
     camera.fov = camera.aspect < 1 ? 62 : 50;
@@ -2650,6 +3341,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       cam.hold = 2;
     } else if (key === 'b') {
       if (!event.repeat) bark();
+    } else if (key === 't' && !event.repeat && !(event.target.closest && event.target.closest('input, textarea, select, [contenteditable]'))) {
+      const next = MOOD_ORDER[(MOOD_ORDER.indexOf(moodState.target) + 1) % MOOD_ORDER.length];
+      setMood(next, false);
     } else if (key === 'Enter' && active && !onControl) {
       focusProjectLink();
       event.preventDefault();
@@ -2915,6 +3609,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   route(); // resize() draws the first frame.
   $('#loading').hidden = true;
   $('#guide-open').hidden = $('.controls').hidden = $('.hud-found').hidden = $('.bark-fab').hidden = false;
+  if (moodButton) moodButton.hidden = false;
   begin();
   window.__play = state; // for driving the page from tests
 }).catch(error => {
