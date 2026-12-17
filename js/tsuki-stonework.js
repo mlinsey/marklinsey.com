@@ -4,9 +4,17 @@ window.TsukiStonework = (() => {
   const stone = new T.CylinderGeometry(1, 1.08, 1, 7);
   const leaf = new T.IcosahedronGeometry(1, 0);
   const paint = K.toon({color: 0xffffff});
-  function scatter(group, geometry, cells) {
-    if (!cells.length) return;
-    const mesh = new T.InstancedMesh(geometry.clone(), paint, cells.length);
+  let foliagePaint = null;
+  function leafMaterial() {
+    if (!foliagePaint) {
+      foliagePaint = K.toon({color: 0xffffff});
+      if (window.TsukiGarden?.bindFoliageTrample) window.TsukiGarden.bindFoliageTrample(foliagePaint);
+    }
+    return foliagePaint;
+  }
+  function scatter(group, geometry, cells, material = paint) {
+    if (!cells.length) return null;
+    const mesh = new T.InstancedMesh(geometry.clone(), material, cells.length);
     const bounds = new T.Box3();
     const transform = new T.Object3D();
     cells.forEach(([x, y, z, sx, sy, sz, yaw, tint], i) => {
@@ -22,17 +30,30 @@ window.TsukiStonework = (() => {
     mesh.geometry.boundingSphere = bounds.expandByScalar(1).getBoundingSphere(new T.Sphere());
     mesh.frustumCulled = mesh.receiveShadow = true;
     group.add(mesh);
+    return mesh;
   }
-  function court(group, mark, roll) {
+  function court(group, mark, roll, rocks) {
     const plant = [], ledge = [];
     const petals = mark.zone === 'old' ? ['#abadc9', '#dcd9bc'] : ['#e6ab8b', '#ebcf97'];
+    const markYaw = Math.atan2(mark.nx, mark.nz);
+    const markY = group.position.y;
     for (const side of [-1, 1]) {
       // A low, discontinuous curb gathers herbs outside the route to the egg.
       for (let i = 0; i < 28; i++) {
         const z = -6.4 + i * .68;
         if (i > 13 && i < (side < 0 ? 20 : 17)) continue;
         const x = side * (9.45 - .3 * Math.sin(i * .25));
-        ledge.push([x, .10, z, .30, .20, .43, roll() * .25, i % 4 ? '#bfad92' : '#d3c5a9']);
+        const stoneYaw = roll() * .25;
+        ledge.push([x, .10, z, .30, .20, .43, stoneYaw, i % 4 ? '#bfad92' : '#d3c5a9']);
+        if (rocks?.addSlab) {
+          const wx = mark.x + mark.nz * x + mark.nx * z;
+          const wz = mark.z - mark.nx * x + mark.nz * z;
+          rocks.addSlab({
+            cx: wx, cz: wz, rx: 0.38, rz: 0.50,
+            yaw: markYaw + stoneYaw,
+            topY: markY + 0.205, baseY: markY,
+          });
+        }
         for (let k = 0; k < 3; k++) {
           const u = x - side * (.3 + roll() * .65), v = z + (roll() - .5) * .6;
           const h = .13 + roll() * .3;
@@ -42,10 +63,11 @@ window.TsukiStonework = (() => {
         }
       }
     }
-    scatter(group, stone, ledge);
-    scatter(group, leaf, plant);
+    const ledgeMesh = scatter(group, stone, ledge);
+    if (rocks?.registerMesh && ledgeMesh) rocks.registerMesh(ledgeMesh);
+    scatter(group, leaf, plant, leafMaterial());
   }
-  function approach(group, entrance, yard, height = () => 0) {
+  function approach(group, entrance, yard, height = () => 0, rocks) {
     // Walk straight under the arch, then bend into the shop's gate. The
     // line and the curve share a tangent so the edging meets at the arch.
     if (!yard || yard.zone !== 'lawn' || Math.abs(yard.z - 10) > .01) return;
@@ -67,7 +89,17 @@ window.TsukiStonework = (() => {
         const y = height(x, z);
         positions.push(x, y + .014 + .029 * Math.min(1, t * 3), z);
         uvs.push(edge < 0 ? 0 : 1, t * length / 3.9);
-        if (i % 2 === 0) cap.push([x, y + .045, z, .21, .09, .30, Math.atan2(tangent.x, tangent.z), '#c7b79d']);
+        if (i % 2 === 0) {
+          const capYaw = Math.atan2(tangent.x, tangent.z);
+          cap.push([x, y + .045, z, .21, .09, .30, capYaw, '#c7b79d']);
+          if (rocks?.addSlab) {
+            rocks.addSlab({
+              cx: x, cz: z, rx: 0.24, rz: 0.33,
+              yaw: capYaw,
+              topY: y + 0.095, baseY: y,
+            });
+          }
+        }
         if (edge === Math.sign(yard.x) && i % 7 === 0 && t > .48 && t < .86) {
           for (let k = 0; k < 11; k++) {
             const d = half + .27 + roll() * .57;
@@ -91,7 +123,9 @@ window.TsukiStonework = (() => {
     geometry.setIndex(faces); geometry.computeVertexNormals();
     const paving = new T.Mesh(geometry, K.toon({map, side:T.DoubleSide}));
     paving.receiveShadow = true; group.add(paving);
-    scatter(group, stone, cap); scatter(group, leaf, flowers);
+    const capMesh = scatter(group, stone, cap);
+    if (rocks?.registerMesh && capMesh) rocks.registerMesh(capMesh);
+    scatter(group, leaf, flowers, leafMaterial());
   }
   // Split rails follow the same contour as keyboard and pointer movement.
   // Sample by arc length so posts are equally spaced even around the bends.

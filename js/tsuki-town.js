@@ -129,12 +129,13 @@ window.Town = (() => {
       tilt(PL(g, paper, 0.34, 0.44, 2.5, 0.58, 1.6), -1.3, 0, 0.4);
       for (let i = 0; i < 4; i++) B(g, '#fffaf0', 0.5, 0.1, 0.36, -1.6, 0.05 + i * 0.1, 2.6, i * 0.3);
       lamp(g, 3.0, 2.9, 2.2);
+      if (blockScenery) blockScenery(3.0, 2.9, 0.28);
       bush(g, -2.9, 0.5, 0.5);
       return 7.2;
     },
 
     // Lantern Podcasts: a radio hut that is always on air.
-    'lantern-podcasts'(g, mark) {
+    'lantern-podcasts'(g, mark, blockScenery) {
       block(g, 4.4, 2.8, 4, 'plank', '#765775', '#4c3c54');
       B(g, '#4c3c54', 4.7, 0.3, 4.3, 0, 2.95, -2);
       door(g, 1.2, GOLD);
@@ -194,11 +195,15 @@ window.Town = (() => {
       S(g, RED, 0.1, 2.1, 1.12, 2.7);
       S(g, RED, 0.1, 2.5, 1.12, 2.7);
       barrel(g, -1.6, 2.8);
+      if (blockScenery) {
+        blockScenery(-1.6, 2.8, 0.45);
+        blockScenery(2.3, 2.7, 0.30);
+      }
       return 6.6;
     },
 
     // ownthread: the tailor's.
-    ownthread(lot, mark) {
+    ownthread(lot, mark, blockScenery) {
       const g = G(lot);
       const oak = skin('plank', '#836548', '#614b39', 1, 2);
       block(g, 5, 3, 4.2, 'plaster', '#e5ccaa', '#ae9074');
@@ -233,6 +238,7 @@ window.Town = (() => {
       anim((t) => { forms[0].rotation.y = t * 0.5; forms[1].rotation.y = Math.sin(t * 0.6) * 0.5; });
       // Bolts of cloth.
       ['#b48cff', GOLD, '#7ee787', '#ff9bce'].forEach((c, i) => tilt(C(g, c, 0.14, 0.14, 1.0, -2.75 + (i % 2) * 0.3, 0.16 + Math.floor(i / 2) * 0.28, 2.9, 8), Math.PI / 2, 0, 0));
+      if (blockScenery) blockScenery(-2.2, 2.5, 0.85);
       // Button stepping stones.
       [[-0.8, 2.6, RED], [0.75, 1.9, BLUE], [-0.7, 1.2, GOLD]].forEach(([x, z, c]) => C(g, c, 0.3, 0.3, 0.05, x, 0.03, z, 10));
       K.batchScenery(g);

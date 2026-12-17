@@ -255,6 +255,118 @@ window.TsukiGarden = (() => {
     return material;
   }
 
+  function bindFoliageTrample(material) {
+    material.customProgramCacheKey = () => 'foliage-trample';
+    material.onBeforeCompile = shader => {
+      shader.uniforms.trampleBody = { value: trampleBody };
+      shader.uniforms.trampleHeading = { value: trampleHeading };
+      shader.uniforms.tramplePos = { value: tramplePos };
+      shader.uniforms.trampleFlow = { value: trampleFlow };
+      shader.vertexShader = `
+        uniform vec4 trampleBody;
+        uniform vec4 trampleHeading;
+        uniform vec4 tramplePos[${MAX_STAMPS}];
+        uniform vec4 trampleFlow[${MAX_STAMPS}];
+        varying float vCrush;
+      ` + shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        #ifdef USE_INSTANCING
+          mat3 toWorld = mat3(modelMatrix) * mat3(instanceMatrix);
+          vec3 clumpWorld = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+          vec3 vWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+        #else
+          mat3 toWorld = mat3(modelMatrix);
+          vec3 clumpWorld = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+          vec3 vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        #endif
+        vCrush = 0.0;
+        float sy = length(toWorld[1]);
+        float crush = 0.0;
+        float crushY = trampleBody.y;
+        vec2 pushAccum = vec2(0.0);
+
+        vec2 fwd = trampleHeading.xy;
+        vec2 segA = trampleBody.xz - fwd * 0.36;
+        vec2 segB = trampleBody.xz + fwd * 0.34;
+        vec2 segAB = segB - segA;
+        float segLen2 = max(dot(segAB, segAB), 0.0001);
+        float tClump = clamp(dot(clumpWorld.xz - segA, segAB) / segLen2, 0.0, 1.0);
+        vec2 closestClump = segA + segAB * tClump;
+        vec2 diffClump = clumpWorld.xz - closestClump;
+        float tVert = clamp(dot(vWorld.xz - segA, segAB) / segLen2, 0.0, 1.0);
+        vec2 closestVert = segA + segAB * tVert;
+        vec2 diffVert = vWorld.xz - closestVert;
+        float dClump2 = dot(diffClump, diffClump);
+        float dVert2 = dot(diffVert, diffVert);
+        vec2 bodySample = dVert2 < dClump2 ? vWorld.xz : clumpWorld.xz;
+        vec2 diffBody = dVert2 < dClump2 ? diffVert : diffClump;
+        float dBody2 = min(dClump2, dVert2);
+        float bodyR = trampleBody.w + 0.16;
+        if (dBody2 < bodyR * bodyR) {
+          float bodyVert = 1.0 - smoothstep(0.65, 1.35, abs(trampleBody.y - clumpWorld.y));
+          float dBody = sqrt(dBody2);
+          float cBody = (1.0 - smoothstep(bodyR * 0.45, bodyR, dBody)) * bodyVert * trampleHeading.z;
+          if (cBody > 0.001) {
+            vec2 sideDir = vec2(-fwd.y, fwd.x);
+            float sideSign = dot(bodySample - trampleBody.xz, sideDir) >= 0.0 ? 1.0 : -1.0;
+            vec2 dirBody = dBody > 0.03 ? diffBody / dBody : sideDir * sideSign;
+            crush = max(crush, cBody);
+            crushY = trampleBody.y;
+            pushAccum += dirBody * (cBody * cBody + 0.08 * cBody);
+          }
+        }
+
+        vec2 pXZ = mix(clumpWorld.xz, vWorld.xz, 0.45);
+        for (int i = 0; i < ${MAX_STAMPS}; i++) {
+          float st = tramplePos[i].w;
+          if (st <= 0.005) continue;
+          vec2 diff = pXZ - tramplePos[i].xz;
+          float r = trampleFlow[i].z + 0.14;
+          float d2 = dot(diff, diff);
+          if (d2 >= r * r) continue;
+          float vert = 1.0 - smoothstep(0.65, 1.35, abs(tramplePos[i].y - clumpWorld.y));
+          float d = sqrt(d2);
+          float c = (1.0 - smoothstep(r * 0.32, r, d)) * st * vert;
+          if (c > 0.001) {
+            vec2 flow = trampleFlow[i].xy;
+            vec2 away = d > 0.03 ? diff / d : flow;
+            vec2 dir = normalize(mix(flow, away, smoothstep(0.0, r * 0.6, d)) + vec2(0.0001, 0.0));
+            if (c > crush) {
+              crush = c;
+              crushY = tramplePos[i].y;
+            }
+            pushAccum += dir * (c * c);
+          }
+        }
+
+        crush = min(crush, 1.0);
+        vCrush = crush;
+        if (crush > 0.001) {
+          vec2 pushDir = normalize(pushAccum + vec2(0.0001, 0.0));
+          float groundApprox = sy < 0.10
+            ? min(clumpWorld.y - sy * 0.65, crushY - 0.04)
+            : (clumpWorld.y - sy * 0.65);
+          float above = max(0.0, vWorld.y - groundApprox);
+          float dropY = -above * crush * 0.86;
+          float topMask = sy < 0.10 ? 1.0 : (0.35 + 0.65 * clamp((position.y + 1.0) * 0.5, 0.0, 1.0));
+          vec2 pushXZ = pushDir * (crush * 0.44 * topMask);
+          vec3 worldDelta = vec3(pushXZ.x, dropY, pushXZ.y);
+          vec3 c0 = toWorld[0], c1 = toWorld[1], c2 = toWorld[2];
+          transformed += vec3(
+            dot(worldDelta, c0) / max(dot(c0, c0), 0.00001),
+            dot(worldDelta, c1) / max(dot(c1, c1), 0.00001),
+            dot(worldDelta, c2) / max(dot(c2, c2), 0.00001)
+          );
+        }
+      `);
+      shader.fragmentShader = 'varying float vCrush;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
+        #include <color_fragment>
+        diffuseColor.rgb *= 1.0 - vCrush * 0.16;
+      `);
+    };
+    return material;
+  }
+
   // Give each patch its own origin. Three r149 can then cull it using a
   // shared local bounding sphere, including from the atlas.
   function plantPatches(scene, geometry, material, matrices, name) {
@@ -662,5 +774,5 @@ window.TsukiGarden = (() => {
       petals.instanceMatrix.needsUpdate = true;
     });
   }
-  return { plantGeometry, plantMaterial, plantPatches, crown, borders, paperLantern, festival, drift, trample, trampleBurst, trampleState };
+  return { plantGeometry, plantMaterial, bindFoliageTrample, plantPatches, crown, borders, paperLantern, festival, drift, trample, trampleBurst, trampleState };
 })();

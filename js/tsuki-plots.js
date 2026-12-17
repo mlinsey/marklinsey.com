@@ -174,7 +174,7 @@ window.TsukiPlots = (() => {
 
   // Paint a bounded lawn, two side courts and a worn path to the doorstep.
   // The survey line and the paired gate flags make the threshold visible.
-  function ground(group, mark, block) {
+  function ground(group, mark, block, rocks) {
     const K = window.Kit, T = window.THREE;
     const {canvasOf, mulberry} = window.Play.kit;
     const [canvas, ctx] = canvasOf(512, 512);
@@ -282,7 +282,7 @@ window.TsukiPlots = (() => {
       block(x, z, 0.19);
     }
     surrounds(group, mark, block);
-    window.TsukiStonework.court(group, mark, roll);
+    window.TsukiStonework.court(group, mark, roll, rocks);
   }
   // The same miniature hangs at the junction, on the shop and in the guide.
   // Two short brass links suspend it from the tail of the wooden arrow.

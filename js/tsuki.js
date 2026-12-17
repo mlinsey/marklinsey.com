@@ -499,10 +499,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         const off = height(x + dx, z + dz) - y;
         return Math.abs(off) < 0.45 ? off : 0;
       };
-      normal.set(sample(-.25, 0) - sample(.25, 0), .5,
-        sample(0, -.25) - sample(0, .25)).normalize();
+      const sx0 = sample(-.25, 0), sx1 = sample(.25, 0);
+      const sz0 = sample(0, -.25), sz1 = sample(0, .25);
+      normal.set(sx0 - sx1, .5, sz0 - sz1).normalize();
       mesh.quaternion.setFromUnitVectors(up, normal);
-      mesh.position.set(x, y + .11, z);
+      const liftY = Math.max(y, y + (sx0 + sx1 + sz0 + sz1) * 0.25);
+      mesh.position.set(x, liftY + .11, z);
       mesh.visible = true;
     }
     return {
@@ -574,7 +576,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const g = site(x, z, Math.atan2(nx, nz));
     const block = (lx, lz, r, tall = false) => solids.push({ x: x + nz * lx + nx * lz, z: z - nx * lx + nz * lz, r, tall });
     mark.group = g;
-    plots.ground(g, mark, block);
+    plots.ground(g, mark, block, rocks);
     if (Object.hasOwn(window.Town.BUILD, mark.id)) {
       mark.tall = window.Town.BUILD[mark.id](g, mark, block) || 4;
     } else {
@@ -602,7 +604,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   const mainStreet = marks.filter(mark => mark.zone === 'lawn');
   const approachYard = mainStreet.find(mark => mark.x > 0 && Math.abs(mark.z - 10) < .01) || mainStreet[0];
-  window.TsukiStonework.approach(scene, entrance, approachYard, height);
+  window.TsukiStonework.approach(scene, entrance, approachYard, height, rocks);
 
   // ---------- the square, the yard and the bits between ----------
 
@@ -861,6 +863,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     // Lush ring of tufts hugging the outer earth skirts of every climbable rock.
     const rockEdgeTufts = [];
     for (const lobe of rocks.lobes) {
+      if (lobe.isSlab) continue;
       for (let k = 0; k < 14; k++) {
         const a = (k / 14) * Math.PI * 2 + rand() * 0.4;
         const rScale = 1.07 + rand() * 0.28;
@@ -1535,10 +1538,43 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   window.buildHighlands(scene, height, edge, EDGE,
     (x,z) => toPath(x,z) < 2.5 || Math.abs(townEdge(x,z) - 1) < .04);
-  const MAX_WALK_STEP = 0.18;
+  const MAX_WALK_STEP = 0.14;
   const MAX_CLIMB_STEP = 0.72;
-  const MAX_DROP_STEP = 0.20;
+  const MAX_DROP_STEP = 0.14;
   const MAX_CLIMB_DOWN = 0.62;
+  // Fit a 4-paw support plane in Tsuki's heading frame so stepping half-on /
+  // half-off a stone boundary curb or uneven slope lifts her hind or front paws
+  // cleanly onto the stone without clipping her paws or seated rump.
+  function stanceAt(x, z, heading, refY = Infinity) {
+    const hC = supportHeight(x, z, refY);
+    const fwdX = Math.sin(heading), fwdZ = -Math.cos(heading);
+    const rightX = Math.cos(heading), rightZ = Math.sin(heading);
+    function paw(along, across) {
+      const h = supportHeight(x + fwdX * along + rightX * across, z + fwdZ * along + rightZ * across, refY);
+      return Math.abs(h - hC) <= 0.45 ? h : hC;
+    }
+    const hFL = paw(0.30, -0.19), hFR = paw(0.30, 0.19);
+    const hHL = paw(-0.33, -0.19), hHR = paw(-0.33, 0.19);
+    const hRump = paw(-0.33, 0);
+    const avgY = (hFL + hFR + hHL + hHR) * 0.25;
+    const pitchSlope = ((hFL + hFR) - (hHL + hHR)) * 0.5 / 0.63;
+    const rollSlope = ((hFL + hHL) - (hFR + hHR)) * 0.5 / 0.38;
+    const pFL = avgY + pitchSlope * 0.30 + rollSlope * 0.19;
+    const pFR = avgY + pitchSlope * 0.30 - rollSlope * 0.19;
+    const pHL = avgY - pitchSlope * 0.33 + rollSlope * 0.19;
+    const pHR = avgY - pitchSlope * 0.33 - rollSlope * 0.19;
+    const pRump = avgY - pitchSlope * 0.33;
+    const extraLift = Math.max(
+      0,
+      hFL - pFL,
+      hFR - pFR,
+      hHL - pHL,
+      hHR - pHR,
+      hRump - pRump,
+      hC - (avgY + 0.14),
+    );
+    return { y: avgY + Math.min(extraLift, 0.14), hC, pitchSlope, rollSlope };
+  }
   let lastPos = { x: player.x, z: player.z };
   let justTeleported = true;
   const walkingPath = window.TsukiPaths(town, townEdge, solids, { height, maxClimb: 0.70, maxDrop: 1.60 });
@@ -1653,7 +1689,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       player.climb = null;
       player.grounded = true;
       player.vy = 0;
-      player.y = supportHeight(player.x, player.z);
+      player.y = stanceAt(player.x, player.z, player.heading).y;
       justTeleported = true;
     }
     const fx = Math.sin(cam.yaw);
@@ -1742,7 +1778,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       player.sit = 0;
       player.floorY = supportHeight(player.x, player.z, player.y + 0.25);
       if (c.t >= 1) {
-        player.y = supportHeight(player.x, player.z, c.toY + 0.25);
+        player.y = stanceAt(player.x, player.z, player.heading, c.toY + 0.24).y;
         player.floorY = player.y;
         const wasDown = !c.up;
         const yaw = c.yaw;
@@ -1813,28 +1849,42 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       player.idle = player.speed > 0.3 || !player.grounded ? 0 : player.idle + dt;
       player.sit += ((player.idle > 1.6 ? 1 : 0) - player.sit) * (1 - Math.exp(-8 * dt));
 
-      // Check for climbable rock ledges right ahead of Tsuki's forepaws.
+      // Check for climbable rock ledges or stone boundary curbs ahead of Tsuki's forepaws.
+      const beforeRockY = rocks.topAt(before.x, before.z, curY + MAX_WALK_STEP);
+      const wasOnRock = beforeRockY > -Infinity;
+      const curBaseY = supportHeight(before.x, before.z, curY + MAX_WALK_STEP);
       let startedClimb = false;
       if (player.grounded && travelled > 0.001 && !justTeleported) {
         const dirX = (player.x - before.x) / travelled;
         const dirZ = (player.z - before.z) / travelled;
-        const probeX = player.x + dirX * 0.38;
-        const probeZ = player.z + dirZ * 0.38;
-        const hereRockY = rocks.topAt(player.x, player.z, curY + MAX_CLIMB_STEP);
-        const aheadRockY = rocks.topAt(probeX, probeZ, curY + MAX_CLIMB_STEP);
+        const probeX = player.x + dirX * 0.32;
+        const probeZ = player.z + dirZ * 0.32;
+        const hereRockY = rocks.topAt(player.x, player.z, curBaseY + MAX_CLIMB_STEP);
+        const aheadRockY = rocks.topAt(probeX, probeZ, curBaseY + MAX_CLIMB_STEP);
         const climbRockY = Math.max(hereRockY, aheadRockY);
-        const rise = climbRockY - curY;
+        const rise = climbRockY - curBaseY;
         if (climbRockY > -Infinity && rise > MAX_WALK_STEP && rise <= MAX_CLIMB_STEP) {
-          for (const dist of [0.46, 0.36, 0.24, 0.14]) {
-            const tx = before.x + dirX * dist;
-            const tz = before.z + dirZ * dist;
-            if (townEdge(tx, tz) >= 0.995) continue;
-            if (solids.some(s => Math.hypot(tx - s.x, tz - s.z) < s.r + 0.4)) continue;
-            const topFull = rocks.topAt(tx, tz);
-            if (topFull > curY + MAX_CLIMB_STEP) continue;
-            const ty = rocks.topAt(tx, tz, curY + MAX_CLIMB_STEP);
-            if (ty > -Infinity && ty - curY > MAX_WALK_STEP) {
-              const duration = reducedMotion ? 0.05 : clamp(0.20 + (ty - curY) * 0.22, 0.22, 0.34);
+          const tryLanding = (requireCentered) => {
+            for (const dist of [0.72, 0.68, 0.64, 0.60, 0.56, 0.52, 0.48, 0.44, 0.36, 0.28, 0.20, 0.14]) {
+              const tx = before.x + dirX * dist;
+              const tz = before.z + dirZ * dist;
+              if (townEdge(tx, tz) >= 0.995) continue;
+              if (solids.some(s => Math.hypot(tx - s.x, tz - s.z) < s.r + 0.4)) continue;
+              const topFull = rocks.topAt(tx, tz);
+              if (topFull > curBaseY + MAX_CLIMB_STEP) continue;
+              const ty = rocks.topAt(tx, tz, curBaseY + MAX_CLIMB_STEP);
+              if (ty <= -Infinity || ty - curBaseY <= MAX_WALK_STEP) continue;
+              if (requireCentered) {
+                const px = -dirZ, pz = dirX;
+                let allOn = true;
+                for (const [al, ac] of [[0.36, -0.19], [0.36, 0.19], [-0.34, -0.19], [-0.34, 0.19]]) {
+                  const pTop = rocks.topAt(tx + dirX * al + px * ac, tz + dirZ * al + pz * ac, curBaseY + MAX_CLIMB_STEP);
+                  if (Math.abs(pTop - ty) > 0.10) { allOn = false; break; }
+                }
+                if (!allOn) continue;
+              }
+              const climbRise = Math.max(0.14, ty - curY);
+              const duration = reducedMotion ? 0.05 : clamp(0.20 + climbRise * 0.22, 0.22, 0.34);
               player.climb = {
                 fromX: before.x, fromY: curY, fromZ: before.z,
                 toX: tx, toY: ty, toZ: tz,
@@ -1844,39 +1894,50 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
               player.z = before.z;
               player.y = curY;
               startedClimb = true;
-              break;
+              return true;
             }
-          }
+            return false;
+          };
+          if (!tryLanding(true)) tryLanding(false);
         }
       }
 
       if (!startedClimb) {
-        const floor = supportHeight(player.x, player.z, player.grounded ? curY + MAX_WALK_STEP : player.y + 0.18);
+        const centerFloor = supportHeight(player.x, player.z, player.grounded ? curY + MAX_WALK_STEP : player.y + 0.18);
+        const stanceRefY = player.grounded ? Math.max(curY, centerFloor) + 0.24 : player.y + 0.18;
+        const st = stanceAt(player.x, player.z, player.heading, stanceRefY);
+        const floor = st.y;
         player.floorY = floor;
         if (player.grounded) {
-          const drop = curY - floor;
-          if (drop <= MAX_DROP_STEP || justTeleported) {
-            player.y = floor;
+          const drop = wasOnRock && travelled > 0.001 ? curBaseY - centerFloor : curY - floor;
+          if (drop <= MAX_DROP_STEP || justTeleported || !wasOnRock) {
+            player.y = (justTeleported || reducedMotion || dt === 0)
+              ? floor
+              : player.y + (floor - player.y) * (1 - Math.exp(-26 * dt));
           } else if (drop <= MAX_CLIMB_DOWN) {
             const moveLen = Math.hypot(player.vx, player.vz);
             const dx = moveLen > 0.1 ? player.vx / moveLen : Math.sin(player.heading);
             const dz = moveLen > 0.1 ? player.vz / moveLen : -Math.cos(player.heading);
-            const candX = player.x + dx * 0.24;
-            const candZ = player.z + dz * 0.24;
+            const candX = player.x + dx * 0.36;
+            const candZ = player.z + dz * 0.36;
             const clearDest = townEdge(candX, candZ) < 0.995
               && !solids.some(s => Math.hypot(candX - s.x, candZ - s.z) < s.r + 0.42);
             const destX = clearDest ? candX : player.x;
             const destZ = clearDest ? candZ : player.z;
-            const destY = supportHeight(destX, destZ, curY);
-            const duration = reducedMotion ? 0.05 : clamp(0.18 + drop * 0.18, 0.20, 0.28);
-            player.climb = {
-              fromX: before.x, fromY: curY, fromZ: before.z,
-              toX: destX, toY: destY, toZ: destZ,
-              t: 0, duration, up: false, yaw: Math.atan2(dx, -dz),
-            };
-            player.x = before.x;
-            player.z = before.z;
-            player.y = curY;
+            const destY = supportHeight(destX, destZ, curBaseY);
+            if (curBaseY - destY > MAX_DROP_STEP) {
+              const duration = reducedMotion ? 0.05 : clamp(0.18 + drop * 0.18, 0.20, 0.28);
+              player.climb = {
+                fromX: before.x, fromY: curY, fromZ: before.z,
+                toX: destX, toY: destY, toZ: destZ,
+                t: 0, duration, up: false, yaw: Math.atan2(dx, -dz),
+              };
+              player.x = before.x;
+              player.z = before.z;
+              player.y = curY;
+            } else {
+              player.y = player.y + (floor - player.y) * (1 - Math.exp(-26 * dt));
+            }
           } else {
             // High rock ledge drop: launch smoothly into a jump/fall arc.
             player.grounded = false;
@@ -1955,22 +2016,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const v = new T.Vector3();
   const up = new T.Vector3(0,1,0), normal = new T.Vector3(0,1,0), targetNormal = new T.Vector3(0,1,0);
   const slope = new T.Quaternion(), climbPitchQ = new T.Quaternion(), pitchAxis = new T.Vector3();
-  function floorTilt(x, z, y, heading, dt) {
-    // Sample Tsuki's four paw positions in her heading frame so her stance
-    // conforms naturally to hills, rock crowns and bridge decks.
+  function floorTilt(st, heading, dt) {
+    // Tilt Tsuki to match the 4-paw support plane computed by stanceAt.
     const fwdX = Math.sin(heading), fwdZ = -Math.cos(heading);
     const rightX = Math.cos(heading), rightZ = Math.sin(heading);
-    function sample(along, across) {
-      const px = x + fwdX * along + rightX * across;
-      const pz = z + fwdZ * along + rightZ * across;
-      const off = supportHeight(px, pz, y + 0.35) - y;
-      return Math.abs(off) < 0.45 ? off : 0;
-    }
-    const fl = sample(0.30, -0.19), fr = sample(0.30, 0.19);
-    const hl = sample(-0.33, -0.19), hr = sample(-0.33, 0.19);
-    const pitchSlope = ((fl + fr) - (hl + hr)) * 0.5 / 0.63;
-    const rollSlope = ((fl + hl) - (fr + hr)) * 0.5 / 0.38;
-    targetNormal.set(-fwdX * pitchSlope + rightX * rollSlope, 1, -fwdZ * pitchSlope + rightZ * rollSlope).normalize();
+    targetNormal.set(-fwdX * st.pitchSlope + rightX * st.rollSlope, 1, -fwdZ * st.pitchSlope + rightZ * st.rollSlope).normalize();
     const snap = dt === 0 || reducedMotion || player._teleported;
     if (snap) normal.copy(targetNormal);
     else normal.lerp(targetNormal, 1 - Math.exp(-18 * dt)).normalize();
@@ -1978,10 +2028,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
   function pose(dt) {
     hero.position.set(player.x, player.y, player.z);
-    const floor = supportHeight(player.x, player.z, player.y + 0.35);
-    const lift = Math.max(0, player.y - floor);
-    floorTilt(player.x, player.z, floor, player.heading, dt);
-    contactShadow.position.set(player.x, floor + 0.057, player.z);
+    const st = stanceAt(player.x, player.z, player.heading, player.y + 0.35);
+    const lift = Math.max(0, player.y - st.y);
+    floorTilt(st, player.heading, dt);
+    contactShadow.position.set(player.x, Math.max(st.hC, st.y) + 0.057, player.z);
     contactShadow.rotation.set(-Math.PI / 2, 0, player.heading);
     contactShadow.quaternion.premultiply(slope);
     contactShadow.scale.setScalar(1 + lift * 0.12);

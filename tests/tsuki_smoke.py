@@ -1666,6 +1666,65 @@ def check_terrain_grass_rocks(browser):
         page.keyboard.up("ArrowUp")
         assert page.evaluate("([x, z]) => Math.hypot(__play.player.x - x, __play.player.z - z) >= 0.95", [bx, bz]), (bx, bz)
 
+    # 6. Courtyard stone boundary curbs: walking into Ownthread's curb triggers climb-up,
+    # walking off triggers climb-down, and standing half-on/half-off never clips paws.
+    curb = page.evaluate("""() => {
+        const own = __play.marks.find(m => m.id === 'ownthread');
+        const slab = __play.rocks.lobes.find(l => l.isSlab && Math.abs(l.cx - (own.x - 7.88)) < 0.6 && l.cz < own.z - 8.5);
+        return { cx: slab.cx, cz: slab.cz, topY: slab.topY, baseY: slab.baseY };
+    }""")
+    # Approach Ownthread's north curb from the courtyard grass and climb UP onto it.
+    page.evaluate("""c => {
+        window.__curbTrace = { up: false, down: false };
+        function watch() {
+            if (__play.player.climb?.up === true) window.__curbTrace.up = true;
+            if (__play.player.climb?.up === false) window.__curbTrace.down = true;
+            if (!window.__curbTrace.stop) requestAnimationFrame(watch);
+        }
+        watch();
+        Object.assign(__play.player, {x: c.cx, z: c.cz + 1.05, heading: 0, idle: 0, sit: 0, vx: 0, vz: 0});
+        Object.assign(__play.cam, {yaw: 0, face: null, hold: 20});
+    }""", curb)
+    page.wait_for_function("c => Math.abs(__play.actor.hero.position.z - (c.cz + 1.05)) < 0.15", arg=curb)
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("__play.player.climb?.up === true", timeout=4000)
+    page.keyboard.up("ArrowUp")
+    page.wait_for_function("c => __play.actor.current === 'idle' && __play.player.y >= c.baseY + 0.18 && !__play.player.climb && __play.player.grounded", arg=curb, timeout=4000)
+    assert page.evaluate("""c => {
+        const {actor, height, player} = __play;
+        if (!window.__curbTrace.up || player.y < c.baseY + 0.18) return false;
+        return ['foretoesL','foretoesR','hindtoesL','hindtoesR'].every(name => {
+            const p = actor.hero.getObjectByName(name).getWorldPosition(new THREE.Vector3());
+            const above = p.y - height(p.x, p.z);
+            return above > -0.015 && above < 0.14;
+        });
+    }""", curb)
+
+    # Continue walking forward off the far edge of the stone curb and verify climb-down onto grass.
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("c => __play.player.z < c.cz - 0.55 && __play.player.y <= c.baseY + 0.08 && !__play.player.climb && __play.player.grounded", arg=curb, timeout=4000)
+    page.keyboard.up("ArrowUp")
+    assert page.evaluate("() => { window.__curbTrace.stop = true; return window.__curbTrace.down; }")
+
+    # Half-on / half-off: hind paws on the north curb stone, front paws on the grass toward the yard.
+    page.evaluate("""c => {
+        const heading = Math.PI; // facing south (+Z) into the courtyard so hind paws (-0.33 along fwd -> -Z) rest on the curb
+        Object.assign(__play.player, {x: c.cx, z: c.cz + 0.36, heading, idle: 0, sit: 0, vx: 0, vz: 0});
+        Object.assign(__play.cam, {yaw: heading, face: null, hold: 20});
+    }""", curb)
+    page.wait_for_timeout(350)
+    assert page.evaluate("""c => {
+        const {actor, height} = __play;
+        const hind = ['hindtoesL', 'hindtoesR'].map(name => actor.hero.getObjectByName(name).getWorldPosition(new THREE.Vector3()));
+        const fore = ['foretoesL', 'foretoesR'].map(name => actor.hero.getObjectByName(name).getWorldPosition(new THREE.Vector3()));
+        const hindOnStone = hind.every(p => p.y >= c.baseY + 0.18 && (p.y - height(p.x, p.z)) > -0.015 && (p.y - height(p.x, p.z)) < 0.14);
+        const foreOnGrass = fore.every(p => {
+            const above = p.y - height(p.x, p.z);
+            return above > -0.015 && above < 0.14;
+        });
+        return hindOnStone && foreOnGrass;
+    }""", curb)
+
     assert not errors, errors
     page.close()
 

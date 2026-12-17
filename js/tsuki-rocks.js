@@ -22,8 +22,15 @@ window.TsukiRocks = (() => {
     const lx = dx * lobe.cos + dz * lobe.sin;
     const lz = -dx * lobe.sin + dz * lobe.cos;
     const nx = lx / lobe.rx, nz = lz / lobe.rz;
-    const rawR = Math.hypot(nx, nz);
     const theta = Math.atan2(nz, nx);
+    if (lobe.isSlab) {
+      const ax = Math.abs(nx), az = Math.abs(nz);
+      const ax2 = ax * ax, az2 = az * az;
+      const u = Math.pow(ax2 * ax2 + az2 * az2, 0.25);
+      const effR = Math.hypot(lobe.rx * Math.cos(theta), lobe.rz * Math.sin(theta));
+      return { u, lx, lz, theta, effR, mod: 1 };
+    }
+    const rawR = Math.hypot(nx, nz);
     const mod = rMod(lobe, theta);
     const u = rawR / mod;
     const effR = Math.hypot(lobe.rx * Math.cos(theta), lobe.rz * Math.sin(theta)) * mod;
@@ -418,7 +425,7 @@ window.TsukiRocks = (() => {
     const CELL = 6;
     const grid = new Map();
     const cellKey = (cx, cz) => cx + ',' + cz;
-    for (const lobe of lobes) {
+    function insertLobe(lobe) {
       const pad = lobe.maxR + 1.6;
       const minX = Math.floor((lobe.cx - pad) / CELL);
       const maxX = Math.floor((lobe.cx + pad) / CELL);
@@ -432,8 +439,25 @@ window.TsukiRocks = (() => {
         }
       }
     }
+    for (const lobe of lobes) insertLobe(lobe);
     const empty = [];
     const nearby = (x, z) => grid.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || empty;
+
+    // Register a flat-topped walkable stone slab (e.g. courtyard curb or approach edging).
+    // `yaw` uses Three.js Object3D.rotation.y convention (local +Z -> (sin yaw, cos yaw)).
+    function addSlab({ cx, cz, rx, rz, yaw = 0, topY, baseY }) {
+      const slab = {
+        cx, cz, rx, rz, yaw,
+        cos: Math.cos(-yaw), sin: Math.sin(-yaw),
+        topY, baseY,
+        dome: 0, tiltX: 0, tiltZ: 0,
+        maxR: Math.hypot(rx, rz) * 1.04,
+        isSlab: true,
+      };
+      lobes.push(slab);
+      insertLobe(slab);
+      return slab;
+    }
 
     function topAt(x, z, maxY = Infinity) {
       const list = nearby(x, z);
@@ -443,6 +467,11 @@ window.TsukiRocks = (() => {
         const dx = x - lobe.cx, dz = z - lobe.cz;
         if (dx * dx + dz * dz > lobe.maxR * lobe.maxR) continue;
         const { u, lx, lz } = localSample(lobe, x, z);
+        if (lobe.isSlab) {
+          if (u > 1.02) continue;
+          if (lobe.topY <= maxY && lobe.topY > best) best = lobe.topY;
+          continue;
+        }
         if (u > 0.88) continue;
         const y = lobeTopY(lobe, lx, lz, u);
         if (y <= maxY && y > best) best = y;
@@ -509,13 +538,19 @@ window.TsukiRocks = (() => {
       }
     }
 
+    const pickMeshes = [mesh];
+    function registerMesh(extraMesh) {
+      if (extraMesh) pickMeshes.push(extraMesh);
+    }
+
     function pick(raycaster) {
-      const hits = raycaster.intersectObject(mesh, false);
+      const active = pickMeshes.filter(m => m.visible && (!m.parent || m.parent.visible));
+      const hits = raycaster.intersectObjects(active, false);
       if (!hits.length) return null;
       return hits[0];
     }
 
-    return { mesh, lobes, formations, topAt, isOnRock, covers, isNearBase, collide, pick, localSample };
+    return { mesh, lobes, formations, addSlab, registerMesh, topAt, isOnRock, covers, isNearBase, collide, pick, localSample };
   }
 
   return { build };
