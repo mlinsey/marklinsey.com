@@ -138,6 +138,7 @@ a { color: inherit; }
   font: 600 22px/1.1 var(--pixel); margin: 0 0 8px; padding: 0 0 7px;
   color: #794727; border-bottom: 1px solid #ba945d;
 }
+#districts h3 small { display: inline; font: 500 13.5px/1 var(--ui); color: #5b624d; margin-left: 4px; white-space: nowrap; }
 #districts a { position: relative; display: flex; align-items: center; gap: 12px; padding: 5px 4px; text-decoration: none; border-radius: 6px; }
 #districts canvas { width: 56px; height: 42px; image-rendering: pixelated; border-radius: 5px; }
 #districts a:is(:hover,:focus-visible,.on-map) { color: #fff4da; background: #22544c; }

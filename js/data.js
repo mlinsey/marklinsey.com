@@ -46,7 +46,7 @@ window.SITE = {
     {
       "id": "beanmap",
       "name": "Espresso Map",
-      "district": "main",
+      "district": "brookside",
       "status": "live",
       "summary": "Look up a café’s beans and machine across the US and Canada.",
       "blurb": "When I find an espresso I love, I want to know who else serves those beans. I started Espresso Map in Manhattan. Now you can check the beans, machine and sources for cafés across the US and Canada.",
@@ -58,23 +58,9 @@ window.SITE = {
       ]
     },
     {
-      "id": "tsukiland",
-      "name": "TsukiLand",
-      "district": "lantern",
-      "status": "live",
-      "summary": "Explore my projects and hunt for hidden bones with Tsuki, my French bulldog.",
-      "blurb": "I turned my homepage into a hilltop town. Each project gets a place you can visit as Tsuki, my French bulldog. Sniff out eight hidden bone-shaped biscuits to learn how I built the projects.",
-      "links": [
-        {
-          "label": "GitHub",
-          "url": "https://github.com/mlinsey/marklinsey.com"
-        }
-      ]
-    },
-    {
       "id": "ebb",
       "name": "Ebb",
-      "district": "lantern",
+      "district": "brookside",
       "status": "active",
       "summary": "A private iPhone weight journal that shows the trend behind daily fluctuations.",
       "blurb": "I wanted to keep my old Hacker’s Diet Online logs and make my morning weigh-in quick. I built Ebb for my iPhone. It plots each day’s reading against a smooth trend, like waves on a changing tide."
@@ -94,6 +80,20 @@ window.SITE = {
         {
           "label": "Engine fork on GitHub",
           "url": "https://github.com/mlinsey/Fairy-Stockfish"
+        }
+      ]
+    },
+    {
+      "id": "tsukiland",
+      "name": "TsukiLand",
+      "district": "workshop",
+      "status": "live",
+      "summary": "Explore my projects and hunt for hidden bones with Tsuki, my French bulldog.",
+      "blurb": "I turned my homepage into a hilltop town. Each project gets a place you can visit as Tsuki, my French bulldog. Sniff out eight hidden bone-shaped biscuits to learn how I built the projects.",
+      "links": [
+        {
+          "label": "GitHub",
+          "url": "https://github.com/mlinsey/marklinsey.com"
         }
       ]
     },

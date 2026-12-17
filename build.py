@@ -28,9 +28,9 @@ import markdown
 
 ROOT = Path(__file__).parent
 DISTRICTS = (
-    ("main", "Main Street", "featured projects"),
-    ("lantern", "Lantern Quarter", "by the mill and brook"),
-    ("workshop", "Workshop Row", "games and launches"),
+    ("main", "Main Street", "startup ideas"),
+    ("brookside", "Brookside", "personal software"),
+    ("workshop", "Workshop Row", "fun stuff"),
 )
 DISTRICT_IDS = {key for key, _, _ in DISTRICTS}
 STATUSES = {"live", "active", "log"}

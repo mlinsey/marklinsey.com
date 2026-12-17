@@ -103,8 +103,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   });
   const mainMarks = SITE.landmarks.filter(m => m.district === 'main');
   // Lead with Ownthread at the end of the entrance path, followed by
-  // Lantern Reader across Main Street, then Lantern Podcasts and Espresso Map.
-  const streetOrder = ['ownthread', 'lantern-reader', 'lantern-podcasts', 'beanmap', 'blog', 'github'];
+  // Lantern Reader across Main Street and Lantern Podcasts just north of it.
+  const streetOrder = ['ownthread', 'lantern-reader', 'lantern-podcasts', 'blog', 'github'];
   const streetRank = mark => {
     const rank = streetOrder.indexOf(mark.id);
     return rank < 0 ? streetOrder.length : rank;
@@ -112,7 +112,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const districts = [
     district('lawn', 0, 10, 26, mainMarks.sort((a, b) => streetRank(a) - streetRank(b))),
     district('work', WORK.x, 12, 27, SITE.landmarks.filter(m => m.district === 'workshop')),
-    district('old', OLD.x, 8, 26, SITE.landmarks.filter(m => m.district === 'lantern')),
+    district('old', OLD.x, 8, 26, SITE.landmarks.filter(m => m.district === 'brookside')),
   ];
   const lastRow = Math.min(...districts.flatMap(d => d.rows));
   const streetExtension = Math.max(0, -69 - lastRow);
@@ -310,7 +310,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   };
   const height = (x, z) => supportHeight(x, z);
   const zoneOf = (p) => p.x > 37 ? 'work' : p.x < -38 ? 'old' : 'lawn';
-  const ZONE_NAMES = { lawn: 'Main Street', work: 'Workshop Row', old: 'Lantern Quarter' };
+  const ZONE_NAMES = { lawn: 'Main Street', work: 'Workshop Row', old: 'Brookside' };
+  const ZONE_SUBS = { lawn: 'startup ideas', work: 'fun stuff', old: 'personal software' };
 
   // ---------- scene ----------
 
@@ -2442,7 +2443,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     for (const {zone} of [districts[0], districts[2], districts[1]]) {
       const zoneMarks = marks.filter(item => item.zone === zone);
       if (!zoneMarks.length) continue;
-      const page = el('section', {}, [el('h3', {text: ZONE_NAMES[zone]})]);
+      const page = el('section', {}, [el('h3', {}, [ZONE_NAMES[zone], ' ', el('small', {text: ZONE_SUBS[zone]})])]);
       for (const mark of zoneMarks) {
         const stamp = window.Paintings.painting(mark);
         stamp.setAttribute('aria-hidden', 'true');

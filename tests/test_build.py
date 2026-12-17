@@ -88,9 +88,9 @@ PUBLIC_LANDMARKS = [
     "lantern-reader",
     "lantern-podcasts",
     "beanmap",
-    "tsukiland",
     "ebb",
     "crossboard",
+    "tsukiland",
     "launchmas",
 ]
 
@@ -147,12 +147,17 @@ def test_list_page_contains_visible_projects_only(site):
         else:
             assert post["title"] in list_html
     assert (
-        list_html.index("<h3>Ownthread ")
+        list_html.index("<h2>Main Street <small>startup ideas</small></h2>")
+        < list_html.index("<h3>Ownthread ")
         < list_html.index("<h3>Lantern Reader ")
         < list_html.index("<h3>Lantern Podcasts ")
+        < list_html.index("<h2>Brookside <small>personal software</small></h2>")
         < list_html.index("<h3>Espresso Map ")
-        < list_html.index("<h3>TsukiLand ")
         < list_html.index("<h3>Ebb ")
+        < list_html.index("<h2>Workshop Row <small>fun stuff</small></h2>")
+        < list_html.index("<h3>Crossboard ")
+        < list_html.index("<h3>TsukiLand ")
+        < list_html.index("<h3>Launchmas ")
     )
 
 

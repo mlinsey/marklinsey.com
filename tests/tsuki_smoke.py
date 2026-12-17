@@ -15,9 +15,9 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_PROJECTS = (
-    "ownthread", "lantern-reader", "lantern-podcasts", "beanmap",
-    "tsukiland", "ebb",
-    "crossboard", "launchmas",
+    "ownthread", "lantern-reader", "lantern-podcasts",
+    "beanmap", "ebb",
+    "crossboard", "tsukiland", "launchmas",
 )
 
 
@@ -71,11 +71,17 @@ def check_list(browser):
     page.route("https://**/*", lambda route: route.abort())
     page.goto((ROOT / "list.html").as_uri())
     check_fonts(page, ["400 16px Figtree", "700 16px Figtree", "500 16px Spectral", "600 16px Spectral", "italic 500 16px Spectral"])
+    headings = page.evaluate("[...document.querySelectorAll('.zone-list h2')].map(h => h.textContent.trim())")
+    assert headings == [
+        "Main Street startup ideas",
+        "Brookside personal software",
+        "Workshop Row fun stuff",
+    ], headings
     names = page.evaluate("[...document.querySelectorAll('h3:has(.tag)')].map(h => h.firstChild.textContent.trim())")
     assert names == [
-        "Ownthread", "Lantern Reader", "Lantern Podcasts", "Espresso Map",
-        "TsukiLand", "Ebb",
-        "Crossboard", "Launchmas",
+        "Ownthread", "Lantern Reader", "Lantern Podcasts",
+        "Espresso Map", "Ebb",
+        "Crossboard", "TsukiLand", "Launchmas",
     ], names
     for hidden in ("The Gazette", "The Source Well", "LanternOS", "Lens", "Commander", "Crash School", "Ownbench", "Superfast Jellyfish"):
         assert hidden not in names, (hidden, names)
@@ -444,7 +450,7 @@ def check_trails(browser, motion):
         page.mouse.click(x, y)
     page.wait_for_function("__play.target?.x === 74", timeout=3000)
     page.wait_for_function("!__play.target && __play.cam.face === null")
-    assert page.evaluate("""() => ['crossboard','launchmas'].every(id => {
+    assert page.evaluate("""() => ['crossboard','tsukiland'].every(id => {
         const v = posts.get(id).localToWorld(new THREE.Vector3(0,2.23,0)).project(__play.camera);
         return Math.abs(v.x) < .85 && Math.abs(v.y) < .85 && v.z < 1;
     })""")
@@ -943,9 +949,15 @@ def check_town(browser, width, height, density, motion):
     }""")
     ids = page.evaluate("__play.marks.map(m => m.id)")
     assert set(ids) == set(PUBLIC_PROJECTS)
-    assert page.evaluate("['lawn','work','old'].map(z=>__play.marks.filter(m=>m.zone===z).length)") == [4, 2, 2]
+    assert page.evaluate("['lawn','work','old'].map(z=>__play.marks.filter(m=>m.zone===z).length)") == [3, 3, 2]
     assert page.evaluate("__play.marks.filter(m => m.zone === 'lawn').map(m => [m.id, m.x, m.z])") == [
-        ["ownthread", 24, 10], ["lantern-reader", -24, 10], ["lantern-podcasts", -24, -16], ["beanmap", 24, -16],
+        ["ownthread", 24, 10], ["lantern-reader", -24, 10], ["lantern-podcasts", -24, -16],
+    ]
+    assert page.evaluate("__play.marks.filter(m => m.zone === 'old').map(m => [m.id, m.x, m.z])") == [
+        ["beanmap", -50, 8], ["ebb", -98, 8],
+    ]
+    assert page.evaluate("__play.marks.filter(m => m.zone === 'work').map(m => [m.id, m.x, m.z])") == [
+        ["crossboard", 50, 12], ["tsukiland", 98, 12], ["launchmas", 50, -15],
     ]
     # A ray through the old washing line must be clear above the loom.
     page.evaluate("""() => {
@@ -1469,7 +1481,7 @@ def check_pointer_focus(browser):
         const v = post.localToWorld(new THREE.Vector3(0,2.23,0)).project(__play.camera);
         return [(1+v.x)*innerWidth/2,(1-v.y)*innerHeight/2];
     }""")
-    assert page.evaluate("([x,y]) => document.elementFromPoint(x,y).closest('.mark')?.dataset.id", [x,y]) == "launchmas"
+    assert page.evaluate("([x,y]) => document.elementFromPoint(x,y).closest('.mark')?.dataset.id", [x,y]) == "tsukiland"
     page.mouse.click(x, y)
     page.wait_for_function("__play.target?.landmarkId === 'crossboard'", timeout=3000)
     assert page.evaluate("document.activeElement === document.body")
