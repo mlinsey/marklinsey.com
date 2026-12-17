@@ -25,6 +25,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const canvas = $('#scene');
   const overlay = $('#world');
   const talk = $('#talk');
+  const hudEl = $('.hud');
+  const tourCta = $('#tour-cta');
+  const soundButton = $('#sound-toggle');
+  const thoughtEl = $('#tsuki-thought');
+  const thoughtText = thoughtEl?.querySelector('.tsuki-thought-text');
+  const Sound = window.TsukiSound;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const isMobile = !!K.isMobile;
   const hudWhere = $('#hud-where');
@@ -610,6 +616,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (!Object.hasOwn(MOODS, name)) return moodState.target;
     moodState.target = name;
     syncMoodButton(name);
+    Sound?.setMood(name);
     const next = MOODS[name];
     if (instant || reducedMotion) {
       moodState.to = next;
@@ -638,6 +645,21 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const next = MOOD_ORDER[(MOOD_ORDER.indexOf(moodState.target) + 1) % MOOD_ORDER.length];
       setMood(next, false);
       if (event.detail) moodButton.blur();
+    });
+  }
+  function syncSoundButton() {
+    if (!soundButton) return;
+    const muted = !!(Sound && Sound.isMuted());
+    soundButton.dataset.muted = muted ? 'true' : 'false';
+    soundButton.setAttribute('aria-pressed', muted ? 'false' : 'true');
+    soundButton.setAttribute('aria-label', muted ? 'Sound muted. Unmute sound' : 'Sound on. Mute sound');
+  }
+  syncSoundButton();
+  if (soundButton) {
+    soundButton.addEventListener('click', (event) => {
+      Sound?.toggleMute();
+      syncSoundButton();
+      if (event.detail) soundButton.blur();
     });
   }
   // Terrain colors blend the meadow, clay paths, plaza and cliff strata.
@@ -1924,7 +1946,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       spottedAt = clock;
       wantsToNoseBall = !target;
       actor?.bark();
-      if (audio?.state === 'running') playBark();
+      if (Sound) Sound.barkIfReady();
+      else if (audio?.state === 'running') playBark();
+      showThought('Ball!!', 2.2, 'ball-see', 6);
       announcement.textContent = 'Tsuki spots the tennis ball!';
     }
     ballGazeYaw = clamp(yaw, -.95, .95);
@@ -1952,6 +1976,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     throwFrom = throwTo;
     throwTo = end;
     throwTime = 0;
+    Sound?.ballToss();
+    showThought('Got it!!', 2.4);
     announcement.textContent = 'Tsuki chases the tennis ball!';
     return true;
   }
@@ -2046,6 +2072,17 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
   }
 
+  function surfaceKind(x, z, y) {
+    if (!brook.onBridge(x, z) && (Math.hypot(x - POND.x, z - POND.z) < POND.r + 1.35 || brook.shore(x, z) < 1.15)) {
+      return 'water';
+    }
+    if (brook.onBridge(x, z)) return 'stone';
+    if (rocks && rocks.topAt(x, z, y + 0.25) > terrainGridHeight(x, z) + 0.03) return 'stone';
+    if (toPathNear(x, z) < 2.2 || x * x + z * z < 100 || Math.hypot(x - WORK.x, z - WORK.z) < 11.5) return 'stone';
+    if (active && plots.contains(active, x, z)) return 'stone';
+    return 'grass';
+  }
+
   // Lightweight pooled paw micro-puffs (stone dust, grass flecks, pond edge droplets).
   const pawPuffs = (() => {
     if (reducedMotion) return { step() {}, burst() {}, update() {} };
@@ -2078,16 +2115,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const puffRand = mulberry(809);
     let cursor = 0, stepAccum = 0, sideFlip = 1, anyActive = false;
 
-    function surfaceKind(x, z, y) {
-      if (!brook.onBridge(x, z) && (Math.hypot(x - POND.x, z - POND.z) < POND.r + 1.35 || brook.shore(x, z) < 1.15)) {
-        return 'water';
-      }
-      if (brook.onBridge(x, z)) return 'stone';
-      if (rocks && rocks.topAt(x, z, y + 0.25) > terrainGridHeight(x, z) + 0.03) return 'stone';
-      if (toPathNear(x, z) < 2.2 || x * x + z * z < 100 || Math.hypot(x - WORK.x, z - WORK.z) < 11.5) return 'stone';
-      if (active && plots.contains(active, x, z)) return 'stone';
-      return 'grass';
-    }
     function spawnOne(x, y, z, vx, vy, vz, kind, scaleMul = 1) {
       const idx = cursor;
       cursor = (cursor + 1) % CAP;
@@ -2200,6 +2227,21 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // ---------- state ----------
 
   let greeting = false;
+  let welcomeThoughtShown = false;
+  let wasWatchingPond = false;
+  let stepSoundAccum = 0;
+  let routing = false;
+  let thoughtUntil = 0;
+  const thoughtCooldowns = new Map();
+  const COURTYARD_THOUGHTS = {
+    ownthread: 'Needs biscuit pockets!',
+    'lantern-reader': 'More tree news!',
+    'lantern-podcasts': '10-min morning briefing!',
+    beanmap: 'Smells like espresso!',
+    crossboard: 'That knight switched sides!',
+    tsukiland: 'I can see my house!',
+    blog: 'Mark’s workshop notes!',
+  };
   const startPose = { x: startSpot.x, z: startSpot.z, y: height(startSpot.x, startSpot.z), vx: 0, vz: 0, vy: 0, grounded: true, heading: entrance.heading + Math.PI - .31, step: 0, land: 0, speed: 0, idle: 0, sit: 0, climb: null };
   const player = {...startPose};
   const cam = { yaw: entrance.heading, hold: 0, face: null, lift: 0, dist: 9, look: 1.5 };
@@ -2208,7 +2250,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const state = {
     player, cam, camera, actor, marks, facts: FACTS, found, active: null, target: null,
     solids, height, terrain, rocks, trample: window.TsukiGarden.trampleState,
-    setMood, isMobile,
+    setMood, isMobile, showThought, interactExhibit: interactActiveExhibit, sound: Sound,
   };
   Object.defineProperty(state, 'mood', { get: () => moodState.target, enumerable: true });
   Object.defineProperty(state, 'mobileDprCap', { get: () => mobileDprCap, enumerable: true });
@@ -2428,6 +2470,39 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   let typing = null, holdUntil = Infinity;
   const find = $('#find');
   const announcement = $('#town-announcement');
+  function syncTourCta() {
+    if (!tourCta) return;
+    tourCta.hidden = !(greeting && !talk.hidden && marks.some(m => m.id === 'ownthread'));
+  }
+  if (tourCta) {
+    tourCta.addEventListener('click', (event) => {
+      Sound?.tourStart();
+      const ownthread = marks.find(m => m.id === 'ownthread') || marks[0];
+      greeting = false;
+      tourCta.hidden = true;
+      if (ownthread) goTo(ownthread, false);
+      showThought('Follow me!', 2.4);
+      if (event.detail) tourCta.blur();
+    });
+  }
+  function showThought(text, duration = 2.6, key = null, cooldown = 0) {
+    if (!thoughtEl || !text) return false;
+    if (key && cooldown > 0) {
+      const nextAllowed = thoughtCooldowns.get(key) ?? -Infinity;
+      if (clock < nextAllowed) return false;
+      thoughtCooldowns.set(key, clock + cooldown);
+    }
+    if (thoughtText) thoughtText.textContent = text;
+    else thoughtEl.textContent = text;
+    thoughtUntil = clock + duration;
+    thoughtEl.hidden = false;
+    if (cssW > 1 && cssH > 1) updateThought();
+    return true;
+  }
+  function hideThought() {
+    thoughtUntil = 0;
+    if (thoughtEl) thoughtEl.hidden = true;
+  }
   function showTalk(mark) {
     const mouth = el('span', {class: 'mark-mouth'});
     const badge = el('div', {class: 'speaker mark-portrait', 'aria-hidden': 'true'}, [mouth]);
@@ -2462,6 +2537,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     talk.scrollTop = 0;
     talk.hidden = false;
     panelTopDirty = true;
+    syncTourCta();
     talk.style.setProperty('--plot-color', mark?.accent ?? '#4e8f84');
     announcement.textContent = (mark ? speakerName + ' at ' + mark.area + '. ' + mark.name : speakerName) + '. ' + text;
     if (reducedMotion) {
@@ -2477,6 +2553,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   function hideTalk() {
     talk.hidden = true;
     panelTopDirty = true;
+    syncTourCta();
     talk.classList.remove('welcome', 'talk-leaving');
     talk.replaceChildren();
     typing = null;
@@ -2526,6 +2603,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       return glyph;
     }));
     typing.live.replaceChildren(text.slice(0, start), liveWord);
+    Sound?.speechPip(word, typing.start);
     panelTopDirty = true;
     typing.start = space < 0 ? end : end + 1;
     // The mouth makes short beats during the incoming letters and rests at punctuation.
@@ -2593,6 +2671,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (reducedMotion) mark.exhibit.tick(6, 0);
       // Walking through a courtyard doesn't cut off Mark's introduction.
       if (requested || !welcoming) showTalk(mark);
+      if (!welcoming || requested) {
+        Sound?.arrive(mark.id);
+        if (!routing) {
+          const arrivalThought = COURTYARD_THOUGHTS[mark.id];
+          if (arrivalThought) showThought(arrivalThought, 2.8, 'arrive-' + mark.id, 12);
+        }
+      }
     } else {
       actor?.notice('', player.x, player.z);
       if (!welcoming) holdUntil = Math.max(holdUntil, speechTime() + dialogueHoldMs);
@@ -2608,6 +2693,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       // Storage can be blocked; finds then last for this visit only.
     }
     updateHud();
+    Sound?.bone(found.size, FACTS.length);
+    showThought(found.size === FACTS.length ? 'All 8 biscuits!!' : 'Biscuit!!', 2.8);
     showFind('Bone ' + found.size + '/' + FACTS.length + (found.size === FACTS.length ? ' · Every bone found!' : ' · Look what you two dug up'), FACTS[index].fact);
   }
 
@@ -2701,6 +2788,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   let barkTime = 0;
   let audio = null;
   function playBark() {
+    if (Sound) { Sound.bark(); return; }
     try {
       audio ||= new (window.AudioContext || window.webkitAudioContext)();
       if (audio.state === 'suspended') audio.resume().catch(() => {});
@@ -2744,12 +2832,24 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     breath.connect(mouth);
     noise.start(now);
   }
+  function interactActiveExhibit(targetMark = active) {
+    if (!targetMark?.exhibit || typeof targetMark.exhibit.interact !== 'function') return null;
+    const res = targetMark.exhibit.interact(clock);
+    if (res) {
+      if (reducedMotion && typeof targetMark.exhibit.tick === 'function') targetMark.exhibit.tick(6, clock);
+      Sound?.exhibit(res.sound || targetMark.id, res.step ?? 0);
+      if (res.thought) showThought(res.thought, 2.8);
+      announcement.textContent = targetMark.name + ': ' + (res.label || res.thought || 'Exhibit updated');
+    }
+    return res;
+  }
   function bark() {
     if (barkTime > 0.12) return;
     barkTime = 0.34;
     actor?.bark();
     if (!target?.ballChase && Math.hypot(player.x - ball.position.x, player.z - ball.position.z) < 2.75) tossBall();
     scatterDucks();
+    if (active?.exhibit?.interact) interactActiveExhibit(active);
     playBark();
   }
   for (const button of document.querySelectorAll('[data-bark]')) {
@@ -2864,6 +2964,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         if (wasDown) {
           window.TsukiGarden.trampleBurst(player.x, player.y, player.z, Math.sin(yaw), -Math.cos(yaw), 1.18, 0.84);
           pawPuffs.burst(player.x, player.y, player.z, 5);
+          Sound?.land(surfaceKind(player.x, player.z, player.y));
         }
         if (ax || az || target) {
           player.vx = Math.sin(yaw) * 1.6;
@@ -2911,7 +3012,17 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const travelled = Math.hypot(player.x - before.x, player.z - before.z);
       player.speed = travelled / Math.max(dt, 0.001);
       player.step += travelled;
-      if (player.grounded && !justTeleported) pawPuffs.step(player.x, player.y, player.z, player.heading, player.speed, travelled);
+      if (player.grounded && !justTeleported) {
+        pawPuffs.step(player.x, player.y, player.z, player.heading, player.speed, travelled);
+        if (player.speed > 0.75 && travelled > 0.0001) {
+          stepSoundAccum += travelled;
+          const stride = player.speed > 4.4 ? 0.52 : 0.72;
+          if (stepSoundAccum >= stride) {
+            stepSoundAccum = 0;
+            Sound?.step(surfaceKind(player.x, player.z, player.y), player.speed);
+          }
+        }
+      }
       if (target && (ax || az)) {
         target.stuck = travelled < 0.004 ? target.stuck + dt : 0;
         if (target.stuck > 0.5) { target = null; focusOnArrive = null; }
@@ -3032,6 +3143,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
             player.grounded = true;
             player.land = 0.18;
             pawPuffs.burst(player.x, player.y, player.z, 5);
+            Sound?.land(surfaceKind(player.x, player.z, player.y));
           }
         }
       }
@@ -3122,6 +3234,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     contactShadow.material.opacity = 1 / (1 + lift * 0.85);
     let gazeYaw = ballGazeYaw;
     const watchingPond = !target && !active && player.idle > .55 && player.grounded && atPond();
+    if (watchingPond && !wasWatchingPond) {
+      showThought('Quack! Hello ducks!', 2.6, 'pond', 12);
+    }
+    wasWatchingPond = watchingPond;
     if (watchingPond) {
       const duckling = ducks[1].position;
       const bearing = Math.atan2(POND.x + duckling.x - player.x, player.z - POND.z - duckling.z);
@@ -3132,6 +3248,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     // flower beds and show the walking view. Keep Mark's greeting open.
     if (moved || !player.grounded || active || !talk.classList.contains('welcome') ||
         Math.abs(angle(cam.yaw - entrance.heading)) >= .45) greeting = false;
+    if (greeting && !moved && !reducedMotion && !welcomeThoughtShown && clock - arrival >= 1.1) {
+      welcomeThoughtShown = true;
+      showThought('Follow me!', 2.4);
+    }
     const butterfly = greet(reducedMotion ? 2.3 : clock - arrival);
     // Level out in the air, then meet the landing slope paws first.
     if (!player.grounded) slope.setFromUnitVectors(up, normal.clone().lerp(up, smooth(0, .8, lift)).normalize());
@@ -3207,6 +3327,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     cam.portrait = T.MathUtils.lerp(cam.portrait ?? 0, greeting ? 1 : 0, ease);
     const portraitMix = cam.portrait;
     let dist = T.MathUtils.lerp(portrait ? 6.8 : 5.4, portrait ? 3.9 : 3.38, portraitMix);
+    const settle = greeting && !reducedMotion ? (1 - smooth(0, 0.85, clock - arrival)) ** 2 : 0;
+    dist += 0.42 * settle;
     for (const s of solids) {
       if (!s.tall) continue;
       const along = -((s.x - player.x) * fx + (s.z - player.z) * fz);
@@ -3269,6 +3391,32 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     revealPlayer();
     bridge.reveal(camera.position, player);
   }
+  function updateThought() {
+    if (!thoughtEl) return;
+    if (!thoughtUntil || clock >= thoughtUntil || guide.open) {
+      if (!thoughtEl.hidden) thoughtEl.hidden = true;
+      if (clock >= thoughtUntil) thoughtUntil = 0;
+      return;
+    }
+    v.set(player.x, player.y + 1.38, player.z).project(camera);
+    if (v.z > 1 || v.z < -1) {
+      if (!thoughtEl.hidden) thoughtEl.hidden = true;
+      return;
+    }
+    if (thoughtEl.hidden) thoughtEl.hidden = false;
+    const sxRaw = (v.x * 0.5 + 0.5) * cssW;
+    const syRaw = (-v.y * 0.5 + 0.5) * cssH;
+    const halfW = Math.min(120, (thoughtEl.offsetWidth || 160) * 0.5);
+    const minX = Math.min(cssW * 0.5, halfW + 12);
+    const maxX = Math.max(cssW * 0.5, cssW - halfW - 12);
+    const sx = clamp(sxRaw, minX, maxX);
+    const bubbleH = thoughtEl.offsetHeight || 32;
+    const maxY = !talk.hidden ? Math.max(74, measurePanelTop() - 10) : cssH - 24;
+    const minY = Math.min(maxY, Math.max(74, (hudEl ? hudEl.offsetHeight : 0) + bubbleH + 18));
+    const sy = clamp(syRaw, minY, maxY);
+    thoughtEl.style.left = sx + 'px';
+    thoughtEl.style.top = sy + 'px';
+  }
   // Give an explorer a way back even with every shop behind the camera.
   // The needle shows the bearing of the building, and the link takes the
   // same shortcut to its doorstep as the project guide.
@@ -3279,6 +3427,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   compass.addEventListener('click', visitStop);
   let suggested;
   function pointToProject() {
+    syncTourCta();
     const reading = active && !talk.classList.contains('welcome');
     compass.hidden = reading || (!find.hidden && cssH <= 640) || greeting;
     if (compass.hidden) {
@@ -3424,6 +3573,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     swimDucks(dt);
     pose(dt);
     frameCamera(dt);
+    updateThought();
     placeButtons();
     updateWalkHover();
     frames++;
@@ -3532,6 +3682,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     } else if (key === 't' && !event.repeat && !(event.target.closest && event.target.closest('input, textarea, select, [contenteditable]'))) {
       const next = MOOD_ORDER[(MOOD_ORDER.indexOf(moodState.target) + 1) % MOOD_ORDER.length];
       setMood(next, false);
+    } else if (key === 'm' && !event.repeat && !(event.target.closest && event.target.closest('input, textarea, select, [contenteditable]'))) {
+      Sound?.toggleMute();
+      syncSoundButton();
     } else if (key === 'Enter' && active && !onControl) {
       focusProjectLink();
       event.preventDefault();
@@ -3557,6 +3710,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   function aimsAtBall() {
     return canThrowBall() && Math.hypot(player.x - ball.position.x, player.z - ball.position.z) < 6 &&
       ray.ray.distanceToPoint(ball.position) < .38;
+  }
+  function pickActiveExhibit() {
+    if (!active?.exhibit?.interact || !active.exhibit.interactGroup) return null;
+    const hit = ray.intersectObject(active.exhibit.interactGroup, true)
+      .find(h => h.object.isMesh && h.distance <= 20 && visibleHit(h));
+    return hit ? active : null;
   }
   // Each leafy branch is painted on a rectangle. Cache the silhouette lazily
   // on the first foliage hit so startup avoids synchronous image readback.
@@ -3647,15 +3806,18 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
   let hoveredSign = null;
   function updateWalkHover() {
-    if (!mouse && !hoveredSign && !canvas.classList.contains('can-select')) return;
-    let point = null, sign = null, ball = false;
+    if (!mouse && !hoveredSign && !stage.classList.contains('over-exhibit') && !canvas.classList.contains('can-select')) return;
+    let point = null, sign = null, ball = false, overExhibit = null;
     // Camera motion can bring a roof, a control or a different patch of ground under a stationary mouse.
     const under = mouse && !press?.orbit && document.elementFromPoint(mouse.x, mouse.y);
     const roof = under && under.closest('.mark');
     if (under === canvas || roof) {
       aimRay(mouse.x, mouse.y);
       ball = !roof && !press?.dragged && aimsAtBall();
-      if (!ball) ({sign, point} = pickStreet(roof, press?.dragged));
+      if (!ball && !press?.dragged && (under === canvas || roof === active?.button)) {
+        overExhibit = pickActiveExhibit();
+      }
+      if (!ball && !overExhibit) ({sign, point} = pickStreet(roof, press?.dragged));
     }
     if (hoveredSign !== sign) {
       if (hoveredSign) hoveredSign.material.emissive.set(0);
@@ -3663,8 +3825,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       hoveredSign = sign;
       stage.classList.toggle('over-sign', !!sign);
     }
-    walkFeedback.hover(point);
-    canvas.classList.toggle('can-select', !!(ball || sign || point));
+    stage.classList.toggle('over-exhibit', !!overExhibit);
+    walkFeedback.hover(overExhibit ? null : point);
+    canvas.classList.toggle('can-select', !!(ball || sign || point || overExhibit));
   }
   function endPress() {
     press = null;
@@ -3707,6 +3870,23 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     suppressClick = dragged || orbit;
     endPress();
     if (orbit || (dragged && !isMouse)) return;
+    if (!dragged && !orbit) {
+      if (surface === canvas || surface === active?.button) {
+        const hitEl = isMouse ? document.elementFromPoint(event.clientX, event.clientY) : surface;
+        const overSurface = !isMouse || hitEl === canvas || hitEl?.closest('.mark') === active?.button;
+        if (overSurface) {
+          aimRay(event.clientX, event.clientY);
+          if (pickActiveExhibit()) {
+            suppressClick = true;
+            barkTime = Math.max(barkTime, 0.34);
+            actor?.bark();
+            interactActiveExhibit(active);
+            return;
+          }
+        }
+      }
+      Sound?.unlock();
+    }
     if (surface !== canvas && !dragged) {
       if (surface.matches('.mark')) {
         aimRay(event.clientX, event.clientY);
@@ -3748,6 +3928,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const mill = location.hash === '#mill-bridge';
     if (guide.open) guide.close();
     greeting = !from && !mill;
+    welcomeThoughtShown = false;
+    wasWatchingPond = false;
+    stepSoundAccum = 0;
     arrival = clock;
     arrivalYaw = null;
     Object.assign(player, startPose);
@@ -3764,14 +3947,24 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     actor?.reset();
     cam.hold = 0;
     cam.offset = 0;
+    if (greeting && !reducedMotion) {
+      const rect = stage.getBoundingClientRect();
+      const aspect = rect.height ? rect.width / rect.height : cssW / cssH;
+      cam.dist = (aspect < 1 ? 3.9 : 3.38) + 0.42;
+      cam.portrait = 1;
+    }
     findUntil = 0;
     find.hidden = true;
+    routing = true;
     setActive(from || null, true);
+    routing = false;
+    hideThought();
     if (greeting) showTalk(null);
     if (mill) {
       hideTalk();
       stage.classList.add('has-moved');
     }
+    syncTourCta();
     cam.yaw = mill ? player.heading : from?.yaw ?? entrance.heading;
     cam.face = null;
     focusOnArrive = null;
@@ -3789,6 +3982,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   window.addEventListener('resize', resize);
   window.addEventListener('hashchange', route);
   document.addEventListener('visibilitychange', () => {
+    Sound?.setHidden(document.hidden);
     if (document.hidden) {
       cancelAnimationFrame(frameId);
       frameId = null;
@@ -3801,12 +3995,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   $('#loading').hidden = true;
   $('#guide-open').hidden = $('.controls').hidden = $('.hud-found').hidden = $('.bark-fab').hidden = false;
   if (moodButton) moodButton.hidden = false;
+  if (soundButton) soundButton.hidden = false;
   begin();
   window.__play = state; // for driving the page from tests
 }).catch(error => {
   console.error("Could not draw Tsuki's town", error);
-  for (const selector of ['#loading', '.controls', '.hud-found', '#scene']) {
-    document.querySelector(selector).hidden = true;
+  for (const selector of ['#loading', '.controls', '.hud-found', '#scene', '#tour-cta', '#sound-toggle', '#tsuki-thought']) {
+    const node = document.querySelector(selector);
+    if (node) node.hidden = true;
   }
   document.querySelector('#nogl p').textContent = "Something went wrong while loading the town.";
   document.querySelector('#nogl').hidden = false;
