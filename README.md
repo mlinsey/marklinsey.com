@@ -27,9 +27,10 @@ Static HTML, CSS, and JavaScript. Open `index.html` in a browser; there is no se
 ## Homepage analytics
 
 The town sends one cookieless pageview to the PostHog project shared with Espresso Map.
-Filter by `app = tsukiland` or `$host = marklinsey.com`. Both homepage paths count as
-`/`. Project fragments, queries and contact drafts stay out of analytics. The plain list,
-CV, contact page and blog do not load the counter.
+Keep cookieless tracking enabled in that project's Web Analytics settings.
+Filter by `app = tsukiland` or `$host = marklinsey.com`. Visits to `/`, `/index` and
+`/index.html` all count as `/`. Project fragments, queries and contact drafts stay
+out of analytics. The plain list, CV, contact page and blog do not load the counter.
 
 ## Change things
 

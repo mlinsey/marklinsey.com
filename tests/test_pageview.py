@@ -22,14 +22,17 @@ def test_town_pageview():
           });
           return calls;
         }
-        for (const url of ['file:///index.html', 'https://localhost/', site + '/#list']) {
+        for (const url of ['file:///index.html', 'https://localhost/', site + '/#list', site + '/contact.html']) {
           assert.equal(visits(url).length, 0);
         }
-        for (const url of [site + '/', site + '/index.html?private=1#ebb']) {
+        for (const url of [site + '/', site + '/index', site + '/index.html?private=1#ebb']) {
           const calls = visits(url);
           assert.equal(calls.length, 1);
           const { target, options } = calls[0];
           assert.equal(target, 'https://us.i.posthog.com/i/v0/e/');
+          assert.equal(options.method, 'POST');
+          assert.equal(options.headers['Content-Type'], 'application/json');
+          assert.equal(options.keepalive, true);
           assert.equal(options.credentials, 'omit');
           assert.equal(options.referrerPolicy, 'no-referrer');
           assert.deepEqual(JSON.parse(options.body), {

@@ -1,6 +1,6 @@
 // Count one visit to the town, including deep links, without sending the query or fragment.
 if (location.origin === 'https://marklinsey.com' &&
-    ['/', '/index.html'].includes(location.pathname) && location.hash !== '#list') {
+    ['/', '/index', '/index.html'].includes(location.pathname) && location.hash !== '#list') {
   fetch('https://us.i.posthog.com/i/v0/e/', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
