@@ -2747,7 +2747,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     cam.face = null;
     const path = walkingPath(player, {x, z});
     target = path.length ? { x, z, path, face, guided, stuck: 0 } : null;
-    state.target = target;
   }
   function goTo(mark, focusLinks) {
     setTarget(mark.sx, mark.sz, mark.yaw, true);
