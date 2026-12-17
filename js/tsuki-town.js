@@ -84,6 +84,9 @@ window.Town = (() => {
       blockScenery(tower.position.x, tower.position.z, 1.55, true);
       window.TownModels.place(tower, 'ReaderBeacon');
       const beam = G(tower, 0, 5.95, 0);
+      const beaconHalo = K.lanternHalo(2.8, '#ffebb0', 0.7);
+      beaconHalo.position.set(0, 5.95, 0);
+      tower.add(beaconHalo);
       const ray = add(beam, new T.ConeGeometry(1.1, 6, 10, 1, true), glass('#fff3b8', 0.22), 0, 0, 3.4);
       ray.rotation.x = -Math.PI / 2;
       ray.castShadow = false;

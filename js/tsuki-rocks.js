@@ -414,7 +414,7 @@ window.TsukiRocks = (() => {
     geometry.computeBoundingSphere();
 
     // Walkable rocks never use Kit.cutaway so standing on a boulder never dithers it away.
-    const material = window.Kit.toon({ vertexColors: true });
+    const material = window.Kit.toon({ vertexColors: true, rim: 0.9, cloudShadow: 0.65 });
     const mesh = new T.Mesh(geometry, material);
     mesh.name = 'ClimbableRocks';
     mesh.castShadow = true;

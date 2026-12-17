@@ -112,8 +112,8 @@ window.TsukiGarden = (() => {
       const right = [x + w * dz, 0, z - w * dx];
       const bend = [x + dx * 0.06, h * 0.58, z + dz * 0.06];
       const tip = [x + dx * 0.21, h, z + dz * 0.21];
-      append(left, right, bend, i % 3 ? '#4a7349' : '#557e4e');
-      append(left, bend, tip, i % 2 ? '#8eb061' : '#bdd076');
+      append(left, right, bend, i % 3 ? '#4f8b42' : '#5c9748');
+      append(left, bend, tip, i % 2 ? '#87b84f' : '#b6d35e');
     }
     if (flowers) {
       for (let stalk = 0; stalk < 3; stalk++) {
@@ -137,6 +137,15 @@ window.TsukiGarden = (() => {
     geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
     geometry.computeVertexNormals();
+    // Softly bias grass blade normals upward so sunlit hills read velvety instead of spiky.
+    const posAttr = geometry.attributes.position;
+    const normAttr = geometry.attributes.normal;
+    const up = new T.Vector3(0, 1, 0), n = new T.Vector3();
+    for (let i = 0; i < normAttr.count; i++) {
+      if (flowers && posAttr.getY(i) >= 0.25) continue;
+      n.fromBufferAttribute(normAttr, i).lerp(up, 0.76).normalize();
+      normAttr.setXYZ(i, n.x, n.y, n.z);
+    }
     return geometry;
   }
 
@@ -144,6 +153,8 @@ window.TsukiGarden = (() => {
     const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
     material.onBeforeCompile = shader => {
       shader.uniforms.breeze = breeze;
+      shader.uniforms.uTime = window.Kit.atmosphere.uTime;
+      shader.uniforms.uSunDir = window.Kit.atmosphere.uSunDir;
       shader.uniforms.trampleBody = { value: trampleBody };
       shader.uniforms.trampleHeading = { value: trampleHeading };
       shader.uniforms.tramplePos = { value: tramplePos };
@@ -155,6 +166,9 @@ window.TsukiGarden = (() => {
         uniform vec4 tramplePos[${MAX_STAMPS}];
         uniform vec4 trampleFlow[${MAX_STAMPS}];
         varying float vCrush;
+        varying float vGust;
+        varying float vBladeT;
+        varying vec3 vWorldPos;
       ` + shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         #ifdef USE_INSTANCING
@@ -169,9 +183,13 @@ window.TsukiGarden = (() => {
           float h = max(0.0, position.y);
         #endif
         vCrush = 0.0;
+        vGust = 0.0;
+        vBladeT = clamp(h / 0.30, 0.0, 1.0);
+        vWorldPos = vWorld;
         if (h > 0.002) {
           vec2 pXZ = mix(tuftWorld.xz, vWorld.xz, 0.55);
           float gust = sin(dot(tuftWorld.xz, vec2(0.57, 0.28)) - breeze * 1.7);
+          vGust = (gust * 0.5 + 0.5) * smoothstep(0.05, 0.28, h);
           float swayH = min(h, 0.48);
           vec2 windDisp = vec2(0.88, 0.47) * ((gust + 0.4) * swayH * swayH * 0.36 * (1.0 - trampleHeading.w));
 
@@ -239,6 +257,7 @@ window.TsukiGarden = (() => {
             pushXZ = pushDir * (h * sin(angle));
           }
           vec3 worldDelta = vec3(windDisp.x + pushXZ.x, dropY, windDisp.y + pushXZ.y);
+          vWorldPos = vWorld + worldDelta;
           vec3 c0 = instM[0], c1 = instM[1], c2 = instM[2];
           transformed += vec3(
             dot(worldDelta, c0) / max(dot(c0, c0), 0.00001),
@@ -247,17 +266,54 @@ window.TsukiGarden = (() => {
           );
         }
       `);
-      shader.fragmentShader = 'varying float vCrush;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
-        #include <color_fragment>
-        diffuseColor.rgb *= 1.0 - vCrush * 0.22;
-      `);
+      shader.fragmentShader = `
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        varying float vCrush;
+        varying float vGust;
+        varying float vBladeT;
+        varying vec3 vWorldPos;
+      ` + shader.fragmentShader
+        .replace('#include <color_fragment>', `
+          #include <color_fragment>
+          float hillGlow = smoothstep(0.15, 1.8, vWorldPos.y);
+          vec3 meadowGround = mix(vec3(0.36, 0.66, 0.28), vec3(0.66, 0.80, 0.34), hillGlow * 0.55 + 0.30);
+          float westCool = 1.0 - smoothstep(-55.0, -30.0, vWorldPos.x);
+          float eastWarm = smoothstep(40.0, 68.0, vWorldPos.x);
+          meadowGround = mix(meadowGround, vec3(0.30, 0.58, 0.42), westCool * 0.42);
+          meadowGround = mix(meadowGround, vec3(0.82, 0.66, 0.34), eastWarm * 0.38);
+          float rootMatch = (1.0 - smoothstep(0.0, 0.48, vBladeT)) * 0.48;
+          diffuseColor.rgb = mix(diffuseColor.rgb, meadowGround, rootMatch);
+          diffuseColor.rgb *= 1.0 + vGust * 0.17 * (1.0 - vCrush);
+          diffuseColor.rgb *= 1.0 - vCrush * 0.22;
+        `)
+        .replace('#include <output_fragment>', `
+          vec3 _dl = reflectedLight.directDiffuse;
+          float _lit = clamp((_dl.r + _dl.g + _dl.b) / max(0.001, (diffuseColor.r + diffuseColor.g + diffuseColor.b) * 0.65), 0.0, 1.0);
+          outgoingLight *= mix(vec3(0.78, 0.88, 1.05), vec3(1.06, 1.02, 0.92), smoothstep(0.12, 0.75, _lit));
+          vec2 _cUv = vWorldPos.xz * 0.022 + vec2(uTime * 0.014, uTime * 0.008);
+          float _cw1 = sin(_cUv.x * 2.1 + sin(_cUv.y * 1.7)) * 0.5 + 0.5;
+          float _cw2 = cos(_cUv.x * 1.1 - _cUv.y * 2.3 + 1.4) * 0.5 + 0.5;
+          float _cld = smoothstep(0.38, 0.86, _cw1 * 0.6 + _cw2 * 0.4);
+          outgoingLight *= 1.0 - _cld * 0.13 * 0.85 * (0.35 + 0.65 * _lit);
+          #include <output_fragment>
+        `)
+        .replace('#include <fog_fragment>', `
+          #ifdef USE_FOG
+            float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+            float elevFade = 1.0 - smoothstep(1.5, 22.0, vWorldPos.y) * 0.35;
+            vec3 viewRay = normalize(vWorldPos - cameraPosition);
+            float sunAlign = pow(max(0.0, dot(viewRay, uSunDir)), 3.0);
+            vec3 horizonHaze = mix(fogColor, vec3(0.97, 0.91, 0.78), 0.22 + 0.28 * sunAlign);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, horizonHaze, clamp(fogFactor * elevFade, 0.0, 1.0));
+          #endif
+        `);
     };
     return material;
   }
 
   function bindFoliageTrample(material) {
-    material.customProgramCacheKey = () => 'foliage-trample';
-    material.onBeforeCompile = shader => {
+    return window.Kit.composeShader(material, 'foliage-trample', shader => {
       shader.uniforms.trampleBody = { value: trampleBody };
       shader.uniforms.trampleHeading = { value: trampleHeading };
       shader.uniforms.tramplePos = { value: tramplePos };
@@ -363,8 +419,7 @@ window.TsukiGarden = (() => {
         #include <color_fragment>
         diffuseColor.rgb *= 1.0 - vCrush * 0.16;
       `);
-    };
-    return material;
+    });
   }
 
   // Give each patch its own origin. Three r149 can then cull it using a
@@ -760,6 +815,41 @@ window.TsukiGarden = (() => {
     seeds.forEach(({tint},i) => petals.setColorAt(i,new T.Color(tint)));
     scene.add(petals);
     const pose = new T.Object3D();
+    // Soft round sunlit pollen motes floating lazily under the flower arch and sunny verge.
+    const moteCount = 42;
+    const motes = [];
+    const motePos = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i++) {
+      const local = new T.Vector3((random() - 0.5) * 14, 0.7 + random() * 3.8, (random() - 0.5) * 16);
+      const world = arch.localToWorld(local);
+      motes.push({
+        x: world.x, y: world.y, z: world.z,
+        phase: random() * 6.28,
+        speed: 0.35 + random() * 0.50,
+      });
+      motePos[i * 3] = world.x;
+      motePos[i * 3 + 1] = world.y;
+      motePos[i * 3 + 2] = world.z;
+    }
+    const [moteCanvas, mg] = Play.kit.canvasOf(64, 64);
+    const mGrad = mg.createRadialGradient(32, 32, 0, 32, 32, 32);
+    mGrad.addColorStop(0, 'rgba(255, 244, 195, 0.95)');
+    mGrad.addColorStop(0.35, 'rgba(255, 222, 130, 0.38)');
+    mGrad.addColorStop(1, 'rgba(255, 210, 110, 0)');
+    mg.fillStyle = mGrad;
+    mg.fillRect(0, 0, 64, 64);
+    const moteGeo = new T.BufferGeometry();
+    const moteAttr = new T.Float32BufferAttribute(motePos, 3);
+    moteGeo.setAttribute('position', moteAttr);
+    const motePoints = new T.Points(moteGeo, new T.PointsMaterial({
+      map: Kit.pixelTexture(moteCanvas), color: '#fff2b8',
+      size: 0.16, sizeAttenuation: true,
+      transparent: true, opacity: 0.62,
+      blending: T.AdditiveBlending, depthWrite: false, toneMapped: false,
+    }));
+    motePoints.name = 'Sunlit motes';
+    motePoints.frustumCulled = false;
+    scene.add(motePoints);
     Kit.anim(t => {
       seeds.forEach(({x,z,fall,phase,period,scale},i) => {
         const age = (t / period + phase) % 1;
@@ -772,6 +862,16 @@ window.TsukiGarden = (() => {
         petals.setMatrixAt(i,pose.matrix);
       });
       petals.instanceMatrix.needsUpdate = true;
+      motes.forEach((m, i) => {
+        const a = t * m.speed + m.phase;
+        moteAttr.setXYZ(
+          i,
+          m.x + Math.sin(a * 0.7) * 0.65 + Math.cos(a * 0.33) * 0.3,
+          m.y + Math.sin(a * 1.1) * 0.35,
+          m.z + Math.cos(a * 0.6) * 0.65,
+        );
+      });
+      moteAttr.needsUpdate = true;
     });
   }
   return { plantGeometry, plantMaterial, bindFoliageTrample, plantPatches, crown, borders, paperLantern, festival, drift, trample, trampleBurst, trampleState };

@@ -17,6 +17,23 @@ window.Kit = (() => {
     if (!cache.has(key)) cache.set(key, make());
     return cache.get(key);
   };
+  const atmosphere = {
+    uTime: { value: 0 },
+    uSunDir: { value: new T.Vector3(-40, 43, -10).normalize() },
+  };
+  anim(t => { atmosphere.uTime.value = t; });
+
+  function composeShader(material, key, hook) {
+    const prev = material.onBeforeCompile;
+    const prevKey = material.customProgramCacheKey;
+    material.customProgramCacheKey = () => (prevKey ? prevKey.call(material) + '|' : '') + key;
+    material.onBeforeCompile = (shader, renderer) => {
+      if (prev) prev.call(material, shader, renderer);
+      hook(shader, renderer);
+    };
+    return material;
+  }
+
   // Four broad values with a narrow transition at each boundary to keep moving
   // silhouettes clean. The cool hemisphere light remains visible in cast shadow.
   const shades = new Uint8Array(128 * 4);
@@ -27,13 +44,68 @@ window.Kit = (() => {
   const ramp = new T.DataTexture(shades, 128, 1, T.RGBAFormat);
   ramp.minFilter = ramp.magFilter = T.LinearFilter;
   ramp.needsUpdate = true;
-  const toon = (options) => new T.MeshToonMaterial({ ...options, gradientMap: ramp });
+  const toon = (options = {}) => {
+    const { rim = 0.85, cloudShadow = 0.42, fogScale = 1.0, ...matOpts } = options;
+    const material = new T.MeshToonMaterial({ ...matOpts, gradientMap: ramp });
+    return composeShader(material, 'toon-grade', shader => {
+      shader.uniforms.uTime = atmosphere.uTime;
+      shader.uniforms.uSunDir = atmosphere.uSunDir;
+      shader.uniforms.uRim = { value: rim };
+      shader.uniforms.uCloudShadow = { value: cloudShadow };
+      shader.uniforms.uFogScale = { value: fogScale };
+      shader.vertexShader = 'varying vec3 vWorldPos;\n' + shader.vertexShader.replace(
+        '#include <project_vertex>', `
+          #include <project_vertex>
+          vec4 _wp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            _wp = instanceMatrix * _wp;
+          #endif
+          vWorldPos = (modelMatrix * _wp).xyz;
+        `);
+      shader.fragmentShader = `
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform float uRim;
+        uniform float uCloudShadow;
+        uniform float uFogScale;
+        varying vec3 vWorldPos;
+      ` + shader.fragmentShader
+        .replace('#include <output_fragment>', `
+          vec3 _dl = reflectedLight.directDiffuse;
+          float _lit = clamp((_dl.r + _dl.g + _dl.b) / max(0.001, (diffuseColor.r + diffuseColor.g + diffuseColor.b) * 0.72), 0.0, 1.0);
+          outgoingLight *= mix(vec3(0.76, 0.85, 1.06), vec3(1.06, 1.02, 0.93), smoothstep(0.15, 0.78, _lit));
+          vec3 _vd = normalize(vViewPosition);
+          float _fr = pow(1.0 - clamp(abs(dot(normal, _vd)), 0.0, 1.0), 3.0);
+          float _skyUp = smoothstep(-0.25, 0.75, (vec4(normal, 0.0) * viewMatrix).y);
+          outgoingLight += (vec3(0.20, 0.17, 0.11) * (0.35 + 0.65 * _lit) + vec3(0.07, 0.12, 0.17) * _skyUp) * _fr * uRim;
+          if (uCloudShadow > 0.001) {
+            vec2 _cUv = vWorldPos.xz * 0.022 + vec2(uTime * 0.014, uTime * 0.008);
+            float _cw1 = sin(_cUv.x * 2.1 + sin(_cUv.y * 1.7)) * 0.5 + 0.5;
+            float _cw2 = cos(_cUv.x * 1.1 - _cUv.y * 2.3 + 1.4) * 0.5 + 0.5;
+            float _cld = smoothstep(0.38, 0.86, _cw1 * 0.6 + _cw2 * 0.4);
+            outgoingLight *= 1.0 - _cld * 0.13 * uCloudShadow * (0.35 + 0.65 * _lit);
+          }
+          #include <output_fragment>
+        `)
+        .replace('#include <fog_fragment>', `
+          #ifdef USE_FOG
+            float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+            float elevFade = 1.0 - smoothstep(1.5, 22.0, vWorldPos.y) * 0.35;
+            vec3 viewRay = normalize(vWorldPos - cameraPosition);
+            float sunAlign = pow(max(0.0, dot(viewRay, uSunDir)), 3.0);
+            vec3 horizonHaze = mix(fogColor, vec3(0.97, 0.91, 0.78), 0.22 + 0.28 * sunAlign);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, horizonHaze, clamp(fogFactor * elevFade * uFogScale, 0.0, 1.0));
+          #endif
+        `);
+    });
+  };
   // Open a soft-edged sightline through foreground scenery without moving
-  // the visitor's camera. Screen-door coverage keeps depth and shadows intact.
+  // the visitor's camera. Ordered Bayer screen-door coverage keeps depth and shadows intact.
   const sightTarget = new T.Vector3();
   function cutaway(material) {
+    if (material.userData.cutaway) return material;
     material.userData.cutaway = true;
-    material.onBeforeCompile = shader => {
+    return composeShader(material, 'cutaway', shader => {
       shader.uniforms.dog = {value:sightTarget};
       shader.vertexShader = 'varying vec3 sight;\n' + shader.vertexShader.replace(
         '#include <project_vertex>', '#include <project_vertex>\n sight = mvPosition.xyz;');
@@ -45,12 +117,16 @@ window.Kit = (() => {
             float radius = length(sight.xy - dog.xy * (sight.z / dog.z));
             float cut = smoothstep(.20,.78,gap) * (1. - smoothstep(.63,1.46,radius));
             cut = max(cut, smoothstep(1.28,2.04,gap));
-            float grain = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+            vec2 _b = mod(floor(gl_FragCoord.xy), 4.0);
+            float _b0 = mod(_b.x, 2.0) * 2.0 + mod(_b.y, 2.0);
+            float _b1 = floor(_b.x * 0.5) * 2.0 + floor(_b.y * 0.5);
+            float _m0 = _b0 < 0.5 ? 0.0 : _b0 < 1.5 ? 2.0 : _b0 < 2.5 ? 3.0 : 1.0;
+            float _m1 = _b1 < 0.5 ? 0.0 : _b1 < 1.5 ? 2.0 : _b1 < 2.5 ? 3.0 : 1.0;
+            float grain = (_m0 * 4.0 + _m1 + 0.5) / 16.0;
             if (grain < cut) discard;
           }
         `);
-    };
-    return material;
+    });
   }
   const mat = (color) => memo('m' + color, () => toon({ color }));
   // The WebP art is embedded so this static scene also opens directly from disk.
@@ -69,6 +145,31 @@ window.Kit = (() => {
     texture.anisotropy = 4;
     texture.needsUpdate = true;
     return texture;
+  });
+  const seamlessSkyTexture = (name) => memo('sky-' + name, () => {
+    const img = images[name];
+    const W = img.naturalWidth || img.width;
+    const H = img.naturalHeight || img.height;
+    const pad = Math.round(W * 0.22);
+    const S = W - pad;
+    const [c, g] = canvasOf(S, H);
+    g.drawImage(img, pad, 0, S, H, 0, 0, S, H);
+    const [seam, sg] = canvasOf(pad, H);
+    sg.drawImage(img, 0, 0, pad, H, 0, 0, pad, H);
+    sg.globalCompositeOperation = 'destination-in';
+    const fade = sg.createLinearGradient(0, 0, pad, 0);
+    fade.addColorStop(0, 'rgba(255,255,255,0)');
+    fade.addColorStop(1, 'rgba(255,255,255,1)');
+    sg.fillStyle = fade;
+    sg.fillRect(0, 0, pad, H);
+    g.drawImage(seam, S - pad, 0);
+    const tex = new T.CanvasTexture(c);
+    tex.wrapS = T.RepeatWrapping;
+    tex.wrapT = T.ClampToEdgeWrapping;
+    tex.magFilter = T.LinearFilter;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    return tex;
   });
   const glow = (color) => memo('g' + color, () => new T.MeshBasicMaterial({ color }));
   const glass = (color, opacity = 0.4) => new T.MeshBasicMaterial({ color, transparent: true, opacity, side: T.DoubleSide, depthWrite: false });
@@ -123,7 +224,9 @@ window.Kit = (() => {
     const [c, g] = canvasOf(w, h);
     draw(g, c);
     const tex = pixelTexture(c);
-    const material = lit ? toon({ map: tex, transparent: true, alphaTest: 0.5, side: T.DoubleSide }) : new T.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5, side: T.DoubleSide });
+    const material = lit
+      ? toon({ map: tex, transparent: true, alphaTest: 0.5, side: T.DoubleSide })
+      : new T.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5, side: T.DoubleSide, toneMapped: false });
     material.userData = { canvas: c, ctx: g, tex };
     return material;
   };
@@ -414,11 +517,38 @@ window.Kit = (() => {
     tuft.castShadow = tuft.receiveShadow = true;
     g.add(tuft);
   };
+  const haloTexture = () => memo('lantern-halo-tex', () => {
+    const [c, g] = canvasOf(128, 128);
+    const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(255, 242, 198, 0.95)');
+    grad.addColorStop(0.24, 'rgba(255, 192, 92, 0.55)');
+    grad.addColorStop(0.56, 'rgba(255, 152, 54, 0.16)');
+    grad.addColorStop(1, 'rgba(255, 120, 24, 0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    return pixelTexture(c);
+  });
+  function lanternHalo(size = 1.25, color = '#ffe59a', phase = 0) {
+    const matHalo = memo('halo-' + color, () => new T.SpriteMaterial({
+      map: haloTexture(), color, blending: T.AdditiveBlending,
+      depthWrite: false, transparent: true, opacity: 0.68, toneMapped: false,
+    }));
+    const sprite = new T.Sprite(matHalo);
+    sprite.scale.setScalar(size);
+    anim(t => {
+      sprite.scale.setScalar(size * (1 + 0.065 * Math.sin(t * 2.8 + phase)));
+    });
+    return sprite;
+  }
   const lamp = (g, x, z, h = 2.6) => {
     const collar = h - .20;
     const post = window.TownModels.place(g, 'LanternStandard', x, 0, z);
     post.scale.y = collar / 1.97;
-    return window.TownModels.place(g, 'StreetLantern', x, collar, z);
+    const lantern = window.TownModels.place(g, 'StreetLantern', x, collar, z);
+    const halo = lanternHalo(1.25, '#ffe59a', x * 0.37 + z * 0.29);
+    halo.position.set(x, collar + 0.28, z);
+    g.add(halo);
+    return lantern;
   };
   const bench = (g, x, z, ry = 0) => window.TownModels.place(g, 'GardenSeat', x, 0, z, ry);
   const books = (g, x, y, z, n = 4) => {
@@ -538,5 +668,5 @@ window.Kit = (() => {
       add(group, geo, paint).castShadow = shadow;
     }
   }
-  return { T, bulbs, batchScenery, rand, ticks, anim, solids, mat, toon, cutaway, sightTarget, artReady, paintedTexture, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
+  return { T, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
 })();

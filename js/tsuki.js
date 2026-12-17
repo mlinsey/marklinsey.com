@@ -28,6 +28,18 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
+  if (!T.ShaderChunk.tonemapping_pars_fragment.includes('ACESFilmicToneMapping( lin )')) {
+    T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace(
+      'vec3 CustomToneMapping( vec3 color ) { return color; }',
+      `vec3 CustomToneMapping( vec3 color ) {
+        vec3 lin = pow( max( color, vec3( 0.0 ) ), vec3( 2.0 ) );
+        vec3 mapped = ACESFilmicToneMapping( lin );
+        return pow( saturate( mapped ), vec3( 0.5 ) );
+      }`,
+    );
+  }
+  renderer.toneMapping = T.CustomToneMapping;
+  renderer.toneMappingExposure = 1.02;
 
   // ---------- the lie of the land ----------
 
@@ -198,10 +210,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // ---------- scene ----------
 
   const scene = new T.Scene();
-  scene.fog = new T.Fog('#badcf4', 17, 148);
+  scene.fog = new T.Fog('#c8dff2', 32, 168);
   const camera = new T.PerspectiveCamera(50, 1, 0.3, 500);
-  scene.add(new T.HemisphereLight('#c3dcff', '#e5a794', 0.63));
-  const sun = new T.DirectionalLight('#ffedcb', 0.75);
+  scene.add(new T.HemisphereLight('#b2d6ff', '#dfa182', 0.64));
+  const sun = new T.DirectionalLight('#ffefc8', 0.86);
   sun.position.set(-38 + EDGE.x, 42, 18);
   sun.target.position.set(EDGE.x, 0, 0);
   scene.add(sun.target);
@@ -218,21 +230,21 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const streets = G(scene);
   const site = (x, z, rotY = 0) => G(streets, x, height(x, z), z, rotY);
 
-  // Latitude maps the illustrated valley onto a dome. The horizon lies just
-  // below the nearby rooftops; mirrored azimuth closes the panorama at its seam.
+  // Latitude maps the seamlessly cross-faded valley panorama onto a dome (no mirror seam).
   {
     const dome = new T.SphereGeometry(380, 96, 48);
     const uv = dome.attributes.uv;
     const pos = dome.attributes.position;
     for (let i = 0; i < uv.count; i++) {
       const elevation = Math.asin(clamp(pos.getY(i) / 380, -1, 1));
-      uv.setXY(i, uv.getX(i) * 4 + 0.57, clamp(0.065 + elevation * 1.35, 0.002, 0.998));
+      uv.setXY(i, uv.getX(i) * 3 + 0.35, clamp(0.065 + elevation * 1.35, 0.002, 0.998));
     }
     const sky = new T.Mesh(dome, new T.MeshBasicMaterial({
-      map: K.paintedTexture('valley'), side: T.BackSide, fog: false, depthWrite: false,
+      map: K.seamlessSkyTexture('valley'), side: T.BackSide, fog: false, depthWrite: false, toneMapped: false,
     }));
     sky.renderOrder = -1;
     scene.add(sky);
+    if (!reducedMotion) anim(t => { sky.rotation.y = t * 0.004; });
   }
   // Terrain colors blend the meadow, clay paths, plaza and cliff strata.
   const PATHS = [[OLD.x, 25.5, WORK.x, 25.5]];
@@ -382,8 +394,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     tex.repeat.set(100, 72);
     // Fade the same limestone as the shop yards into the sandy verges.
     // Sample in metres so the tiles keep their scale at the narrow riverbank.
-    const surface = K.toon({vertexColors:true, map:tex});
-    surface.onBeforeCompile = shader => {
+    const surface = K.toon({vertexColors:true, map:tex, rim: 0.22, cloudShadow: 0.85});
+    K.composeShader(surface, 'terrain-lane', shader => {
       shader.uniforms.stone = {value: K.paintedTexture('limestone')};
       shader.vertexShader = 'attribute float paving; varying vec3 lane;\n' + shader.vertexShader.replace(
         '#include <begin_vertex>', '#include <begin_vertex>\n lane = vec3(position.xz / 3.8, paving);');
@@ -393,7 +405,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
           vec3 limestone = texture2D(stone, lane.xy).rgb;
           diffuseColor.rgb *= mix(vec3(1.), limestone * 1.06, lane.z * .84);
         `);
-    };
+    });
     const ground = new T.Mesh(geo, surface);
     ground.receiveShadow = true;
     scene.add(ground);
@@ -478,10 +490,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     shape.rotateX(-Math.PI / 2);
     function ring(name, color) {
       const mesh = new T.Mesh(shape, new T.MeshBasicMaterial({
-        map, color, transparent: true, depthWrite: false, fog: false,
+        map, color, transparent: true, depthWrite: false, fog: false, toneMapped: false,
       }));
       mesh.name = name;
       mesh.visible = false;
+      mesh.renderOrder = 4;
       scene.add(mesh);
       return mesh;
     }
@@ -533,11 +546,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     };
   })();
 
-  // Worn, half-buried stones mark the old approach. A single instanced draw
-  // gives the player a readable sense of speed as the camera passes over them.
+  // Worn, half-buried limestone flagstones mark the old approach.
   {
-    const stone = new T.CylinderGeometry(0.47, 0.52, 0.09, 7);
-    const paving = new T.InstancedMesh(stone, mat('#c1b08d'), 80);
+    const stone = window.TsukiStonework.dressedStoneGeometry();
+    const stoneMat = K.toon({
+      color: '#e5dac3', map: K.paintedTexture('limestone', 1, 1), rim: 0.45, cloudShadow: 0.55,
+    });
+    const paving = new T.InstancedMesh(stone, stoneMat, 80);
     const transform = new T.Object3D();
     const stoneUp = new T.Vector3(0, 1, 0), stoneN = new T.Vector3();
     const stoneTilt = new T.Quaternion(), stoneSpin = new T.Quaternion();
@@ -549,13 +564,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         if (roll() < 0.24) continue;
         const x = center + column * 0.72 + (roll() - 0.5) * 0.38;
         const z = 9.75 + row * 0.64 + (roll() - 0.5) * 0.18;
-        transform.position.set(x, height(x, z) + 0.012, z);
+        transform.position.set(x, height(x, z) + 0.015, z);
         stoneN.set(terrain(x - 0.3, z) - terrain(x + 0.3, z), 0.6,
           terrain(x, z - 0.3) - terrain(x, z + 0.3)).normalize();
         stoneTilt.setFromUnitVectors(stoneUp, stoneN);
         stoneSpin.setFromAxisAngle(stoneUp, roll() * 6);
         transform.quaternion.copy(stoneTilt).multiply(stoneSpin);
-        transform.scale.set(0.9 + roll() * 0.4, 0.8, 0.58 + roll() * 0.39);
+        transform.scale.set(0.42 + roll() * 0.18, 0.055, 0.28 + roll() * 0.17);
         transform.updateMatrix();
         paving.setMatrixAt(count, transform.matrix);
         paving.setColorAt(count++, new T.Color().setScalar(0.88 + roll() * 0.12));
@@ -1100,6 +1115,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       map: K.pixelTexture(stamp), transparent: true, depthWrite: false,
     }));
     shadow.rotation.x = -Math.PI / 2;
+    shadow.renderOrder = 3;
     scene.add(shadow);
     return shadow;
   })();
@@ -1109,6 +1125,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   {
     const bases = solids.filter(s => s.r >= .5 && s.r < 3);
     const shade = new T.InstancedMesh(contactShadow.geometry, contactShadow.material.clone(), bases.length);
+    shade.renderOrder = 2;
     const pad = new T.Object3D();
     const sUp = new T.Vector3(0, 1, 0), sN = new T.Vector3(), sFlat = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0));
     bases.forEach(({x, z, r}, i) => {
@@ -1130,6 +1147,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const pad = contactShadow.clone();
       pad.material = pad.material.clone();
       pad.scale.set(.29, .24, 1);
+      pad.renderOrder = 3;
       scene.add(pad);
       paws.push({pad, joint});
     }

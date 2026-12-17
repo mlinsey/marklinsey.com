@@ -95,7 +95,7 @@ window.buildGate = function buildGate(arch) {
   const face = new T.ShapeGeometry(outline);
   const uv = face.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, .5 + uv.getX(i) / 6.4, (uv.getY(i) - 3.2) / 2.8);
-  const sign = new T.MeshBasicMaterial({map: pixelTexture(panel)});
+  const sign = new T.MeshBasicMaterial({map: pixelTexture(panel), toneMapped: false});
   for (const side of [-1, 1]) {
     const board = add(arch, face, sign, 0, 0, side * .412);
     board.rotation.y = side < 0 ? Math.PI : 0;
@@ -140,19 +140,20 @@ window.buildGate = function buildGate(arch) {
   glow.addColorStop(1, '#ff771100');
   light.fillStyle = glow;
   light.fillRect(0, 0, 128, 128);
-  const lit = new T.SpriteMaterial({map: pixelTexture(halo), blending: T.AdditiveBlending, depthWrite: false});
+  const lit = new T.SpriteMaterial({map: pixelTexture(halo), blending: T.AdditiveBlending, depthWrite: false, toneMapped: false});
   function lantern(x, y, z, size) {
     const pendant = G(arch,x,y,z);
     window.TownModels.place(pendant, 'StreetLantern', 0, -.86 * size, 0, .2).scale.setScalar(size);
     R(arch, '#663820', .08, .02, x, y, z);
     const spark = new T.Sprite(lit);
     spark.position.set(0, -.51 * size, .226 * size);
-    spark.scale.setScalar(1.08 * size);
+    spark.scale.setScalar(1.48 * size);
     pendant.add(spark);
     anim(t => {
       const sway = t * 2.3 / Math.sqrt(size) - x * .51;
       pendant.rotation.z = .072 * Math.sin(sway) + .024 * Math.sin(t*3.1 - x);
       pendant.rotation.x = .043 * Math.sin(sway + .83);
+      spark.scale.setScalar(1.48 * size * (1 + 0.06 * Math.sin(t * 3.1 + x * 0.9)));
     });
   }
   for (const x of [-1.8, 0, 1.8]) lantern(x, archY(x) - .07, 0, .71);

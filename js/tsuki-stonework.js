@@ -1,13 +1,158 @@
 // Masonry and plants share meshes. Per-instance tints describe sun-worn caps, ivy and petals.
 window.TsukiStonework = (() => {
   const T = THREE, K = Kit;
-  const stone = new T.CylinderGeometry(1, 1.08, 1, 7);
-  const leaf = new T.IcosahedronGeometry(1, 0);
+
+  // Hand-hewn beveled limestone slab spanning y in [-0.5, +0.5] with planar top UVs.
+  function dressedStoneGeometry() {
+    const rand = Play.kit.mulberry(419);
+    const sides = 8, tau = Math.PI * 2;
+    const jitter = Array.from({ length: sides }, (_, i) => {
+      const a = (i / sides) * tau + (rand() - 0.5) * 0.14;
+      const rScale = 0.94 + rand() * 0.12;
+      return { c: Math.cos(a), s: Math.sin(a), rScale };
+    });
+    const ring = (r, y, j = 1) => jitter.map(({ c, s, rScale }) => {
+      const rr = r * (1 + (rScale - 1) * j);
+      return [c * rr, y, s * rr];
+    });
+    const topRing = ring(0.87, 0.50, 0.9);
+    const bevelRing = ring(1.01, 0.36, 1.0);
+    const baseRing = ring(1.09, -0.50, 0.85);
+    const center = [0, 0.50, 0];
+    const pos = [], uvs = [];
+    const pushTopTri = (a, b, c) => {
+      pos.push(...a, ...b, ...c);
+      uvs.push(a[0] * 0.44 + 0.5, a[2] * 0.44 + 0.5,
+               b[0] * 0.44 + 0.5, b[2] * 0.44 + 0.5,
+               c[0] * 0.44 + 0.5, c[2] * 0.44 + 0.5);
+    };
+    const pushSideQuad = (u0, u1, l0, l1, vTop, vBot, i0, i1) => {
+      const s0 = i0 / sides, s1 = i1 / sides;
+      pos.push(...u0, ...u1, ...l0, ...u1, ...l1, ...l0);
+      uvs.push(s0, vTop, s1, vTop, s0, vBot, s1, vTop, s1, vBot, s0, vBot);
+    };
+    for (let i = 0; i < sides; i++) {
+      const next = (i + 1) % sides;
+      pushTopTri(center, topRing[next], topRing[i]);
+      pushSideQuad(topRing[i], topRing[next], bevelRing[i], bevelRing[next], 0.96, 0.80, i, i + 1);
+      pushSideQuad(bevelRing[i], bevelRing[next], baseRing[i], baseRing[next], 0.80, 0.08, i, i + 1);
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  // Multi-whorl leafy herb clump spanning y in [-0.65, +1.0] (roots meet ground at y = h * 0.65).
+  function sculptedHerbGeometry() {
+    const rand = Play.kit.mulberry(613);
+    const pos = [], col = [];
+    const pushTri = (a, b, c, ca, cb, cc) => {
+      pos.push(...a, ...b, ...c);
+      col.push(...ca, ...cb, ...cc);
+    };
+    const cRoot = new T.Color('#5c8451').toArray();
+    const cMid = new T.Color('#8cb169').toArray();
+    const cRib = new T.Color('#b6cf82').toArray();
+    const cTip = new T.Color('#cde091').toArray();
+    const tiers = [
+      { count: 6, r0: 0.24, reach: 1.05, rise: 0.62, width: 0.34, arch: 0.50 },
+      { count: 5, r0: 0.16, reach: 0.86, rise: 1.12, width: 0.30, arch: 0.82 },
+      { count: 4, r0: 0.08, reach: 0.58, rise: 1.54, width: 0.25, arch: 1.05 },
+    ];
+    let idx = 0;
+    for (const tier of tiers) {
+      for (let i = 0; i < tier.count; i++, idx++) {
+        const a = (i / tier.count) * Math.PI * 2 + tier.rise * 1.1 + (rand() - 0.5) * 0.36;
+        const dx = Math.cos(a), dz = Math.sin(a);
+        const px = -dz, pz = dx;
+        const r = tier.reach * (0.86 + rand() * 0.26);
+        const h = tier.rise * (0.88 + rand() * 0.22);
+        const w = tier.width * (0.88 + rand() * 0.24);
+        const y0 = -0.65;
+        const base = [dx * tier.r0, y0, dz * tier.r0];
+        const midR = r * 0.54;
+        const midY = y0 + tier.arch * (0.85 + rand() * 0.25);
+        const left = [dx * midR - px * w, midY, dz * midR - pz * w];
+        const right = [dx * midR + px * w, midY, dz * midR + pz * w];
+        const rib = [dx * midR * 0.94, midY + 0.11, dz * midR * 0.94];
+        const tip = [dx * r, Math.min(1.0, y0 + h), dz * r];
+        pushTri(base, left, rib, cRoot, cMid, cRib);
+        pushTri(base, rib, right, cRoot, cRib, cMid);
+        pushTri(rib, left, tip, cRib, cMid, cTip);
+        pushTri(rib, tip, right, cRib, cTip, cMid);
+      }
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    // Softly bias herb blade normals upward for lush painterly shading.
+    const n = geo.attributes.normal;
+    const v = new T.Vector3();
+    for (let i = 0; i < n.count; i++) {
+      v.fromBufferAttribute(n, i).lerp(new T.Vector3(0, 1, 0), 0.55).normalize();
+      n.setXYZ(i, v.x, v.y, v.z);
+    }
+    return geo;
+  }
+
+  // Five-petal cupped blossom with warm golden pollen center (tinted by instanceColor).
+  function blossomGeometry() {
+    const pos = [], col = [];
+    const cCenter = new T.Color('#ffda6b').toArray();
+    const cBase = new T.Color('#f0eae0').toArray();
+    const cPetal = new T.Color('#ffffff').toArray();
+    const pushTri = (a, b, c, ca, cb, cc) => {
+      pos.push(...a, ...b, ...c);
+      col.push(...ca, ...cb, ...cc);
+    };
+    const core = [0, 0.26, 0];
+    const petals = 5;
+    for (let i = 0; i < petals; i++) {
+      const a = (i / petals) * Math.PI * 2;
+      const dx = Math.cos(a), dz = Math.sin(a);
+      const px = -dz, pz = dx;
+      const midL = [dx * 0.85 - px * 0.52, 0.38, dz * 0.85 - pz * 0.52];
+      const midR = [dx * 0.85 + px * 0.52, 0.38, dz * 0.85 + pz * 0.52];
+      const tip = [dx * 1.48, 0.56, dz * 1.48];
+      pushTri(core, midL, midR, cCenter, cBase, cBase);
+      pushTri(midL, tip, midR, cBase, cPetal, cBase);
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  const stone = dressedStoneGeometry();
+  const herb = sculptedHerbGeometry();
+  const blossom = blossomGeometry();
   const paint = K.toon({color: 0xffffff});
+  let stonePaint = null;
+  function stoneMaterial() {
+    if (!stonePaint) {
+      stonePaint = K.toon({
+        color: 0xffffff,
+        map: K.paintedTexture('limestone', 1, 1),
+        rim: 0.72,
+        cloudShadow: 0.50,
+      });
+    }
+    return stonePaint;
+  }
   let foliagePaint = null;
   function leafMaterial() {
     if (!foliagePaint) {
-      foliagePaint = K.toon({color: 0xffffff});
+      foliagePaint = K.toon({
+        color: 0xffffff,
+        vertexColors: true,
+        side: T.DoubleSide,
+        rim: 0.78,
+        cloudShadow: 0.52,
+      });
       if (window.TsukiGarden?.bindFoliageTrample) window.TsukiGarden.bindFoliageTrample(foliagePaint);
     }
     return foliagePaint;
@@ -26,15 +171,15 @@ window.TsukiStonework = (() => {
       mesh.setMatrixAt(i, transform.matrix);
       mesh.setColorAt(i, new T.Color(tint));
     });
-    // The two small meshes in each yard fit within a metre of their centres.
+    // The small meshes in each yard fit within a metre of their centres.
     mesh.geometry.boundingSphere = bounds.expandByScalar(1).getBoundingSphere(new T.Sphere());
     mesh.frustumCulled = mesh.receiveShadow = true;
     group.add(mesh);
     return mesh;
   }
   function court(group, mark, roll, rocks) {
-    const plant = [], ledge = [];
-    const petals = mark.zone === 'old' ? ['#abadc9', '#dcd9bc'] : ['#e6ab8b', '#ebcf97'];
+    const herbs = [], blossoms = [], ledge = [];
+    const petals = mark.zone === 'old' ? ['#c4c6e6', '#f2eed0'] : ['#f6b898', '#fae0a8'];
     const markYaw = Math.atan2(mark.nx, mark.nz);
     const markY = group.position.y;
     for (const side of [-1, 1]) {
@@ -44,7 +189,7 @@ window.TsukiStonework = (() => {
         if (i > 13 && i < (side < 0 ? 20 : 17)) continue;
         const x = side * (9.45 - .3 * Math.sin(i * .25));
         const stoneYaw = roll() * .25;
-        ledge.push([x, .10, z, .30, .20, .43, stoneYaw, i % 4 ? '#bfad92' : '#d3c5a9']);
+        ledge.push([x, .10, z, .30, .20, .43, stoneYaw, i % 4 ? '#dfd2bc' : '#eee3ce']);
         if (rocks?.addSlab) {
           const wx = mark.x + mark.nz * x + mark.nx * z;
           const wz = mark.z - mark.nx * x + mark.nz * z;
@@ -57,15 +202,16 @@ window.TsukiStonework = (() => {
         for (let k = 0; k < 3; k++) {
           const u = x - side * (.3 + roll() * .65), v = z + (roll() - .5) * .6;
           const h = .13 + roll() * .3;
-          plant.push([u, h * .65, v, .19 + roll() * .22, h, .15 + roll() * .20, roll() * 6,
-            ['#799267', '#869d6f', '#9fab7a'][Math.floor(roll() * 3)]]);
-          if (roll() > .70) plant.push([u, h * 1.55, v, .075, .065, .075, 0, petals[k % 2]]);
+          herbs.push([u, h * .65, v, .22 + roll() * .24, h, .18 + roll() * .22, roll() * 6,
+            ['#9db888', '#b0c994', '#c3d59f'][Math.floor(roll() * 3)]]);
+          if (roll() > .70) blossoms.push([u, h * 1.48, v, .085, .075, .085, (k + i) * 1.7, petals[k % 2]]);
         }
       }
     }
-    const ledgeMesh = scatter(group, stone, ledge);
+    const ledgeMesh = scatter(group, stone, ledge, stoneMaterial());
     if (rocks?.registerMesh && ledgeMesh) rocks.registerMesh(ledgeMesh);
-    scatter(group, leaf, plant, leafMaterial());
+    scatter(group, herb, herbs, leafMaterial());
+    scatter(group, blossom, blossoms, leafMaterial());
   }
   function approach(group, entrance, yard, height = () => 0, rocks) {
     // Walk straight under the arch, then bend into the shop's gate. The
@@ -78,7 +224,7 @@ window.TsukiStonework = (() => {
     curve.add(new T.LineCurve3(arch(-11), arch(0)));
     curve.add(new T.CubicBezierCurve3(arch(0), arch(8.6),
       new T.Vector3(door.x * .53, 0, door.z), door));
-    const positions = [], uvs = [], faces = [], cap = [], flowers = [];
+    const positions = [], uvs = [], faces = [], cap = [], approachHerbs = [], approachBlossoms = [];
     const roll = Play.kit.mulberry(903);
     const length = curve.getLength(), segments = 64;
     for (let i = 0; i <= segments; i++) {
@@ -91,7 +237,7 @@ window.TsukiStonework = (() => {
         uvs.push(edge < 0 ? 0 : 1, t * length / 3.9);
         if (i % 2 === 0) {
           const capYaw = Math.atan2(tangent.x, tangent.z);
-          cap.push([x, y + .045, z, .21, .09, .30, capYaw, '#c7b79d']);
+          cap.push([x, y + .045, z, .21, .09, .30, capYaw, i % 4 === 0 ? '#ebe0ca' : '#dfd2ba']);
           if (rocks?.addSlab) {
             rocks.addSlab({
               cx: x, cz: z, rx: 0.24, rz: 0.33,
@@ -105,9 +251,15 @@ window.TsukiStonework = (() => {
             const d = half + .27 + roll() * .57;
             const fx = point.x - tangent.z * d * edge + (roll() - .5) * .46;
             const fz = point.z + tangent.x * d * edge + (roll() - .5) * .46;
-            flowers.push([fx, height(fx, fz) + .10 + roll() * .08,
-              fz, .16, .16 + roll() * .12, .20, roll() * 6,
-              k % 4 ? '#97a77b' : '#e2b67d']);
+            const fy = height(fx, fz);
+            const h = .16 + roll() * .12;
+            const yaw = roll() * 6;
+            if (k % 4) {
+              approachHerbs.push([fx, fy + h * .65, fz, .19, h, .22, yaw, '#b2c896']);
+            } else {
+              approachHerbs.push([fx, fy + h * .60, fz, .17, h * .85, .20, yaw, '#a4bd8b']);
+              approachBlossoms.push([fx, fy + h * 1.25, fz, .085, .075, .085, yaw, '#f5cc8b']);
+            }
           }
         }
       }
@@ -121,11 +273,12 @@ window.TsukiStonework = (() => {
     geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
     geometry.setIndex(faces); geometry.computeVertexNormals();
-    const paving = new T.Mesh(geometry, K.toon({map, side:T.DoubleSide}));
+    const paving = new T.Mesh(geometry, K.toon({map, side:T.DoubleSide, rim: 0.25, cloudShadow: 0.85}));
     paving.receiveShadow = true; group.add(paving);
-    const capMesh = scatter(group, stone, cap);
+    const capMesh = scatter(group, stone, cap, stoneMaterial());
     if (rocks?.registerMesh && capMesh) rocks.registerMesh(capMesh);
-    scatter(group, leaf, flowers, leafMaterial());
+    scatter(group, herb, approachHerbs, leafMaterial());
+    scatter(group, blossom, approachBlossoms, leafMaterial());
   }
   // Split rails follow the same contour as keyboard and pointer movement.
   // Sample by arc length so posts are equally spaced even around the bends.
@@ -181,5 +334,5 @@ window.TsukiStonework = (() => {
     scene.add(timber);
     return verge;
   }
-  return {court, approach, fence};
+  return {court, approach, fence, dressedStoneGeometry};
 })();

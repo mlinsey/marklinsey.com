@@ -34,7 +34,7 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
   ];
   const faces = new T.Color('#4079ad'), ridges = new T.Color('#a0cdf0');
   const shade = new T.Color('#90bdea'), ice = new T.Color('#fff8e4');
-  const haze = new T.Color('#8fccdc');
+  const haze = new T.Color('#b8d9eb');
   const light = new T.Vector3(-.9, .6, -.25).normalize();
   const normal = new T.Vector3(), side = new T.Vector3();
   const tint = new T.Color();
@@ -45,7 +45,7 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
     const y = (a[1] + b[1] + c[1]) / 3;
     const snowy = y + normal.y * 8 + Math.sin(a[0] * .3) * 2.8 + rand() * 7 > 36;
     tint.copy(snowy ? shade : faces).lerp(snowy ? ice : ridges, exposure);
-    tint.lerp(haze, clamp((25 - y) / 25, .06, .9));
+    tint.lerp(haze, clamp((27 - y) / 25, .10, .94));
     triangle(a, b, c, tint);
   }
   const range = [];
@@ -74,7 +74,7 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
       facet(row[j], next[j - 1], next[j]);
     }
   });
-  const mountains = add(group, geometry(), new T.MeshBasicMaterial({ vertexColors: true, fog: false }));
+  const mountains = add(group, geometry(), new T.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false }));
   mountains.name = 'Snowline';
   mountains.castShadow = mountains.receiveShadow = false;
 
@@ -132,14 +132,8 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
       if (!river(x, z)) bluff(x, z, h * (1 + .4 * rand() - Math.abs(j) * .28), 3 + rand() * 2);
     }
   }
-  const mat = toon({ vertexColors: true });
-  // Keep the tree line just visible in the haze from across the valley.
-  mat.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>',
-      `vec3 clearColor = gl_FragColor.rgb;
-       #include <fog_fragment>
-       gl_FragColor.rgb = mix(clearColor, gl_FragColor.rgb, .77);`);
-  };
+  // Keep the tree line softly readable in the warm horizon haze from across the valley.
+  const mat = toon({ vertexColors: true, fogScale: 0.77, rim: 0.65, cloudShadow: 0.45 });
   const bluffs = add(group, geometry(), mat);
   bluffs.name = 'Ledges';
 

@@ -180,9 +180,9 @@ window.TsukiPlots = (() => {
     const [canvas, ctx] = canvasOf(512, 512);
     const roll = mulberry(mark.id.split('').reduce((v, c) => v * 31 + c.charCodeAt(0), 17));
     const palette = {
-      lawn: ['#94a581', '#a7b18c', '#c6ab86', '#e2cdac'],
+      lawn: ['#88a967', '#a0bd74', '#c8ae88', '#e4d0ae'],
       work: ['#959d74', '#abb080', '#b99d7c', '#d2baa0'],
-      old: ['#809984', '#93a88d', '#a99d89', '#c6beab'],
+      old: ['#7c9a80', '#92aa8c', '#a99d89', '#c6beab'],
     }[mark.zone];
     ctx.fillStyle = palette[0];
     ctx.fillRect(0, 0, 512, 512);
@@ -222,22 +222,70 @@ window.TsukiPlots = (() => {
       ctx.fillStyle = i % 3 ? 'rgba(255,248,213,.18)' : 'rgba(73,97,72,.16)';
       ctx.fillRect(roll() * 512, roll() * 512, 1 + roll() * 4, 1 + roll() * 1.8);
     }
-    const tile = new T.Mesh(new T.PlaneGeometry(halfWidth * 2, front - back), K.toon({map: K.pixelTexture(canvas)}));
+    // Feather the courtyard lawn's outer perimeter organically into the surrounding meadow.
+    const [feather, fctx] = canvasOf(512, 512);
+    fctx.clearRect(0, 0, 512, 512);
+    fctx.fillStyle = '#ffffff';
+    fctx.filter = 'blur(14px)';
+    fctx.beginPath();
+    const pad = 26;
+    const steps = 64;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const x = pad + t * (512 - pad * 2);
+      const y = pad + Math.sin(t * 17 + mark.x) * 7 + Math.cos(t * 29) * 4;
+      if (!i) fctx.moveTo(x, y); else fctx.lineTo(x, y);
+    }
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const x = 512 - pad + Math.sin(t * 19 + mark.z) * 7 + Math.cos(t * 31) * 4;
+      const y = pad + t * (512 - pad * 2);
+      fctx.lineTo(x, y);
+    }
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const x = 512 - pad - t * (512 - pad * 2);
+      const y = 512 - pad + Math.sin(t * 15 - mark.x) * 7 + Math.cos(t * 27) * 4;
+      fctx.lineTo(x, y);
+    }
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const x = pad + Math.sin(t * 21 - mark.z) * 7 + Math.cos(t * 23) * 4;
+      const y = 512 - pad - t * (512 - pad * 2);
+      fctx.lineTo(x, y);
+    }
+    fctx.closePath();
+    fctx.fill();
+    // Keep the gate threshold strip opaque where the paving meets the street.
+    fctx.fillRect(175, 455, 162, 62);
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.drawImage(feather, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    const tile = new T.Mesh(new T.PlaneGeometry(halfWidth * 2, front - back), K.toon({
+      map: K.pixelTexture(canvas),
+      transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -1,
+      rim: 0.25, cloudShadow: 0.85,
+    }));
     tile.rotation.x = -Math.PI / 2;
     tile.position.set(0, 0.035, (front + back) / 2);
     tile.receiveShadow = true;
+    tile.renderOrder = 1;
     group.add(tile);
     const paved = new T.Mesh(tile.geometry, K.toon({
       map: K.paintedTexture('limestone'), alphaMap: K.pixelTexture(mask), alphaTest: .49,
+      polygonOffset: true, polygonOffsetFactor: -2,
+      rim: 0.25, cloudShadow: 0.85,
       color: {lawn:'#fff8e9', work:'#f2e7d4', old:'#dfdfd2'}[mark.zone]}));
     // r149 shares the UV transform between map and alphaMap. Tile only the
     // stone colour so the courtyard mask remains at its surveyed size.
-    paved.material.onBeforeCompile = shader => {
+    K.composeShader(paved.material, 'paved-uv', shader => {
       const stone = T.ShaderChunk.map_fragment.replace('texture2D( map, vUv )', 'texture2D( map, vUv * 5.4 )');
       shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', stone);
-    };
+    });
     paved.position.copy(tile.position); paved.position.y += .007;
     paved.rotation.copy(tile.rotation); paved.receiveShadow = true;
+    paved.renderOrder = 2;
     group.add(paved);
     for (const side of [-1, 1]) {
       const x = side * 3.2, z = front - 0.4;
