@@ -11,8 +11,8 @@
     const u = Math.min(1, Math.max(0, (s-a)/(b-a)));
     return u*u*(3-2*u);
   };
-  function display(x, z, tick) {
-    return {focus: {x, z, y: 2}, tick};
+  function display(x, z, tick, extra) {
+    return extra ? {focus: {x, z, y: 2}, tick, ...extra} : {focus: {x, z, y: 2}, tick};
   }
 
   // Profiles in the sign painter's elevation, cut out and chamfered on both faces.
@@ -167,8 +167,8 @@
     const lamps=[], sliders=[], leaves=[], pools=[], halos=[];
     const feeds = ['Field', 'Letters', 'Tides'];
     const headlines = ['Squirrel denies everything', 'Dear Dog, please return my stick', 'Puddle reaches record depth'];
-    const lit=[glow('#ffcf81'),glow('#ffdc90'),glow('#9bf2d1')];
-    const dim = mat('#68766e');
+    const lit=[glow('#ffcf81'),glow('#ffd873'),glow('#ffea96'),glow('#ffd37a'),glow('#9bf2d1')];
+    const dim = mat('#5c6b63');
     const unlit=glow('#dec895');
     let filterCard;
     for(let j=0;j<3;j++) {
@@ -178,14 +178,19 @@
         C(p,stone,.17,.24,.38,side*1.54,.19,dz);
         block(x+side*1.54*cos(.25)-dz*sin(.25),z+side*1.54*sin(.25)+dz*cos(.25),.23,true);
       }
-      const lx=(j-1)*.86;
-      const top=2.58+.97*Math.sqrt(1-(lx/1.54)**2);
-      const l=G(p,lx,top,0);
+    }
+    // Five hanging reading lanterns across the vault arch.
+    for(let k=0;k<5;k++) {
+      const lx=(k-2)*.56, lz=k%2?-.18:.14;
+      const top=2.58+.97*Math.sqrt(Math.max(.05,1-(lx/1.54)**2));
+      const l=G(p,lx,top,lz);
+      const sc=Math.abs(k-2)===2?.84:.92;
+      l.scale.setScalar(sc);
       C(l,ink,.026,.026,.38,0,-.19,0);
       turned(l,brass,[[0,-.38],[.12,-.38],[.33,-.55],[.34,-.61],[0,-.61]].reverse(),0,0,0,8);
       lamps.push(turned(l,unlit,[[0,-.57],[.26,-.57],[.31,-.77],[.16,-1.04],[0,-1.06]].reverse(),0,0,0,8));
-      lamps[j].userData.mount=l;
-      halos.push(lamplight(l,j===2?'#b3ffe1':'#ffe2a2',1.04,1.15,0,-.8,-.11));
+      lamps[k].userData.mount=l;
+      halos.push(lamplight(l,k===4?'#b3ffe1':'#ffe2a2',1.04,1.15,0,-.8,-.11));
       turned(l,brass,[[0,-1.12],[.16,-1.07],[.16,-1.025],[0,-1.025]],0,0,0,8);
       for(const dx of [-.23,.23]) pipe(l,brass,[[dx,-.58,0],[dx*1.29,-.78,0],[dx*.63,-1.03,0]],.023,6);
     }
@@ -212,25 +217,134 @@
       print(leaf,feeds[j].toUpperCase(),headlines[j],.71,.54,0,.28,0,true);
       leaves.push(leaf);
     }
+    // Dynamic front headline dispatch card redrawn whenever a filter rule is cycled.
+    const presets=[
+      {
+        label:'Skip clickbait', pill:'SKIP CLICKBAIT', headline:'Quiet Morning Dispatch',
+        thought:'Skip the clickbait!', pillBg:'#1e5850',
+        sliders:[.88,.10,.72], lamps:[true,false,true,false,true],
+      },
+      {
+        label:'Local news only', pill:'LOCAL NEWS ONLY', headline:'Hilltop Market Opens',
+        thought:'Local hilltop scoop!', pillBg:'#a64a37',
+        sliders:[.18,.92,.44], lamps:[false,true,true,true,false],
+      },
+      {
+        label:'More dog news!', pill:'MORE DOG NEWS!', headline:'Good Dog Runs Town!',
+        thought:'More tree & biscuit news!', pillBg:'#b87420',
+        sliders:[.95,.86,.96], lamps:[true,true,true,true,true],
+      },
+    ];
+    const cardGroup=G(p,0,1.98,.08);
+    B(cardGroup,brass,1.32,.62,.04,0,0,-.025);
+    B(cardGroup,ink,1.26,.56,.02,0,0,-.008);
+    const cardMat=art(512,224,c=>{
+      c.fillStyle='#fff4d8'; c.fillRect(0,0,512,224);
+    },true);
+    cardMat.emissive.set('#ffe4a8').multiplyScalar(.18);
+    const cardMesh=PL(cardGroup,cardMat,1.22,.52,0,0,.015);
+    cardGroup.visible=false;
+    function drawCard(pr,idx) {
+      const {ctx:c,tex}=cardMat.userData;
+      c.clearRect(0,0,512,224);
+      c.fillStyle='#fff4d8'; c.fillRect(0,0,512,224);
+      c.strokeStyle='#c49445'; c.lineWidth=6; c.strokeRect(8,8,496,208);
+      c.strokeStyle='#e2c98e'; c.lineWidth=2; c.strokeRect(16,16,480,192);
+      // Rounded rule pill
+      const pw=344, ph=52, px=(512-pw)/2, py=28, r=26;
+      c.fillStyle=pr.pillBg;
+      c.beginPath();
+      c.moveTo(px+r,py); c.lineTo(px+pw-r,py);
+      c.arcTo(px+pw,py,px+pw,py+r,r); c.arcTo(px+pw,py+ph,px+pw-r,py+ph,r);
+      c.lineTo(px+r,py+ph);
+      c.arcTo(px,py+ph,px,py+ph-r,r); c.arcTo(px,py,px+r,py,r);
+      c.closePath(); c.fill();
+      c.fillStyle='#fff7e0'; c.textAlign='center'; c.textBaseline='middle';
+      c.font='bold 28px Georgia, serif';
+      c.fillText(pr.pill,256,py+ph/2+1,pw-32);
+      // Crisp headline
+      c.fillStyle='#1d3538';
+      c.font='bold 40px Georgia, serif';
+      c.fillText(pr.headline,256,136,456);
+      // Preset indicator dots
+      for(let i=0;i<presets.length;i++) {
+        c.fillStyle=i===idx?pr.pillBg:'#d8c298';
+        c.beginPath(); c.arc(232+i*24,186,i===idx?8:5,0,PI*2); c.fill();
+      }
+      tex.needsUpdate=true;
+    }
     block(x,z,.99,true);
-    batch(p,[...lamps,...lamps.map(l=>l.userData.mount),...sliders,...leaves,...pools,...halos,filterCard]);
+    batch(p,[...lamps,...lamps.map(l=>l.userData.mount),...sliders,...leaves,...pools,...halos,filterCard,cardGroup,cardMesh]);
+    let presetIdx=-1, playAt=-1, lastS=-1, lastT=0;
+    let fromSliders=[.23,.23,.23];
     function pose(s,t) {
-      filterCard.visible=s>1.20;
+      lastS=s; lastT=t;
+      if(presetIdx<0) {
+        cardGroup.visible=false;
+        filterCard.visible=s>1.20;
+        for(let k=0;k<5;k++) {
+          const enabled=k%2===0;
+          const j=Math.min(2,Math.floor(k*3/5));
+          const kp=phase(s,.15+j*.32,1.15+j*.32);
+          lamps[k].userData.mount.rotation.z=s<0?.065*sin(t*1.2+k):.08*(1-kp);
+          lamps[k].scale.x=lamps[k].scale.z=1+kp*(enabled?.12:-.45);
+          lamps[k].material=kp>.45?(enabled?lit[k]:dim):unlit;
+          halos[k].material.opacity=.17+kp*(enabled?.43:-.16);
+          halos[k].scale.setScalar(1);
+        }
+        for(let j=0;j<3;j++) {
+          const enabled = j !== 1;
+          const k=phase(s,.15+j*.32,1.15+j*.32);
+          sliders[j].position.y=.23+k * (enabled ? .32 : -.1);
+          pools[j].material.opacity=.26+k * (enabled ? .67 : -.24);
+          const rise = enabled ? phase(s,1.2,2.7) : 0;
+          leaves[j].rotation.x=-1.48+1.48*rise;
+          leaves[j].position.y=1.15+.66*rise;
+        }
+        return;
+      }
+      const pr=presets[presetIdx];
+      const dtPlay=Math.max(0,t-playAt);
+      const slideU=.25+.75*phase(dtPlay,0,.42);
+      const bounceU=phase(dtPlay,0,.75);
+      filterCard.visible=false;
+      cardGroup.visible=true;
+      cardGroup.position.y=1.98+.14*sin(PI*bounceU)*(1-bounceU*.5);
+      cardGroup.scale.setScalar(1+.12*sin(PI*bounceU));
+      cardGroup.rotation.z=.06*sin(PI*2*bounceU)*(1-bounceU);
+      for(let k=0;k<5;k++) {
+        const on=pr.lamps[k];
+        lamps[k].userData.mount.rotation.z=.045*sin(t*1.4+k)+.08*sin(PI*2*bounceU)*(1-bounceU)*(k-2)*.3;
+        lamps[k].scale.x=lamps[k].scale.z=on?1.16+.06*sin(t*3.5+k):.62;
+        lamps[k].material=on?lit[k]:dim;
+        halos[k].material.opacity=on?.68+.14*sin(t*3.2+k):.04;
+        halos[k].scale.setScalar(on?1.18:.65);
+      }
       for(let j=0;j<3;j++) {
-        const enabled = j !== 1;
-        const k=phase(s,.15+j*.32,1.15+j*.32);
-        lamps[j].userData.mount.rotation.z=s<0?.065*sin(t*1.2+j):.08*(1-k);
-        sliders[j].position.y=.23+k * (enabled ? .32 : -.1);
-        lamps[j].scale.x=lamps[j].scale.z=1+k * (enabled ? .12 : -.45);
-        lamps[j].material=k > .45 ? (enabled ? lit[j] : dim) : unlit;
-        pools[j].material.opacity=.26+k * (enabled ? .67 : -.24);
-        halos[j].material.opacity=.17+k * (enabled ? .43 : -.16);
-        const rise = enabled ? phase(s,1.2,2.7) : 0;
+        const targetY=.14+.43*pr.sliders[j];
+        sliders[j].position.y=fromSliders[j]+(targetY-fromSliders[j])*slideU;
+        const litDesk=pr.sliders[j]>.35;
+        pools[j].material.opacity=litDesk?.45+.48*pr.sliders[j]:.08;
+        const rise=litDesk?(j===1?0:1):0;
         leaves[j].rotation.x=-1.48+1.48*rise;
         leaves[j].position.y=1.15+.66*rise;
       }
     }
-    return display(x,z,pose);
+    function interact(clock) {
+      const now=Number.isFinite(clock)?clock:lastT;
+      fromSliders=sliders.map(sl=>sl.position.y);
+      presetIdx=(presetIdx+1)%presets.length;
+      playAt=now;
+      drawCard(presets[presetIdx],presetIdx);
+      pose(lastS,now);
+      return {
+        label:presets[presetIdx].label,
+        thought:presets[presetIdx].thought,
+        sound:'lantern-reader',
+        step:presetIdx,
+      };
+    }
+    return display(x,z,pose,{interact,interactLabel:'Cycle reading filter',interactGroup:p});
   }
   function orchestra(g,block) {
     clearCourt(g,-5.7,-.82,.4,6.1);
@@ -247,9 +361,10 @@
     }
     const stage=turned(p,oak,[[0,0],[2,0],[2,.18],[1.94,.27],[2,.33],[2,.41],[0,.41]],0,0,0);
     stage.scale.z=.53;
-    const horns=[], tongues=[], inlays=[], bells=[];
-    const sounding=['#efbd69','#e88c64','#70c4ac','#c499c7','#efbe71'].map(color=>
-      Kit.toon({color,emissive:color,emissiveIntensity:.35}));
+    const horns=[], tongues=[], inlays=[], bells=[], waveRings=[];
+    const palette=['#efbd69','#e88c64','#70c4ac','#c499c7','#efbe71'];
+    const sounding=palette.map(color=>Kit.toon({color,emissive:color,emissiveIntensity:.35}));
+    const flareBells=palette.map(color=>Kit.toon({color,emissive:color,emissiveIntensity:.78}));
     const dormantBell=mat(brass);
     const silent=mat(ink);
     for(let i=0;i<5;i++){
@@ -259,6 +374,18 @@
       bells.push(turned(horn,brass,[[.06,0],[.12,.07],[.15,.34],[.25,.53],[.41,.68],[.42,.73],
         [.36,.74],[.22,.58],[.105,.38],[.055,.11],[.06,0]],0,0,0,16));
       R(horn,brass,.394,.024,0,.722,0).rotation.x=PI/2;
+      // Two pooled golden sound-wave rings per horn (hidden when idle).
+      const pair=[];
+      for(let r=0;r<2;r++) {
+        const ringMat=new T.MeshBasicMaterial({color:'#ffe082',transparent:true,opacity:0,depthWrite:false});
+        const ring=R(horn,ringMat,.38,.032,0,.75,0);
+        ring.rotation.x=PI/2;
+        ring.castShadow=false;
+        ring.visible=false;
+        pair.push(ring);
+        waveRings.push(ring);
+      }
+      horn.userData.rings=pair;
       // Enamel note stops follow the fan. Each turns over to its gilded face.
       const stop=G(p,dx*1.13,2.53-.18*Math.abs(i-2),-.31);
       const ornament=G(stop);
@@ -281,18 +408,79 @@
     pipe(wing,ivory,[[.18,0,0],[.33,.17,.02],[.5,.38,.02]],.022);
     C(p,ink,.32,.39,.13,0,.47,.83);
     block(x,z,1.58,true);
-    batch(p,[wing,...horns,...tongues,...inlays,...bells]);
+    batch(p,[bird,wing,...horns,...tongues,...inlays,...bells,...waveRings]);
+    const themes=[
+      {label:'Morning Briefing', thought:'10-min morning briefing!', order:[0,1,2,3,4], ringColor:'#ffe082'},
+      {label:'Tech Roundup', thought:'Love that brass riff!', order:[2,1,3,0,4], ringColor:'#8ef5d8'},
+      {label:'Neighborhood News', thought:'Top stories in 5 notes!', order:[4,3,2,1,0], ringColor:'#ffb578'},
+    ];
+    let themeIdx=-1, playAt=-1, lastS=-1, lastT=0;
     function pose(s,t) {
-      wing.rotation.z=s<0?.22*sin(t*2):.6*cos(phase(s,0,3.5)*PI*10);
-      for(let i=0;i<5;i++) {
-        const k=phase(s,.35+i*.47,.94+i*.47);
-        inlays[i].rotation.y=k*PI;
-        horns[i].rotation.x=.96+.24*k-.44*sin(PI*k);
-        bells[i].material=k>.12?sounding[i]:dormantBell;
-        tongues[i].material=k>.25?gold:silent;
+      lastS=s; lastT=t;
+      const dtPlay=playAt>=0?t-playAt:-1;
+      const playing=themeIdx>=0 && dtPlay>=0 && dtPlay<3.2;
+      if(!playing) {
+        bird.position.y=.41;
+        bird.rotation.z=0;
+        for(const ring of waveRings) ring.visible=false;
+        wing.rotation.z=s<0?.22*sin(t*2):.6*cos(phase(s,0,3.5)*PI*10);
+        for(let i=0;i<5;i++) {
+          const k=phase(s,.35+i*.47,.94+i*.47);
+          inlays[i].rotation.y=k*PI;
+          horns[i].rotation.x=.96+.24*k-.44*sin(PI*k);
+          bells[i].scale.set(1,1,1);
+          bells[i].material=k>.12?sounding[i]:dormantBell;
+          tongues[i].material=k>.25?gold:silent;
+        }
+        return;
+      }
+      const theme=themes[themeIdx];
+      const u=dtPlay+.16;
+      bird.position.y=.41+.19*Math.abs(sin(u*PI*3.8));
+      bird.rotation.z=.16*sin(u*PI*3.8);
+      wing.rotation.z=.78*cos(u*PI*7.6);
+      const finale=phase(dtPlay,2.25,2.62)*(1-phase(dtPlay,2.78,3.2));
+      for(let idx=0;idx<5;idx++) {
+        const h=theme.order[idx];
+        const noteStart=idx*.42;
+        const noteU=(u-noteStart)/.88;
+        const noteEnv=noteU>0 && noteU<1?sin(PI*noteU):0;
+        const flare=Math.max(noteEnv,.75*finale);
+        inlays[h].rotation.y=(s>=0?PI:0)+PI*2*phase(u,noteStart,noteStart+.55);
+        horns[h].rotation.x=.96-.36*flare;
+        bells[h].scale.set(1+.24*flare,1+.12*flare,1+.24*flare);
+        bells[h].material=flare>.08?flareBells[h]:(s>=0?sounding[h]:dormantBell);
+        tongues[h].material=flare>.08?gold:(s>=0?gold:silent);
+        const pair=horns[h].userData.rings;
+        for(let r=0;r<2;r++) {
+          const rU=(u-noteStart-r*.22)/.95;
+          const activeR=rU>0 && rU<1;
+          const finR=r===0 && finale>.08;
+          const showR=activeR || finR;
+          pair[r].visible=showR;
+          if(showR) {
+            const prog=activeR?rU:(1-finale*.5);
+            pair[r].position.y=.76+prog*1.18;
+            pair[r].scale.setScalar(.72+prog*1.55);
+            pair[r].material.color.set(theme.ringColor);
+            pair[r].material.opacity=activeR?.85*sin(PI*prog):.58*finale;
+          }
+        }
       }
     }
-    return display(x,z,pose);
+    function interact(clock) {
+      const now=Number.isFinite(clock)?clock:lastT;
+      themeIdx=(themeIdx+1)%themes.length;
+      playAt=now;
+      pose(lastS,now);
+      return {
+        label:themes[themeIdx].label,
+        thought:themes[themeIdx].thought,
+        sound:'lantern-podcasts',
+        step:themeIdx,
+      };
+    }
+    return display(x,z,pose,{interact,interactLabel:'Play brass briefing',interactGroup:p});
   }
 
   function tailor(g,block) {
@@ -337,47 +525,136 @@
     pipe(hanger,brass,[[-.06,.05,0],[-.06,.12,0],[.05,.12,0],[.09,.055,0],[0,-.065,0],[0,-.14,0]],.032);
     pipe(hanger,oak,[[0,-.14,0],[-.4,-.36,0],[-.34,-.40,0],[.33,-.40,0],[.4,-.36,0],[0,-.14,0]],.045);
     const coat=G(hanger,0,-.29,0);
-    const wool='#387370';
-    const body=turned(coat,wool,[[0,-1.94],[.53,-1.92],[.54,-1.85],[.34,-1.07],
+    // Dedicated uncached materials for cycling bespoke coat styles without mutating Kit.mat().
+    const styles=[
+      {
+        label:'Jade Wool', thought:'Jade wool — sharp!',
+        coat:'#2c6a61', trim:'#e0b356', lapel:'#e6c273', cuff:'#1e423d', btn:'#f0c45d',
+        pocket:'#265c54', flap:'#317369', stitch:'#f0cb78',
+      },
+      {
+        label:'Coral Quilted', thought:'Coral quilted? Cozy!',
+        coat:'#d45c42', trim:'#fff1cf', lapel:'#fff4d8', cuff:'#8f3728', btn:'#fff4d8',
+        pocket:'#bd4c36', flap:'#e06e54', stitch:'#fff0c9',
+      },
+      {
+        label:'Biscuit-Pocket Parka', thought:'Biscuit pockets!! Yes!',
+        coat:'#c98f3b', trim:'#f6d992', lapel:'#f4dfb0', cuff:'#7d5223', btn:'#e8b64c',
+        pocket:'#b0782c', flap:'#d9a14c', stitch:'#fff2cc',
+      },
+    ];
+    const coatMat=Kit.toon({color:styles[0].coat});
+    const trimMat=Kit.toon({color:styles[0].trim});
+    const lapelMat=Kit.toon({color:styles[0].lapel});
+    const cuffMat=Kit.toon({color:styles[0].cuff});
+    const btnMat=Kit.toon({color:styles[0].btn});
+    const pocketMat=Kit.toon({color:styles[0].pocket});
+    const flapMat=Kit.toon({color:styles[0].flap});
+    const stitchMat=Kit.toon({color:styles[0].stitch});
+    const body=turned(coat,coatMat,[[0,-1.94],[.53,-1.92],[.54,-1.85],[.34,-1.07],
       [.34,-.89],[.43,-.42],[.45,-.24],[.39,-.14],[.16,-.045],[.13,.015],[0,.015]],0,0,0,24);
     body.scale.z=.57;
+    const sleeves=[], seams=[], lapels=[], cuffs=[], coatBtns=[];
     for(const side of [-1,1]){
-      const sleeve=turned(coat,wool,[[0,-.99],[.142,-.99],[.154,-.89],[.143,-.52],
+      const sleeve=turned(coat,coatMat,[[0,-.99],[.142,-.99],[.154,-.89],[.143,-.52],
         [.166,-.29],[.167,-.17],[.125,-.1],[0,-.07]],side*.355,0,0,16);
       sleeve.rotation.z=side*.3;
-      pipe(coat,'#548a7d',[[side*.28,-1.14,.14],[side*.35,-1.54,.158],
-        [side*.42,-1.87,.168]],.017,9);
+      sleeves.push(sleeve);
+      seams.push(pipe(coat,trimMat,[[side*.28,-1.14,.14],[side*.35,-1.54,.158],
+        [side*.42,-1.87,.168]],.017,9));
     }
     for(const dir of [-1,1]){
-      cut(coat,ivory,[[0,-.67],[dir*.31,-.21],[dir*.21,-.17],[dir*.29,-.11],[dir*.13,.015]],.036,0,0,.24);
-      const cuff=B(coat,ink,.25,.13,.33,dir*.637,-.91,0); cuff.rotation.z=dir*.3;
+      lapels.push(cut(coat,lapelMat,[[0,-.67],[dir*.31,-.21],[dir*.21,-.17],[dir*.29,-.11],[dir*.13,.015]],.036,0,0,.24));
+      const cuff=B(coat,cuffMat,.25,.13,.33,dir*.637,-.91,0); cuff.rotation.z=dir*.3;
+      cuffs.push(cuff);
     }
-    for(let i=0;i<3;i++) S(coat,brass,.048,-.05,-.75-i*.24,.225,1,1,.48);
+    for(let i=0;i<3;i++) coatBtns.push(S(coat,btnMat,.048,-.05,-.75-i*.24,.225,1,1,.48));
+    // Quilted horizontal cream piping bands (shown only in Coral Quilted style).
+    const quiltGroup=G(coat);
+    for(const [qy,qr,qz] of [[-.72,.38,.22],[-1.12,.36,.21],[-1.52,.44,.25]]) {
+      pipe(quiltGroup,trimMat,[[-qr,qy,qz*.5],[-qr*.5,qy,qz],[0,qy,qz*1.05],[qr*.5,qy,qz],[qr,qy,qz*.5]],.015,12);
+    }
+    quiltGroup.visible=false;
     // A stitched patch has a fixed face and a separate top-hinged flap.
     // The biscuit slides between the coat and the face; its lower end stays tucked in.
     const pocket=G(coat,.17,-1.33,.198); pocket.rotation.y=.25;
-    cut(pocket,'#3f736c',[[-.21,.08],[.21,.08],[.20,-.25],[.05,-.34],[-.16,-.29]],.092,0,0,.088);
-    pipe(pocket,'#e4c48f',[[-.174,.055,.153],[-.155,-.25,.153],[.043,-.298,.153],[.166,-.235,.153],[.179,.055,.153]],.011,14);
+    const pocketFace=cut(pocket,pocketMat,[[-.21,.08],[.21,.08],[.20,-.25],[.05,-.34],[-.16,-.29]],.092,0,0,.088);
+    const pocketStitch=pipe(pocket,stitchMat,[[-.174,.055,.153],[-.155,-.25,.153],[.043,-.298,.153],[.166,-.235,.153],[.179,.055,.153]],.011,14);
     const treat=TownModels.place(pocket,'BakedBiscuit',0,0,.096);
     treat.scale.set(.83,.83,.37); treat.rotation.z=.88;
     const flap=G(pocket,0,.12,.105);
-    cut(flap,'#507d70',[[-.21,0],[.21,0],[.205,-.095],[.03,-.17],[-.20,-.12]],.032,0,0,.055);
+    const flapMesh=cut(flap,flapMat,[[-.21,0],[.21,0],[.205,-.095],[.03,-.17],[-.20,-.12]],.032,0,0,.055);
+    // Oversized Biscuit-Pocket Parka patch + golden dog-biscuit peeking out (step 2 only!).
+    const parkaPocket=G(coat,-.17,-1.28,.205); parkaPocket.rotation.y=-.24;
+    cut(parkaPocket,pocketMat,[[-.27,.11],[.27,.11],[.25,-.31],[.05,-.40],[-.21,-.35]],.105,0,0,.095);
+    pipe(parkaPocket,stitchMat,[[-.23,.08,.165],[-.21,-.30,.165],[.04,-.355,.165],[.21,-.28,.165],[.23,.08,.165]],.014,14);
+    const parkaFlap=G(parkaPocket,0,.14,.112); parkaFlap.rotation.x=-2.2;
+    cut(parkaFlap,flapMat,[[-.27,0],[.27,0],[.26,-.12],[.03,-.20],[-.25,-.14]],.036,0,0,.06);
+    const parkaTreat=TownModels.place(parkaPocket,'BakedBiscuit',.02,.18,.115);
+    parkaTreat.scale.set(.95,.95,.42); parkaTreat.rotation.z=-.62;
+    parkaPocket.visible=false;
     block(x-.7*cos(.25)-.12*sin(.25),z-.7*sin(.25)+.12*cos(.25),.79,true);
     block(x+.84*cos(.25)-.4*sin(.25),z+.84*sin(.25)+.4*cos(.25),.69,true);
-    batch(p,[reed,shuttle,button,hanger,pocket,flap,treat]);
+    batch(p,[reed,shuttle,button,hanger,coat,body,...sleeves,...seams,...lapels,...cuffs,...coatBtns,
+      quiltGroup,pocket,pocketFace,pocketStitch,flap,flapMesh,treat,parkaPocket,parkaFlap,parkaTreat]);
+    let styleIdx=0, interacted=false, playAt=-1, lastS=-1, lastT=0;
+    function applyStyle(idx) {
+      const st=styles[idx];
+      coatMat.color.set(st.coat);
+      trimMat.color.set(st.trim);
+      lapelMat.color.set(st.lapel);
+      cuffMat.color.set(st.cuff);
+      btnMat.color.set(st.btn);
+      pocketMat.color.set(st.pocket);
+      flapMat.color.set(st.flap);
+      stitchMat.color.set(st.stitch);
+      quiltGroup.visible=interacted && idx===1;
+      parkaPocket.visible=interacted && idx===2;
+    }
     function pose(s,t) {
+      lastS=s; lastT=t;
       const roll=phase(s,0,1), beat=sin(phase(s,.65,2.19)*PI*6), swing=phase(s,1.38,2.69), open=phase(s,2.65,3.2);
+      const dtPlay=playAt>=0?t-playAt:-1;
+      const playPulse=dtPlay>=0 && dtPlay<1.8?(1-dtPlay/1.8):0;
+      const uPlay=dtPlay>=0?dtPlay+.12:0;
       const buttonX=-.16*roll, buttonZ=2.22-2*roll;
       button.position.set(buttonX,clothHeight(buttonX,buttonZ-.08)+.28,buttonZ);
       button.rotation.set(0,-.45,-roll*7,'YXZ');
-      shuttle.position.x=.4*(s<0?sin(t*1.35):beat);
-      shuttle.position.y=reed.position.y=1.22+.18*beat;
-      hanger.rotation.y=-.36+.43*swing+.34*sin(swing*PI*2);
-      hanger.rotation.z=s<0?.028*sin(t):.055*(1-swing);
-      flap.rotation.x=-open*3.04; treat.visible=open>.16;
-      treat.position.y=-.14+.375*open;
+      const shuttlePulse=playPulse*sin(uPlay*PI*8);
+      shuttle.position.x=.4*(s<0?sin(t*1.35):beat)+.36*shuttlePulse;
+      shuttle.position.y=reed.position.y=1.22+.18*beat+.15*Math.abs(shuttlePulse);
+      hanger.rotation.y=-.36+.43*swing+.34*sin(swing*PI*2)+1.15*sin(uPlay*PI*2.2)*playPulse;
+      hanger.rotation.z=(s<0?.028*sin(t):.055*(1-swing))+.14*sin(uPlay*PI*3.4)*playPulse;
+      coat.position.y=-.29+.10*Math.abs(sin(uPlay*PI*2.6))*playPulse;
+      if(!interacted) {
+        flap.rotation.x=-open*3.04; treat.visible=open>.16;
+        treat.position.y=-.14+.375*open;
+      } else if(styleIdx===2) {
+        const pop=.85+.15*sin(uPlay*PI*3)*playPulse;
+        flap.rotation.x=-2.95*pop;
+        treat.visible=true;
+        treat.position.y=.22+.05*sin(t*3.5);
+        parkaTreat.position.y=.18+.05*sin(t*3.5+1.2);
+      } else {
+        flap.rotation.x=0;
+        treat.visible=false;
+      }
     }
-    return display(x+.4,z,pose);
+    function interact(clock) {
+      const now=Number.isFinite(clock)?clock:lastT;
+      interacted=true;
+      styleIdx=(styleIdx+1)%styles.length;
+      playAt=now;
+      applyStyle(styleIdx);
+      pose(lastS,now);
+      return {
+        label:styles[styleIdx].label,
+        thought:styles[styleIdx].thought,
+        sound:'ownthread',
+        step:styleIdx,
+      };
+    }
+    return display(x+.4,z,pose,{interact,interactLabel:'Switch coat style',interactGroup:p});
   }
   function tideChart(g,block) {
     const x=-3.24, z=3.6, p=G(g,x,0,z,.29);
@@ -679,15 +956,25 @@
     const lever=G(bar,0,.66,.22);
     C(lever,brass,.032,.032,.62,0,.31,0,10);
     C(lever,oak,.052,.042,.2,0,.64,0,10);
-    const stream=C(bar,'#4c2818',.024,.02,.28,0,.28,.22,8);
+    const defaultStreamMat=mat('#4c2818');
+    const cremaStreamMat=Kit.toon({color:'#d48636',emissive:'#e8a248',emissiveIntensity:.45});
+    const stream=C(bar,defaultStreamMat,.024,.02,.28,0,.28,.22,8);
     stream.visible=false;
     const cup=G(bar,0,.14,.22);
     turned(cup,ivory,[[0,0],[.09,0],[.13,.15],[.11,.16],[.08,.03],[0,.03]],0,0,0,14);
-    const crema=C(cup,'#9c6238',.105,.105,.02,0,.135,0,12);
+    const defaultCremaMat=mat('#9c6238');
+    const cremaFoamMat=Kit.toon({color:'#d9954c',emissive:'#e8ab58',emissiveIntensity:.3});
+    const crema=C(cup,defaultCremaMat,.105,.105,.02,0,.135,0,12);
     crema.visible=false;
     const steam=[0,1,2].map(()=>{
       const s=S(bar,glass('#fff6e5',.55),.07,0,.45,.22);
       s.castShadow=false;
+      return s;
+    });
+    const extraSteam=[0,1].map(()=>{
+      const s=S(bar,glass('#fff6e5',.65),.078,0,.45,.22);
+      s.castShadow=false;
+      s.visible=false;
       return s;
     });
     // Manhattan shop directory board on the right half of the counter.
@@ -710,34 +997,118 @@
       }
     });
     PL(board, streets, .98, .54, 0, .52, .045);
-    const litPin=glow('#ffcd62'), dimPin=mat('#9c5c3e');
-    const pins=[[-.30,.65],[.21,.37],[-.06,.51]].map(([x,y])=>S(board,dimPin,.075,x,y,.08));
+    const litPin=glow('#ffcd62'), brightGoldPin=glow('#ffe46b'), dimPin=mat('#9c5c3e');
+    const pinCoords=[[-.30,.65],[.21,.37],[-.06,.51]];
+    const pins=pinCoords.map(([px,py])=>S(board,dimPin,.075,px,py,.08));
+    const pinHalo=R(board,glow('#ffe98a'),.115,.022,0,0,.095);
+    pinHalo.castShadow=false;
+    pinHalo.visible=false;
     const receipt=print(board,'SHOT PULLED','MANHATTAN',.84,.3,0,1.58,.05,true);
     receipt.name='BeanMapReceipt';
     receipt.visible=false;
     block(x,z,1.35,true);
-    batch(p,[lever,stream,crema,receipt,...steam,...pins]);
+    batch(p,[lever,stream,crema,receipt,pinHalo,...steam,...extraSteam,...pins]);
+    const cafes=[
+      {label:'SoHo Ethiopian', thought:'Fresh SoHo espresso pull!'},
+      {label:'East Village Gesha', thought:'Smells like espresso!'},
+      {label:'Brooklyn Roaster', thought:'Best crema on the map!'},
+    ];
+    let cafeIdx=-1, playAt=-1, lastS=-1, lastT=0;
     function pose(s,t) {
-      const pull=phase(s,.15,1.15), pour=phase(s,.95,2.2), stamp=phase(s,2.1,2.8);
-      lever.rotation.x=s<0?.12*sin(t*1.2):1.15*pull-.35*phase(s,2.2,3.1);
-      stream.visible=s>=0 && pour>.05 && pour<.95;
-      crema.visible=pour>.45;
-      receipt.visible=stamp>.5;
-      receipt.position.y=1.50+.12*stamp;
-      for(let i=0;i<pins.length;i++) {
-        const on=i===0 || s>1.8;
-        pins[i].material=on ? litPin : dimPin;
-        pins[i].scale.setScalar(on ? 1.3 : 1);
+      lastS=s; lastT=t;
+      const dtPlay=playAt>=0?t-playAt:-1;
+      const pulling=cafeIdx>=0 && dtPlay>=0 && dtPlay<2.8;
+      if(cafeIdx<0) {
+        const pull=phase(s,.15,1.15), pour=phase(s,.95,2.2), stamp=phase(s,2.1,2.8);
+        lever.rotation.x=s<0?.12*sin(t*1.2):1.15*pull-.35*phase(s,2.2,3.1);
+        stream.material=defaultStreamMat;
+        stream.scale.set(1,1,1);
+        stream.visible=s>=0 && pour>.05 && pour<.95;
+        crema.material=defaultCremaMat;
+        crema.position.y=.135;
+        crema.visible=pour>.45;
+        receipt.visible=stamp>.5;
+        receipt.position.y=1.50+.12*stamp;
+        pinHalo.visible=false;
+        for(let i=0;i<pins.length;i++) {
+          const on=i===0 || s>1.8;
+          pins[i].material=on ? litPin : dimPin;
+          pins[i].scale.setScalar(on ? 1.3 : 1);
+        }
+        steam.forEach((w,i)=>{
+          const k=((s<0?t:s)*.55+i/3)%1;
+          w.visible=s>=0;
+          w.position.set(sin(k*6+i)*.05,.35+k*.65,.22);
+          w.scale.setScalar(.6+k*.8);
+          w.material.opacity=(1-k)*.55;
+        });
+        for(const w of extraSteam) w.visible=false;
+        return;
       }
-      steam.forEach((w,i)=>{
-        const k=((s<0?t:s)*.55+i/3)%1;
-        w.visible=s>=0;
-        w.position.set(sin(k*6+i)*.05,.35+k*.65,.22);
-        w.scale.setScalar(.6+k*.8);
-        w.material.opacity=(1-k)*.55;
-      });
+      if(pulling) {
+        const pullDown=phase(dtPlay,0,.32), release=phase(dtPlay,2.1,2.8);
+        lever.rotation.x=.96+.32*pullDown-1.15*release;
+        const pouring=dtPlay<2.35;
+        stream.material=cremaStreamMat;
+        stream.visible=pouring;
+        const shimmer=.92+.28*sin(dtPlay*24);
+        stream.scale.set(shimmer,1,shimmer);
+        crema.material=cremaFoamMat;
+        crema.visible=true;
+        crema.position.y=.118+.028*phase(dtPlay,0,1.8);
+        receipt.visible=true;
+        receipt.position.y=1.66+.28*sin(PI*phase(dtPlay,0,2.75))+.12*(1-release);
+        const allSteam=[...steam,...extraSteam];
+        allSteam.forEach((w,i)=>{
+          const k=((dtPlay+.25)*.82+i/allSteam.length)%1;
+          w.visible=true;
+          w.position.set(sin(k*7.5+i*1.7)*.09,.34+k*.98,.22+cos(k*5+i)*.03);
+          w.scale.setScalar(.78+k*1.12);
+          w.material.opacity=(1-k)*.74;
+        });
+      } else {
+        const pull=phase(s,.15,1.15), pour=phase(s,.95,2.2), stamp=phase(s,2.1,2.8);
+        lever.rotation.x=s<0?.12*sin(t*1.2):1.15*pull-.35*phase(s,2.2,3.1);
+        stream.material=defaultStreamMat;
+        stream.scale.set(1,1,1);
+        stream.visible=s>=0 && pour>.05 && pour<.95;
+        crema.material=cremaFoamMat;
+        crema.position.y=.135;
+        crema.visible=true;
+        receipt.visible=s>=0 && stamp>.5;
+        receipt.position.y=1.50+.12*stamp;
+        steam.forEach((w,i)=>{
+          const k=((s<0?t:s)*.55+i/3)%1;
+          w.visible=s>=0;
+          w.position.set(sin(k*6+i)*.05,.35+k*.65,.22);
+          w.scale.setScalar(.6+k*.8);
+          w.material.opacity=(1-k)*.55;
+        });
+        for(const w of extraSteam) w.visible=false;
+      }
+      const [hx,hy]=pinCoords[cafeIdx];
+      pinHalo.visible=true;
+      pinHalo.position.set(hx,hy,.095);
+      pinHalo.scale.setScalar(pulling?1.1+.38*sin((dtPlay+.15)*9):1.05+.15*sin(t*3.5));
+      for(let i=0;i<pins.length;i++) {
+        const sel=i===cafeIdx;
+        pins[i].material=sel?brightGoldPin:dimPin;
+        pins[i].scale.setScalar(sel?(pulling?1.65+.28*sin((dtPlay+.15)*8):1.5+.12*sin(t*3.2)):.92);
+      }
     }
-    return display(x,z,pose);
+    function interact(clock) {
+      const now=Number.isFinite(clock)?clock:lastT;
+      cafeIdx=(cafeIdx+1)%cafes.length;
+      playAt=now;
+      pose(lastS,now);
+      return {
+        label:cafes[cafeIdx].label,
+        thought:cafes[cafeIdx].thought,
+        sound:'beanmap',
+        step:cafeIdx,
+      };
+    }
+    return display(x,z,pose,{interact,interactLabel:'Pull fresh espresso shot',interactGroup:p});
   }
 
   function townModel(g,block) {

@@ -97,7 +97,13 @@
       const pose = built.pose || built;
       block(x,z,1.94,true);
       batch(root, built.material);
-      return {focus:{x,z,y:look}, tick:pose};
+      const out = {focus:{x,z,y:look}, tick:pose};
+      if (built.interact) {
+        out.interact = built.interact;
+        out.interactLabel = built.interactLabel;
+        out.interactGroup = root;
+      }
+      return out;
     };
   }
 
@@ -145,38 +151,161 @@
       } else knight(g,i*cell,.836,.73);
       tile(g,i*cell,2.429,.78);
     }
-    const pawn=pivot(g,0,0,0), captive=pivot(g,0,0,0);
+    const pawn=pivot(g,0,0,0), captive=pivot(g,0,0,0), goldGeneral=pivot(g,1.54,1.72,0);
     tile(pawn,0,0,.78); knight(captive,0,0,.96);
+    tile(goldGeneral,0,0,.86,'金','#b83227','#ffcf66');
+    goldGeneral.visible=false;
+    // Golden tile highlight ring pulsing under the active square during interactive play.
+    const highlight=pivot(g,0,1.75,.158);
+    const ringMat=new T.MeshBasicMaterial({color:'#ffe066',transparent:true,opacity:.94,depthWrite:false});
+    const padMat=new T.MeshBasicMaterial({color:'#ffd24c',transparent:true,opacity:.38,depthWrite:false});
+    const ringMesh=R(highlight,ringMat,.165,.026,0,0,.012);
+    ringMesh.castShadow=false;
+    moving.add(ringMesh);
+    const padMesh=K.PL(highlight,padMat,.265,.265,0,0,0);
+    padMesh.castShadow=false;
+    moving.add(padMesh);
+    highlight.visible=false;
     B(g,wood,.63,.17,.64,1.55,1.64,0);
     rod(g,gold,[1.18,1.19,0],[1.66,1.56,0],.055);
     sign(g,'IN HAND',1.54,1.64,.325,.56,.14);
     B(g,wood,1.94,.27,.17,0,.417,.035);
     sign(g,'DROPSTONE  •  IX',0,.417,.126,1.83,.21);
     const captains = window.buildCaptains(g,pivot);
+    const moves = [
+      {label:'Chess Knight Strike & Flip', thought:'That knight switched sides!'},
+      {label:'Shogi Gold General Drop', thought:'Shogi drop — sneaky!'},
+      {label:'Bear & Fox Rematch Rally', thought:'Go bear! Go fox!'},
+    ];
+    let moveIdx = -1, playAt = -1, lastT = -1, lastTime = 0;
     // On approach the bear plays an L, the fox takes the knight and the
     // bear's visor drops. Rewind the capture before setting up the next turn.
     const pose=(t,time) => {
-      const idle = t < 0, beat = time % 8;
-      const advance = idle ? stage(beat,.45,1.15)-stage(beat,6.3,7.12) : 1;
-      const capture = idle ? Math.min(beat-1.85,6-beat) : t;
-      const take=stage(capture,.35,1.13), hand=stage(capture,.04,1.31);
-      const drop=idle ? 0 : stage(t,1.86,2.85);
-      pawn.position.set(0,1.629+cell*take,.17*Math.sin(Math.PI*take));
-      captive.position.set(
-        -2*cell*(1-advance) + 1.54*hand-(1.54-cell*2)*drop,
-        1.629+cell*(advance-hand+drop)+.096*hand*(1-drop)+
-          .4*Math.sin(Math.PI*advance)+.52*(Math.sin(Math.PI*hand)+Math.sin(Math.PI*drop)),
-        .28*Math.sin(Math.PI*advance)+.13*(hand-drop));
-      captive.rotation.z=-.18*Math.sin(Math.PI*advance);
-      captains({
-        time, settled:t >= 3.5,
-        move:idle ? stage(beat,.1,.55)-stage(beat,1.15,1.7) : 0,
-        take:hand, check:drop, file:captive.position.x/1.54,
-      });
+      lastT = t; lastTime = time;
+      if (moveIdx < 0) {
+        highlight.visible = false;
+        goldGeneral.visible = false;
+        captive.rotation.y = 0;
+        const idle = t < 0, beat = time % 8;
+        const advance = idle ? stage(beat,.45,1.15)-stage(beat,6.3,7.12) : 1;
+        const capture = idle ? Math.min(beat-1.85,6-beat) : t;
+        const take=stage(capture,.35,1.13), hand=stage(capture,.04,1.31);
+        const drop=idle ? 0 : stage(t,1.86,2.85);
+        pawn.position.set(0,1.629+cell*take,.17*Math.sin(Math.PI*take));
+        captive.position.set(
+          -2*cell*(1-advance) + 1.54*hand-(1.54-cell*2)*drop,
+          1.629+cell*(advance-hand+drop)+.096*hand*(1-drop)+
+            .4*Math.sin(Math.PI*advance)+.52*(Math.sin(Math.PI*hand)+Math.sin(Math.PI*drop)),
+          .28*Math.sin(Math.PI*advance)+.13*(hand-drop));
+        captive.rotation.z=-.18*Math.sin(Math.PI*advance);
+        captains({
+          time, settled:t >= 3.5,
+          move:idle ? stage(beat,.1,.55)-stage(beat,1.15,1.7) : 0,
+          take:hand, check:drop, file:captive.position.x/1.54,
+        });
+        return;
+      }
+      const dtPlay = Math.max(0, time - playAt);
+      const u = dtPlay + .32;
+      highlight.visible = true;
+      const pulse = 1 + .22 * Math.sin(time * 9);
+      ringMesh.scale.setScalar(pulse);
+      ringMat.opacity = .74 + .24 * Math.sin(time * 9);
+      padMat.opacity = .24 + .18 * Math.sin(time * 9);
+      if (moveIdx === 0) {
+        // Chess Knight strike & side-switching flip across the board.
+        goldGeneral.visible = false;
+        const leap = stage(u, 0, 1.15);
+        const flip = stage(u, .22, 1.05);
+        const knock = stage(u, .65, 1.55);
+        const hop = Math.sin(Math.PI * leap);
+        captive.position.set(
+          -2*cell + 3*cell*leap,
+          1.629 + 2*cell*leap + .56*hop,
+          .42*hop);
+        captive.rotation.y = Math.PI * flip;
+        captive.rotation.z = -.28 * hop;
+        pawn.position.set(
+          1.54*knock,
+          1.629 + .10*knock + .48*Math.sin(Math.PI*knock),
+          .22*Math.sin(Math.PI*knock));
+        highlight.position.set(cell, 1.75 + 2*cell, .158);
+        captains({
+          time, settled: false,
+          move: .82 + .18*Math.sin(time*7),
+          take: .65 + .30*Math.sin(time*6),
+          check: .35 + .25*Math.cos(time*5),
+          file: captive.position.x / 1.54,
+        });
+      } else if (moveIdx === 1) {
+        // Shogi Gold General dramatic drop from IN HAND onto center check square.
+        goldGeneral.visible = true;
+        const drop = stage(u, 0, 1.10);
+        const impact = stage(u, .85, 1.45);
+        const arc = Math.sin(Math.PI * drop);
+        goldGeneral.position.set(
+          1.54*(1 - drop),
+          1.72 + (1.629 + cell - 1.72)*drop + .68*arc,
+          .38*arc);
+        goldGeneral.rotation.z = .26 * arc;
+        captive.position.set(
+          cell - 2*cell*impact,
+          1.629 + 2*cell - 3*cell*impact + .32*Math.sin(Math.PI*impact),
+          .22*Math.sin(Math.PI*impact));
+        captive.rotation.y = Math.PI * (1 - impact);
+        captive.rotation.z = .22 * Math.sin(Math.PI * impact);
+        pawn.position.set(-cell*drop, 1.629 + 2*cell*drop, .16*arc);
+        highlight.position.set(0, 1.75 + cell, .158);
+        captains({
+          time, settled: false,
+          move: .2,
+          take: .92,
+          check: .82 + .18*Math.sin(time*8),
+          file: goldGeneral.position.x / 1.54,
+        });
+      } else {
+        // Bear & Fox rematch rally across the center squares.
+        goldGeneral.visible = true;
+        const rally = .5 + .5 * Math.sin(u * 3.1);
+        const hopK = Math.abs(Math.sin(u * 3.1));
+        const hopG = Math.abs(Math.cos(u * 3.1));
+        captive.position.set(
+          (-2 + 4*rally)*cell,
+          1.629 + cell*(rally - .5) + .36*hopK,
+          .28*hopK);
+        captive.rotation.y = Math.PI * rally;
+        captive.rotation.z = -.20 * Math.cos(u * 3.1);
+        goldGeneral.position.set(
+          (2 - 3*rally)*cell,
+          1.629 + cell*(1.5 - rally) + .34*hopG,
+          .26*hopG);
+        goldGeneral.rotation.z = .18 * Math.sin(u * 3.1);
+        pawn.position.set(0, 1.629 + cell*hopK, .18*hopK);
+        highlight.position.set((rally - .5)*2*cell, 1.75 + cell*(.5*rally), .158);
+        captains({
+          time, settled: false,
+          move: .5 + .5*Math.sin(time*7),
+          take: .65 + .35*Math.sin(time*5.5),
+          check: .65 + .35*Math.cos(time*5.5),
+          file: captive.position.x / 1.54,
+        });
+      }
+    };
+    const interact = (clock) => {
+      const now = Number.isFinite(clock) ? clock : lastTime;
+      moveIdx = (moveIdx + 1) % moves.length;
+      playAt = now;
+      pose(lastT, now);
+      return {
+        label: moves[moveIdx].label,
+        thought: moves[moveIdx].thought,
+        sound: 'crossboard',
+        step: moveIdx,
+      };
     };
     // Lift the backlit faces on the east-facing court.
     const material = K.toon({vertexColors:true, color:new T.Color(1.85,1.9,2)});
-    return {pose, material};
+    return {pose, material, interact, interactLabel:'Play board move'};
   }
 
   // A parade drum carries the regiment. Its spiral helicon has a hollow bell.
