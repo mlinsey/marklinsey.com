@@ -2498,7 +2498,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const activities = {
     ownthread: 'Design your own clothes', blog: 'Stories from the workshop',
     beanmap: 'Find a café by its beans', tsukiland: 'Explore the miniature town',
-    ebb: 'A private weight journal', launchmas: 'A series of project launches', github: 'Read the town’s code',
+    ebb: 'Track your weight trend', launchmas: 'A series of project launches', github: 'Read the town’s code',
     'lantern-reader': 'Set your own news rules', 'lantern-podcasts': 'Listen to a daily briefing',
     lanternos: 'A quieter Android home', lens: 'Stay on topic on YouTube',
     crossboard: 'Play chess against shogi', commander: 'Lead a squad by voice',
@@ -2812,7 +2812,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     if (links.length) bodyEl.append(el('p', { class: 'talk-links' }, links.map((l) => linkTo(l.label, l.url, 'btn'))));
     else if (!mark.items)
-      bodyEl.append(el('p', { class: 'talk-note', text: mark.id === 'ebb' ? 'Private app · Sample readings' : 'No public link yet.' }));
+      bodyEl.append(el('p', { class: 'talk-note', text: 'No public link yet.' }));
     return bodyEl;
   }
   function focusProjectLink() {

@@ -71,9 +71,12 @@
       "id": "ebb",
       "name": "Ebb",
       "district": "brookside",
-      "status": "active",
-      "summary": "A private iPhone weight journal that shows the trend behind daily fluctuations.",
-      "blurb": "I wanted to keep my old Hacker’s Diet Online logs and make my morning weigh-in quick. I built Ebb for my iPhone. It plots each day’s reading against a smooth trend, like waves on a changing tide."
+      "status": "live",
+      "summary": "An iPhone weight journal that shows the trend behind daily fluctuations.",
+      "blurb": "I wanted to keep my old Hacker’s Diet Online logs and make my morning weigh-in quick. I built Ebb for my iPhone. It plots each day’s reading against a smooth trend, like waves on a changing tide.",
+      "links": [
+        {"label": "ebbscale.com", "url": "https://ebbscale.com"}
+      ]
     },
     {
       "id": "lanternos",

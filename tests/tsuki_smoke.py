@@ -119,8 +119,8 @@ def check_profile(browser):
     page.get_by_role("link", name="Projects", exact=True).click()
     assert page.url.endswith("cv.html#projects")
     assert page.locator(".cv-projects li").count() == len(PUBLIC_PROJECTS)
-    for area in ("ebb", "launchmas"):
-        assert page.locator(f'.cv-projects a[href="index.html#{area}"]').count() == 1
+    assert page.locator('.cv-projects a[href="index.html#launchmas"]').count() == 1
+    assert page.locator('.cv-projects a[href="https://ebbscale.com/?utm_source=marklinsey.com&utm_medium=referral"]').count() == 1
     page.get_by_role("navigation").get_by_text("Contact Mark").click()
     page.set_viewport_size({"width": 320, "height": 680})
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
