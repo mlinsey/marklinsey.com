@@ -24,6 +24,13 @@ Every project and post in town is also in a plain, zero-JavaScript directory at 
 
 Static HTML, CSS, and JavaScript. Open `index.html` in a browser; there is no server.
 
+## Homepage analytics
+
+The town sends one cookieless pageview to the PostHog project shared with Espresso Map.
+Filter by `app = tsukiland` or `$host = marklinsey.com`. Both homepage paths count as
+`/`. Project fragments, queries and contact drafts stay out of analytics. The plain list,
+CV, contact page and blog do not load the counter.
+
 ## Change things
 
 | To change | Edit | Then |

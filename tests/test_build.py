@@ -55,9 +55,8 @@ def assert_css_is_local(css, base, where):
         assert (base / url).is_file(), f"{where}: {url} is missing"
 
 
-def test_pages_load_nothing_from_other_origins():
-    # Fonts are self-hosted, so opening a page sends nothing to a third party:
-    # every stylesheet, script and CSS url() is a file in the repo.
+def test_page_assets_are_self_hosted():
+    # Scripts, styles and fonts are local. The town sends a separate pageview to PostHog.
     pages = [*ROOT.glob("*.html"), *(ROOT / "blog").glob("*.html")]
     for page in pages:
         found = PageResources(page.read_text())
