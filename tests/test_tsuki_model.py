@@ -9,7 +9,7 @@ import pytest
 GLB = Path(__file__).resolve().parents[1] / 'assets/tsuki.glb'
 CLIPS = ['idle', 'walk', 'trot', 'run', 'brake', 'turn', 'sit', 'rise', 'jump', 'land', 'sniff', 'discover']
 COMPONENTS = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
-TYPES = {5126: np.float32, 5125: np.uint32, 5123: np.uint16, 5121: np.uint8}
+TYPES = {5126: np.float32, 5125: np.uint32, 5123: np.uint16, 5122: np.int16, 5121: np.uint8, 5120: np.int8}
 
 
 class Model:
@@ -33,7 +33,7 @@ class Model:
         rows = np.frombuffer(self.binary, np.uint8, info['count'] * stride, start).reshape(info['count'], stride)
         values = rows[:, :np.dtype(kind).itemsize * width].copy().view(kind).reshape(info['count'], width)
         if info.get('normalized'):
-            values = values / np.iinfo(kind).max
+            values = np.maximum(values / np.iinfo(kind).max, -1.0)
         return values.astype(np.float64)
 
     def local(self, clip, time):
@@ -165,15 +165,35 @@ def test_rig_contract(model):
     assert nose > .4 and abs(rest[:, 0].mean()) < .02
 
 
+def image_dimensions(data, mime_type):
+    if mime_type == 'image/png':
+        return struct.unpack_from('>II', data, 16)
+    if mime_type == 'image/webp':
+        assert data[:4] == b'RIFF' and data[8:12] == b'WEBP'
+        chunk = data[12:16]
+        if chunk == b'VP8 ':
+            w, h = struct.unpack_from('<HH', data, 26)
+            return w & 0x3FFF, h & 0x3FFF
+        if chunk == b'VP8L':
+            bits = struct.unpack_from('<I', data, 21)[0]
+            return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+        if chunk == b'VP8X':
+            return int.from_bytes(data[24:27], 'little') + 1, int.from_bytes(data[27:30], 'little') + 1
+    raise AssertionError(f'Unsupported image format: {mime_type}')
+
+
 def test_forehead_preserves_portrait_texel_density(model):
     """At the front of the exported skull the wrap must resolve the original folds."""
     node = model.nodes[model.node('Cranium, stop and cheek folds')]
     part = model.gltf['meshes'][node['mesh']]['primitives'][0]
     paint = model.gltf['materials'][part['material']]['pbrMetallicRoughness']['baseColorTexture']
-    image = model.gltf['images'][model.gltf['textures'][paint['index']]['source']]
+    tex = model.gltf['textures'][paint['index']]
+    src = tex.get('extensions', {}).get('EXT_texture_webp', {}).get('source', tex.get('source'))
+    image = model.gltf['images'][src]
     view = model.gltf['bufferViews'][image['bufferView']]
-    assert image['mimeType'] == 'image/png'
-    width, height = struct.unpack_from('>II', model.binary, view.get('byteOffset', 0) + 16)
+    assert image['mimeType'] in ('image/png', 'image/webp')
+    start = view.get('byteOffset', 0)
+    width, height = image_dimensions(model.binary[start:start + view['byteLength']], image['mimeType'])
     points = model.accessor(part['attributes']['POSITION'])
     uv = model.accessor(part['attributes']['TEXCOORD_0'])
     front = np.flatnonzero(points[:, 2] > .65)

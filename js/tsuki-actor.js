@@ -23,6 +23,9 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
   // are linear, so translate them once before sharing the town's cel-light ramp.
   const materials = new Map();
   const colors = new Set();
+  const srgbTmp = new T.Color();
+  const SRGB8 = Uint8Array.from({length: 256}, (_, i) =>
+    Math.round(srgbTmp.setRGB(i / 255, 0, 0).convertLinearToSRGB().r * 255));
   const eyes = new T.Vector2(), fixation = new T.Vector2();
   // The short coat needs softer transitions than the four-value masonry ramp.
   // Broad light bands preserve the muzzle wrinkles as the head turns.
@@ -107,10 +110,14 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     node.castShadow = node.receiveShadow = true;
     const attr = node.geometry.attributes.color;
     if (attr && !colors.has(attr)) {
-      const color = new T.Color();
-      for (let i = 0; i < attr.count; i++) {
-        color.setRGB(attr.getX(i), attr.getY(i), attr.getZ(i)).convertLinearToSRGB();
-        attr.setXYZ(i, color.r, color.g, color.b);
+      if (attr.normalized && attr.array instanceof Uint8Array) {
+        const a = attr.array;
+        for (let i = 0; i < a.length; i++) a[i] = SRGB8[a[i]];
+      } else {
+        for (let i = 0; i < attr.count; i++) {
+          srgbTmp.setRGB(attr.getX(i), attr.getY(i), attr.getZ(i)).convertLinearToSRGB();
+          attr.setXYZ(i, srgbTmp.r, srgbTmp.g, srgbTmp.b);
+        }
       }
       attr.needsUpdate = true;
       colors.add(attr);

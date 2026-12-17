@@ -97,20 +97,62 @@ window.TownModels = (() => {
     models[name].catch(() => {});
   }
   const loadGLB = name => models[name];
+  const pigment = new T.Color();
+  const SRGB8 = Uint8Array.from({length: 256}, (_, i) =>
+    Math.round(pigment.setRGB(i / 255, 0, 0).convertLinearToSRGB().r * 255));
   async function load() {
     const {scene} = await loadGLB('town');
     const paint = Kit.cutaway(Kit.toon({vertexColors: true}));
-    const pigment = new T.Color();
     const converted = new Set();
+    const baked = new Map();
     scene.traverse(node => {
       if (!node.isMesh) return;
+      const pos = node.geometry.attributes.position;
+      if (pos && pos.normalized) {
+        const {x: sx, y: sy, z: sz} = node.scale;
+        const {x: tx, y: ty, z: tz} = node.position;
+        const cached = baked.get(pos);
+        let attr = cached && cached.sx === sx && cached.sy === sy && cached.sz === sz &&
+          cached.tx === tx && cached.ty === ty && cached.tz === tz ? cached.attr : null;
+        if (!attr) {
+          const src = pos.array;
+          const inv = src instanceof Int16Array ? 1 / 32767 : src instanceof Int8Array ? 1 / 127 : 1;
+          const out = new Float32Array(src.length);
+          const mx = sx * inv, my = sy * inv, mz = sz * inv;
+          for (let i = 0; i < src.length; i += 3) {
+            out[i] = src[i] * mx + tx;
+            out[i + 1] = src[i + 1] * my + ty;
+            out[i + 2] = src[i + 2] * mz + tz;
+          }
+          attr = new T.BufferAttribute(out, 3);
+          if (!cached) baked.set(pos, {attr, sx, sy, sz, tx, ty, tz});
+        }
+        node.geometry.setAttribute('position', attr);
+        const bb = node.geometry.boundingBox;
+        if (bb) {
+          bb.min.multiply(node.scale).add(node.position);
+          bb.max.multiply(node.scale).add(node.position);
+          if (node.geometry.boundingSphere) {
+            bb.getCenter(node.geometry.boundingSphere.center);
+            node.geometry.boundingSphere.radius = bb.min.distanceTo(bb.max) / 2;
+          }
+        }
+        node.position.set(0, 0, 0);
+        node.scale.set(1, 1, 1);
+      }
       const color = node.geometry.attributes.color;
       // Like Tsuki, the pigments are linear in glTF; r149's town lights use sRGB.
       if (!converted.has(color)) {
-        for (let i = 0; i < color.count; i++) {
-          pigment.fromBufferAttribute(color, i).convertLinearToSRGB();
-          color.setXYZ(i, pigment.r, pigment.g, pigment.b);
+        if (color.normalized && color.array instanceof Uint8Array) {
+          const a = color.array;
+          for (let i = 0; i < a.length; i++) a[i] = SRGB8[a[i]];
+        } else {
+          for (let i = 0; i < color.count; i++) {
+            pigment.fromBufferAttribute(color, i).convertLinearToSRGB();
+            color.setXYZ(i, pigment.r, pigment.g, pigment.b);
+          }
         }
+        color.needsUpdate = true;
         converted.add(color);
       }
       node.material = paint;
