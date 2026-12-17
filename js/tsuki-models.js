@@ -4,20 +4,53 @@ window.TownModels = (() => {
   const T = window.THREE;
   const meshes = new Map();
   const transfers = new Map();
+  let parsedCount = 0;
+  let buildWeight = 0;
+  let stageLabel = 'Fetching the town…';
+  let bestPct = 0;
   function renderProgress() {
     const node = document.querySelector('#progress');
-    if (!node || !transfers.size) return;
+    if (!node) return;
+    const fill = document.querySelector('#loading-fill');
+    const stage = document.querySelector('#loading-stage');
     const parts = [...transfers.values()];
     const bytes = parts.reduce((sum, part) => sum + part.loaded, 0);
-    const known = parts.length === 2 && parts.every(part => part.total > 0);
-    // Compressed responses report decoded bytes against the encoded length,
-    // so hold at 99% until the town replaces the card.
-    node.textContent = known
-      ? Math.min(99, Math.floor(100 * bytes / parts.reduce((sum, part) => sum + part.total, 0))) + '%'
-      : (bytes / 1000000).toFixed(1) + ' MB';
+    const bothKnown = parts.length === 2 && parts.every(part => part.total > 0);
+    const allDone = parts.length === 2 && parts.every(part => part.done);
+    let nextText = '';
+    let fillPct = 0;
+    if (!bothKnown && !allDone && buildWeight === 0) {
+      if (bytes <= 0) return;
+      nextText = (bytes / 1000000).toFixed(1) + ' MB';
+      fillPct = Math.min(40, Math.max(4, Math.round((bytes / 7200000) * 42)));
+    } else {
+      const dlFrac = bothKnown
+        ? Math.min(1, bytes / parts.reduce((sum, part) => sum + part.total, 0))
+        : (allDone ? 1 : Math.min(0.95, bytes / 7200000));
+      const rawPct = Math.min(99, Math.round(dlFrac * 42 + parsedCount * 3 + buildWeight));
+      if (rawPct > bestPct) bestPct = rawPct;
+      nextText = bestPct + '%';
+      fillPct = bestPct;
+    }
+    if (nextText && node.textContent !== nextText) node.textContent = nextText;
+    if (fill) fill.style.width = fillPct + '%';
+    if (stage) {
+      const nextStage = buildWeight > 0 ? stageLabel : 'Fetching the town…';
+      if (stage.textContent !== nextStage) stage.textContent = nextStage;
+    }
   }
-  function progress(name, loaded, total) {
-    transfers.set(name, {loaded, total});
+  function progress(name, loaded, total, done = false) {
+    const prev = transfers.get(name);
+    transfers.set(name, {loaded, total, done: done || !!(prev && prev.done)});
+    renderProgress();
+  }
+  function markParsed() {
+    parsedCount = Math.min(2, parsedCount + 1);
+    renderProgress();
+  }
+  function setStage(weight, label) {
+    if (weight > buildWeight) buildWeight = weight;
+    if (label) stageLabel = label;
     renderProgress();
   }
   if (document.readyState === 'loading') {
@@ -38,22 +71,22 @@ window.TownModels = (() => {
     if (!entry) return null;
     delete preloads[name];
     if (entry.loaded > 0 || entry.total > 0) {
-      progress(name, entry.loaded, entry.total);
+      progress(name, entry.loaded, entry.total, !!entry.done);
     }
     if (entry.done) {
       const buf = entry.buffer;
       entry.buffer = null;
-      progress(name, buf.byteLength, entry.total || buf.byteLength);
+      progress(name, buf.byteLength, entry.total || buf.byteLength, true);
       return Promise.resolve(buf);
     }
     if (entry.error) {
       return Promise.reject(entry.error);
     }
     return new Promise((resolve, reject) => {
-      entry.onprogress = (loaded, total) => progress(name, loaded, total);
+      entry.onprogress = (loaded, total) => progress(name, loaded, total, false);
       entry.onload = buf => {
         entry.buffer = null;
-        progress(name, buf.byteLength, entry.total || buf.byteLength);
+        progress(name, buf.byteLength, entry.total || buf.byteLength, true);
         resolve(buf);
       };
       entry.onerror = err => reject(err);
@@ -66,10 +99,16 @@ window.TownModels = (() => {
         const preloaded = consumePreload(name);
         if (preloaded) {
           const buffer = await preloaded;
-          return await loader.parseAsync(buffer, '');
+          const parsed = await loader.parseAsync(buffer, '');
+          markParsed();
+          return parsed;
         }
-        return await loader.loadAsync('assets/' + name + '.glb', event =>
-          progress(name, event.loaded, event.total));
+        const loaded = await loader.loadAsync('assets/' + name + '.glb', event =>
+          progress(name, event.loaded, event.total, false));
+        const prev = transfers.get(name);
+        if (prev) progress(name, prev.loaded, prev.total || prev.loaded, true);
+        markParsed();
+        return loaded;
       } catch (error) {
         // The actor has its own lightweight rig. For scenery, the packaged
         // copy can recover an interrupted transfer or a missing GLB.
@@ -85,9 +124,11 @@ window.TownModels = (() => {
       document.head.append(script);
     });
     const bytes = decodeBase64(window[byteKey]);
-    progress(name, bytes.length, bytes.length);
+    progress(name, bytes.length, bytes.length, true);
     delete window[byteKey];
-    return loader.parseAsync(bytes.buffer, '');
+    const parsed = await loader.parseAsync(bytes.buffer, '');
+    markParsed();
+    return parsed;
   }
   // Start transfers before the art scripts and terrain construction.
   const models = {};
@@ -185,5 +226,5 @@ window.TownModels = (() => {
     }
     return mesh;
   }
-  return {loadGLB, load, place, cloth};
+  return {loadGLB, load, place, cloth, setStage};
 })();

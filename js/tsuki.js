@@ -74,6 +74,17 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   // Kick off GLB parsing & actor prep in parallel with terrain construction.
   const modelsPromise = Promise.all([window.loadTsukiActor(K, reducedMotion), props.load()]);
+  const setLoadStage = (weight, label) => {
+    if (props && typeof props.setStage === 'function') props.setStage(weight, label);
+  };
+  const paintTick = () => new Promise(resolve => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    requestAnimationFrame(() => setTimeout(finish, 0));
+    setTimeout(finish, 40);
+  });
+  setLoadStage(4, 'Sculpting the hills…');
+  await paintTick();
 
   // ---------- the lie of the land ----------
 
@@ -1175,7 +1186,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
 
   // Load both libraries together before building the walkable scene.
+  setLoadStage(14, 'Unpacking Tsuki & town…');
+  await paintTick();
   const [actor] = await modelsPromise;
+  setLoadStage(18, 'Building the shops…');
+  await paintTick();
 
   // ---------- the project grounds ----------
 
@@ -1213,6 +1228,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const mainStreet = marks.filter(mark => mark.zone === 'lawn');
   const approachYard = mainStreet.find(mark => mark.x > 0 && Math.abs(mark.z - 10) < .01) || mainStreet[0];
   window.TsukiStonework.approach(scene, entrance, approachYard, height, rocks);
+  setLoadStage(27, 'Raising the windmill & trees…');
+  await paintTick();
 
   // ---------- the square, the yard and the bits between ----------
 
@@ -1631,6 +1648,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       cr.node.rotation.x = Math.cos(t * 0.7 + i * 2) * 0.03;
     }
   });
+  setLoadStage(35, 'Planting the meadows…');
+  await paintTick();
 
   // Spatial hash for static solids during roadside border and meadow scatter checks.
   const meadowSolidsHit = (() => {
@@ -3775,7 +3794,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       frameId = null;
     } else begin();
   });
+  setLoadStage(44, 'Lighting the streets…');
+  await paintTick();
   route(); // resize() draws the first frame.
+  setLoadStage(51, 'Opening the gate…');
   $('#loading').hidden = true;
   $('#guide-open').hidden = $('.controls').hidden = $('.hud-found').hidden = $('.bark-fab').hidden = false;
   if (moodButton) moodButton.hidden = false;
