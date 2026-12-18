@@ -45,8 +45,10 @@ with the visitor’s address as Reply-To. Keep the sending key in Render’s sec
 Render deploys `server/` changes from `main` (build `node --version`, start
 `node server/start.mjs`, health check `/health`). The free instance can sleep.
 The form wakes it on focus and waits for readiness before posting once.
-A honeypot and in-memory limits (5 attempts per IP and 20 sends total per minute)
-discourage spam. The counters reset on restart.
+Local copies and previews show a direct email link instead of the form.
+If delivery fails, the text stays in the form for copying into an email.
+A honeypot and in-memory limits (5 attempts per IP and 20 sends total per minute,
+50 per day) discourage spam. The counters reset on restart.
 
 ## Change things
 

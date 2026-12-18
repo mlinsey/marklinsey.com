@@ -16,11 +16,12 @@ function setStatus(state, text) {
 // Render can sleep between visitors. Retry only the health check, never the email.
 async function ready() {
   const signal = AbortSignal.timeout(90000);
-  while (!signal.aborted && navigator.onLine) {
+  while (!signal.aborted) {
     try {
       const response = await fetch(health, { credentials: 'omit', signal });
       if (response.ok && (await response.json()).ok === true) return true;
     } catch {
+      if (!navigator.onLine) return false;
       // A waking service can return a loading page without CORS headers.
     }
     await new Promise(resolve => setTimeout(resolve, 2000));

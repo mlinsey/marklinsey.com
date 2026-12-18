@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { request } from 'node:http';
 import test from 'node:test';
 import { createContactServer } from '../server/contact.mjs';
 
@@ -8,6 +9,7 @@ const note = { name: 'T & M', email: 't+dog@example.org', message: 'Hi!\nCafé #
 let nextIp = 1;
 
 async function start(t, respond = () => Response.json({ id: 'email_123' })) {
+  t.mock.method(console, 'info', () => {});
   const calls = [];
   const server = createContactServer('test-key', async (url, options) => {
     calls.push({ url, ...options });
@@ -25,12 +27,16 @@ async function start(t, respond = () => Response.json({ id: 'email_123' })) {
       body: typeof data === 'string' ? data : JSON.stringify(data),
     });
   }
-  return { base, calls, post };
+  return { base, calls, post, server };
 }
 
 test('health and preflight do not send mail, and foreign origins cannot submit', async t => {
   const { base, post, calls } = await start(t);
-  assert.deepEqual(await (await fetch(base + '/health')).json(), { ok: true });
+  const health = await fetch(base + '/health', { headers: { Origin: origin } });
+  assert.equal(health.headers.get('access-control-allow-origin'), origin);
+  assert.deepEqual(await health.json(), { ok: true });
+  assert.equal((await fetch(base + '/contact', { headers: { Origin: origin } })).status, 405);
+  assert.equal((await post(note, { 'Content-Type': 'text/plain' })).status, 415);
   for (const site of [origin, 'https://www.marklinsey.com']) {
     const response = await fetch(base + '/contact', {
       method: 'OPTIONS',
@@ -108,4 +114,39 @@ test('requires a Resend message ID and keeps provider failures private', async t
     assert.equal(body.ok, false);
     assert.doesNotMatch(body.error, /private detail|test-key/);
   }
+});
+
+test('a pending body cannot bypass the shared send limit', async t => {
+  const { server, post, base, calls } = await start(t);
+  for (let i = 0; i < 19; i++) {
+    assert.equal((await post(note, { 'CF-Connecting-IP': '192.0.2.' + i })).status, 200);
+  }
+  const started = once(server, 'request');
+  const pending = request(base + '/contact', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+  });
+  pending.flushHeaders();
+  await started;
+  const last = await post(note, { 'CF-Connecting-IP': '192.0.2.20' });
+  const done = once(pending, 'response');
+  pending.end(JSON.stringify(note));
+  assert.equal(last.status, 200);
+  assert.equal((await done)[0].statusCode, 429);
+  assert.equal(calls.length, 20);
+});
+
+test('the daily cap spans minutes and resets the next day', async t => {
+  const { post, calls } = await start(t);
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  for (let i = 0; i < 50; i++) {
+    now += 60000;
+    assert.equal((await post()).status, 200);
+  }
+  now += 60000;
+  assert.equal((await post()).status, 429);
+  assert.equal(calls.length, 50);
+  now += 86400000;
+  assert.equal((await post()).status, 200);
 });

@@ -45,8 +45,11 @@ export function createContactServer(apiKey, send = fetch) {
   if (!apiKey) throw new Error('Missing Resend key');
   // One Render instance. Bound the map and cap total sends even across IPs.
   const attempts = new Map();
-  let resetAt = 0;
-  let sends = 0;
+  let attemptsReset = 0;
+  let minuteReset = 0;
+  let dayReset = 0;
+  let minuteSends = 0;
+  let daySends = 0;
 
   return createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -77,15 +80,13 @@ export function createContactServer(apiKey, send = fetch) {
       return reply(415, 'Expected a JSON request.');
     }
 
-    const now = Date.now();
-    if (now >= resetAt) {
-      resetAt = now + 60000;
+    if (Date.now() >= attemptsReset) {
+      attemptsReset = Date.now() + 60000;
       attempts.clear();
-      sends = 0;
     }
     const ip = req.headers['cf-connecting-ip'] || req.socket.remoteAddress;
     const count = attempts.get(ip) || 0;
-    if (count >= 5 || attempts.size >= 1000 || sends >= 20) {
+    if (count >= 5 || attempts.size >= 1000) {
       res.setHeader('Retry-After', '60');
       return reply(429, 'Too many requests. Please wait a minute and try again.');
     }
@@ -118,7 +119,21 @@ export function createContactServer(apiKey, send = fetch) {
       return reply(400, 'Please write a message (2,000 characters max).');
     }
 
-    sends++;
+    // Reserve the slot after reading the body, with no await between check and increment.
+    const now = Date.now();
+    if (now >= minuteReset) {
+      minuteReset = now + 60000;
+      minuteSends = 0;
+    }
+    if (now >= dayReset) {
+      dayReset = now + 86400000;
+      daySends = 0;
+    }
+    if (minuteSends >= 20 || daySends >= 50) {
+      return reply(429, 'Too many messages. Please email Mark directly.');
+    }
+    minuteSends++;
+    daySends++;
     try {
       if (await deliver(apiKey, send, name, email, message)) return reply(200);
     } catch {

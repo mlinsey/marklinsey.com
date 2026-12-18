@@ -5,6 +5,7 @@ import subprocess
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -61,7 +62,10 @@ def test_page_assets_are_self_hosted():
     for page in pages:
         found = PageResources(page.read_text())
         for url in found.urls:
-            assert (page.parent / url).is_file(), f"{page.name}: {url} is not a file in the repo"
+            asset = urlsplit(url)
+            assert not asset.scheme and not asset.netloc, f"{page.name}: external resource {url}"
+            path = (page.parent / asset.path).resolve()
+            assert path.is_relative_to(ROOT) and path.is_file(), f"{page.name}: {url} is not a file in the repo"
         for css in found.css:
             assert_css_is_local(css, page.parent, page.name)
     for sheet in (ROOT / "css").glob("*.css"):
