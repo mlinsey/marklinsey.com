@@ -25,7 +25,12 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     exit 1
   fi
   if git rev-parse --verify HEAD >/dev/null 2>&1; then
-    bad_commits="$(git log --format=$'%h\t%ae\t%ce' | awk -F'\t' -v req="$REQUIRED_EMAIL" '$2 != req || ($3 != req && $3 != "noreply@github.com")')"
+    # GitHub Pages wrote this one CNAME delete/recreate pair on main as Mark.
+    # Match complete object IDs so no new commit can inherit the exception.
+    bad_commits="$(git log --format=$'%H\t%ae\t%ce' | awk -F'\t' -v req="$REQUIRED_EMAIL" '
+      $1 == "6c9c3066113492044ac4b9541a2a7d86a3f26838" { next }
+      $1 == "e1df5f9a869e4467c821b431e7416fe4731ed2f9" { next }
+      $2 != req || ($3 != req && $3 != "noreply@github.com")')"
     if [[ -n "$bad_commits" ]]; then
       echo "error: found commits not authored as <$REQUIRED_EMAIL>:" >&2
       echo "$bad_commits" >&2
