@@ -174,8 +174,17 @@ window.buildMill = function buildMill(scene, reducedMotion) {
   const drop = new T.Object3D();
   foam.frustumCulled = false;
   mill.add(foam);
-  anim(t => {
+  let speed = 1, wheelTime = 0;
+  const wake = elapsed => {
+    speed = T.MathUtils.smoothstep(elapsed, 2.6, 4.1);
+    foam.visible = speed > 0;
+  };
+  anim((clock, dt) => {
+    // Run the paddles and the lifted water on the same accelerating clock.
+    wheelTime = speed ? wheelTime + speed * dt : 0;
+    const t = wheelTime;
     wheel.rotation.z = -.42 * t;
+    if (!speed) return;
     for (let i = 0; i < foam.count; i++) {
       const u = (1.6 * t + i * .618) % 1;
       const size = .095 * Math.sin(u * Math.PI);
@@ -187,4 +196,5 @@ window.buildMill = function buildMill(scene, reducedMotion) {
     }
     foam.instanceMatrix.needsUpdate = true;
   });
+  return wake;
 };

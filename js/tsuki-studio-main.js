@@ -487,7 +487,23 @@
     const x=3.34,z=3.91,p=G(g,x,0,z,-.25);
     const booth=G(p,0,0,-.25); booth.scale.set(1.17,1.27,1.03);
     TownModels.place(booth,'MarketFrame');
-    TownModels.cloth(booth,'StripedCanvas','#b33c35');
+    const canopy=TownModels.cloth(booth,'StripedCanvas','#b33c35');
+    // The back seam stays pinned to the high beam. The roll travels along
+    // the rails and releases its last turn into the scalloped valance.
+    const roller=G(booth);
+    for(let i=-3;i<=3;i++)
+      C(roller,i%2?ivory:'#b33c35',.15,.15,.466,i*.466,0,0,12).rotation.z=PI/2;
+    Kit.batchScenery(roller);
+    const wake=elapsed=>{
+      const u=phase(elapsed,4.24,5.47);
+      canopy.visible=u>0;
+      canopy.scale.set(1,u,u);
+      canopy.position.set(0,2.97*(1-u),-.97*(1-u));
+      roller.visible=u<1;
+      roller.position.set(0,2.92-.39*u,-.92+1.9*u);
+      roller.rotation.x=4*PI*u;
+      roller.scale.y=roller.scale.z=1-phase(u,.72,1);
+    };
     for(const side of [-1,1]) {
       const dx=side*1.46*booth.scale.x, dz=booth.position.z-.7*booth.scale.z;
       block(x+dx*cos(.25)-dz*sin(.25),z+dx*sin(.25)+dz*cos(.25),.2,true);
@@ -595,7 +611,7 @@
     parkaPocket.visible=false;
     block(x-.7*cos(.25)-.12*sin(.25),z-.7*sin(.25)+.12*cos(.25),.79,true);
     block(x+.84*cos(.25)-.4*sin(.25),z+.84*sin(.25)+.4*cos(.25),.69,true);
-    batch(p,[reed,shuttle,button,hanger,coat,body,...sleeves,...seams,...lapels,...cuffs,...coatBtns,
+    batch(p,[canopy,roller,reed,shuttle,button,hanger,coat,body,...sleeves,...seams,...lapels,...cuffs,...coatBtns,
       quiltGroup,pocket,pocketFace,pocketStitch,flap,flapMesh,treat,parkaPocket,parkaFlap,parkaTreat]);
     let styleIdx=0, interacted=false, playAt=-1, lastS=-1, lastT=0;
     function applyStyle(idx) {
@@ -654,7 +670,7 @@
         step:styleIdx,
       };
     }
-    return display(x+.4,z,pose,{interact,interactLabel:'Switch coat style',interactGroup:p});
+    return display(x+.4,z,pose,{wake,interact,interactLabel:'Switch coat style',interactGroup:p});
   }
   function tideChart(g,block) {
     const x=-3.24, z=3.6, p=G(g,x,0,z,.29);

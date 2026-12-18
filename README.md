@@ -4,19 +4,21 @@
 
 Mark Linsey’s homepage. You are Tsuki the French bulldog, exploring a hilltop town grouped around Mark’s core projects:
 
-- **Main Street:** Ownthread, Lantern Reader, Lantern Podcasts and Espresso Map
-- **Lantern Quarter:** TsukiLand and Ebb
-- **Workshop Row:** Crossboard and Launchmas
+- **Main Street:** Ownthread, Lantern Reader and Lantern Podcasts
+- **Brookside:** Espresso Map and Ebb
+- **Workshop Row:** Crossboard, TsukiLand and Launchmas
 
 Additional projects in `data/projects.json` can be hidden from public pages and the town with `"hidden": true` while keeping their source and scenery intact.
 
-Follow the stone path under the arch to Ownthread. Tap a wooden arrow or the picture hanging from it to follow the sign. The clock marks the turn into Workshop Row. The three hanging lanterns mark the turn into Lantern Quarter.
+At sunrise, tap **Bark!** or press **B** to wake the neighbors. Watch the pigeons take off and follow Tsuki down the hill to Ownthread. Walk or pick a destination at any time to take over. Direct links open in an awake town. With reduced motion, the shops open instantly and the camera skips the sweeping view.
+
+Follow the stone path under the arch to Ownthread. Tap a wooden arrow or the picture hanging from it to follow the sign. The gear clock marks the turn into Workshop Row. The three hanging lanterns mark the turn into Brookside.
 
 The compass under the district name points toward a nearby project. Face the fence and it turns gold and shows you the project’s picture. Tap **Visit** to go straight to its doorstep.
 
 Choose **Projects** for a map of the town. Click a picture on the map or choose the project’s name below.
 
-Take the bridge west to Lantern Quarter, passing the mill and waterfall. The northern road loops back through Main Street and Workshop Row. Open `index.html#mill-bridge` to start by the brook.
+Take the bridge west to Brookside, passing the mill and waterfall. The northern road loops back through Main Street and Workshop Row. Open `index.html#mill-bridge` to start by the brook.
 
 **CV** opens Mark’s work history and a bulleted project list. **Contact Mark** links to LinkedIn and X and prepares a draft in the visitor’s email app. Visitors send it there, or copy the full message when it’s too long for an email link. The build toggles the **Blog** link’s `hidden` attribute in `index.html` when the first post without `placeholder: true` appears.
 
@@ -46,9 +48,10 @@ out of analytics. The plain list, CV, contact page and blog do not load the coun
 | Courtyard signs, paving and orchard fence | `js/tsuki-plots.js`, `js/tsuki-stonework.js` | nothing |
 | Walking routes | `js/tsuki-path.js` | nothing |
 | Coat, gaze and harness fittings | `js/tsuki-actor.js` | nothing |
+| Hillside homes, clock tower, cascade and bread cart | `js/tsuki-village.js`, `js/tsuki-bakery.js` | nothing |
 | Entrance, clock and lantern tower | `js/tsuki-gate.js` | nothing |
 | Flowers and festival decorations | `js/tsuki-garden.js` | nothing |
-| Butterflies and swallows | `js/tsuki-wildlife.js` | nothing |
+| Butterflies, swallows, gate pigeons and cat | `js/tsuki-wildlife.js` | nothing |
 | Mill, brook, bridge and mountains | `js/tsuki-mill.js`, `js/tsuki-river.js`, `js/tsuki-highlands.js` | nothing |
 | Town buildings | `js/tsuki-town.js` | nothing |
 | Crossboard’s bear, fox and panda | `js/tsuki-captains.js` | nothing |
@@ -95,7 +98,7 @@ Add `-- --render DIR` to the Blender command to write a turnaround and key frame
 ./checkup.sh
 ```
 
-Validates the data, confirms the generated files are current, checks the vendored scripts against their recorded hashes, runs the tests, syntax-checks the JavaScript, and verifies commit authorship (`kurage@superfastjellyfish.org`).
+Validates the data, confirms the generated files are current, checks the vendored scripts against their recorded hashes, runs the tests, syntax-checks the JavaScript, and verifies commit authorship (`kurage@superfastjellyfish.org`). Only the existing GitHub Pages CNAME commits `6c9c306` and `e1df5f9` are exempt by full commit ID.
 
 On a fresh clone, enable the repo’s commit identity and hooks:
 

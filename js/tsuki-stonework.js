@@ -224,18 +224,22 @@ window.TsukiStonework = (() => {
     const curve = new T.CurvePath();
     curve.add(new T.LineCurve3(arch(-11), arch(0)));
     curve.add(new T.CubicBezierCurve3(arch(0), arch(8.6),
-      new T.Vector3(door.x * .53, 0, door.z), door));
+      new T.Vector3(9.25, 0, 15.2), door));
     const positions = [], uvs = [], faces = [], cap = [], approachHerbs = [], approachBlossoms = [];
     const roll = Play.kit.mulberry(903);
-    const length = curve.getLength(), segments = 64;
+    const length = curve.getLength(), segments = 80, strips = 10;
     for (let i = 0; i <= segments; i++) {
       const t = i / segments, point = curve.getPoint(t), tangent = curve.getTangent(t);
       const half = 1.52 + .65 * Math.sin(t * Math.PI) + roll() * .09;
-      for (const edge of [-1, 1]) {
+      // The curved road crosses a convex slope. Sample its interior as well
+      // as the kerbs or the crest of the hill pokes through the paving.
+      for (let column = 0; column <= strips; column++) {
+        const edge = 2 * column / strips - 1;
         const x = point.x - tangent.z * half * edge, z = point.z + tangent.x * half * edge;
         const y = height(x, z);
         positions.push(x, y + .014 + .029 * Math.min(1, t * 3), z);
-        uvs.push(edge < 0 ? 0 : 1, t * length / 3.9);
+        uvs.push(column / strips, t * length / 3.9);
+        if (column > 0 && column < strips) continue;
         if (i % 2 === 0) {
           const capYaw = Math.atan2(tangent.x, tangent.z);
           cap.push([x, y + .045, z, .21, .09, .30, capYaw, i % 4 === 0 ? '#ebe0ca' : '#dfd2ba']);
@@ -264,9 +268,9 @@ window.TsukiStonework = (() => {
           }
         }
       }
-      if (i < segments) {
-        const a = i * 2;
-        faces.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      if (i < segments) for (let j = 0; j < strips; j++) {
+        const a = i * (strips + 1) + j, b = a + strips + 1;
+        faces.push(a, b, a + 1, a + 1, b, b + 1);
       }
     }
     const map = K.paintedTexture('limestone');

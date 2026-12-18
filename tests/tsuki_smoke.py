@@ -171,14 +171,14 @@ def check_welcome(browser, motion):
     mouth = speaker.locator(".mark-mouth")
     full_text = card.locator(".speech-copy > .visually-hidden").text_content()
     assert page.title() == "Mark Linsey · TsukiLand"
-    intro = "Hi, I’m Mark!"
-    town = "I built this little town to show you what I’ve been working on."
-    tour = "Tsuki’s in charge of the tour."
+    intro = "Morning! I’m Mark."
+    town = "I built this town for my projects."
+    tour = "Tsuki wakes the neighbors."
     assert full_text == f"{intro} {town} {tour}"
     assert card.bounding_box()["width"] >= (viewport["width"] * .9 if portrait else 850)
     assert line.evaluate("node => parseFloat(getComputedStyle(node).fontSize)") >= (20 if portrait else 24)
     assert speaker.get_attribute("aria-hidden") == "true"
-    assert card.get_by_role("button").count() == 0
+    assert card.get_by_role("button", name="Bark!").is_visible()
     page.evaluate("""() => {
         const {actor, player, cam, camera} = __play;
         if (Math.cos(player.heading - cam.yaw) > -.8) throw Error('Tsuki should greet the visitor');
@@ -189,8 +189,8 @@ def check_welcome(browser, motion):
                 fur.geometry.attributes.skinWeight.array !== skin.geometry.attributes.skinWeight.array)
                 throw Error('Detached coat at ' + name);
         }
-        const gate = new THREE.Vector3(0, 5.42, 21).project(camera);
-        const paw = new THREE.Vector3(player.x, 0, player.z).project(camera);
+        const gate = new THREE.Vector3(0, __play.height(0,21)+5.42, 21).project(camera);
+        const paw = new THREE.Vector3(player.x, player.y, player.z).project(camera);
         if (gate.y > 1 || (.5 - paw.y * .5) * innerHeight >= document.querySelector('#talk').offsetTop)
             throw Error('Greeting out of frame');
     }""")
@@ -281,6 +281,53 @@ def check_welcome(browser, motion):
     assert page.locator("#talk h2").inner_text() == "Crossboard"
 
 
+def check_wake(browser, motion):
+    mobile = motion == "reduce"
+    page = browser.new_page(viewport={"width": 390 if mobile else 1100, "height": 780},
+                            reduced_motion=motion, is_mobile=mobile, has_touch=mobile)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("https://**/*", lambda route: route.abort())
+    page.goto((ROOT / "index.html").as_uri())
+    page.wait_for_function("window.__play?.actor?.current === 'sit'")
+    button = page.get_by_role("button", name="Bark!", exact=True)
+    assert button.is_visible() and page.locator("#guide-open").is_visible()
+    assert page.locator(".hud-found").is_hidden()
+    page.evaluate("""() => {
+        window.prop = name => __play.actor.hero.parent.getObjectByName(name);
+        window.shut = [...prop('Village shutters').instanceMatrix.array];
+        window.awake = () => !prop('Gate pigeons').visible && !prop('Gate cat').visible &&
+            prop('Fresh bread').visible && prop('StripedCanvas').scale.y === 1 &&
+            prop('Chimney smoke').visible && prop('Village shutters').instanceMatrix.array.some((n,i)=>n!==shut[i]);
+    }""")
+    assert page.evaluate("""prop('Gate cat').visible && prop('Gate pigeons').visible &&
+        !prop('Fresh bread').visible && !prop('StripedCanvas').visible && !prop('Chimney smoke').visible""")
+    if mobile:
+        button.tap()
+        page.wait_for_function("awake() && __play.target?.tour", timeout=2000)
+        assert page.evaluate("__play.cam.rise === 0")
+    else:
+        page.keyboard.press("b")
+        page.wait_for_function("__play.actor.barking && __play.target?.tour")
+        page.wait_for_function("!prop('Gate cat').visible && !prop('Fresh bread').visible")
+        page.wait_for_function("__play.cam.rise > .8 && __play.player.y > 2")
+        page.wait_for_function("awake() && prop('Mill wheel').rotation.z !== 0")
+    page.wait_for_function("__play.active?.id === 'ownthread' && !__play.target")
+    assert page.locator(".hud-found").is_visible()
+    page.evaluate("location.hash='mill-bridge'")
+    page.wait_for_function("!__play.active && awake()")
+    page.evaluate("location.hash=''")
+    button.wait_for()
+    assert page.evaluate("!awake() && prop('Gate cat').visible")
+    button.click()
+    page.keyboard.down("ArrowLeft")
+    page.wait_for_function("!__play.target && __play.player.speed > .4")
+    page.keyboard.up("ArrowLeft")
+    page.wait_for_timeout(1700)
+    assert page.evaluate("!__play.target")
+    assert not errors, errors
+
+
 def check_trails(browser, motion):
     mobile = motion == "reduce"
     page = browser.new_page(viewport={"width": 390 if mobile else 980, "height": 720},
@@ -349,7 +396,12 @@ def check_trails(browser, motion):
         assert page.locator("#talk.welcome").is_visible()
         assert page.evaluate("!__play.target && __play.camera.position.y - __play.player.y > 2")
         # The meadow just inside the southern fence is visible and tappable.
-        page.touchscreen.tap(195, 327)
+        x, y = page.evaluate("""() => {
+            const {height, camera} = __play;
+            const v = new THREE.Vector3(-6.5, height(-6.5,43), 43).project(camera);
+            return [(1+v.x)*innerWidth/2,(1-v.y)*innerHeight/2];
+        }""")
+        page.touchscreen.tap(x, y)
         page.wait_for_function("__play.target?.z > 40", timeout=3000)
         page.wait_for_function("!__play.target && __play.player.z > 40")
         assert page.locator("#compass.homeward").is_visible()
@@ -595,8 +647,8 @@ def check_guide(browser):
     page.wait_for_function("__play.camera.aspect > 2")
     assert page.evaluate("""() => {
         const {player, camera} = __play;
-        const crescent = new THREE.Vector3(0, 5.7, 21).project(camera);
-        const paws = new THREE.Vector3(player.x, 0, player.z).project(camera);
+        const crescent = new THREE.Vector3(0, __play.height(0,21)+5.7, 21).project(camera);
+        const paws = new THREE.Vector3(player.x, player.y, player.z).project(camera);
         return crescent.y < 1 && (.5 - paws.y*.5)*innerHeight < document.querySelector('#talk').offsetTop;
     }""")
 
@@ -1517,7 +1569,8 @@ def check_terrain_grass_rocks(browser):
     # 1. Verify walkable hills exist across all districts while courtyards, entrance and bridge remain flat.
     page.evaluate("""() => {
         const {terrain, height, marks, rocks, actor} = __play;
-        if (Math.abs(terrain(0, 21)) > 1e-4) throw Error('Entrance should remain flat at y=0');
+        if (terrain(0,21) < 3 || terrain(0,21) !== terrain(-6,23.5)) throw Error('Gate needs a level crest');
+        if (!(terrain(0,21) > terrain(6,16) && terrain(6,16) > terrain(11,10))) throw Error('Road must descend');
         if (Math.abs(terrain(-47, 25.5) + 1.3) > 1e-4) throw Error('Bridge west landing should remain at -1.3');
         for (const m of marks) {
             const base = terrain(m.x, m.z);
@@ -1782,6 +1835,8 @@ if __name__ == "__main__":
         for motion in ("no-preference", "reduce"):
             with launch() as browser:
                 check_welcome(browser, motion)
+            with launch() as browser:
+                check_wake(browser, motion)
             with launch() as browser:
                 check_trails(browser, motion)
         with launch() as browser:

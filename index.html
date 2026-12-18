@@ -159,10 +159,16 @@
     .speech .btn { min-height: 44px; padding: 9px 14px; border-radius: 6px; font-size: 16px; }
     .notes { position: absolute; top: clamp(74px, calc(4vw + 41px), 97px); left: clamp(12px,2vw,28px); z-index: 3; display: flex; flex-direction: column;
       align-items: flex-start; gap: 8px; width: min(380px, calc(100% - 24px)); pointer-events: none; }
+    .stage.at-gate :is(.hud-where, .hud-found, .mood-toggle, .bark-fab, .controls, #compass) { display: none; }
+    .stage.at-gate:has(.welcome) .mark { pointer-events: none; }
+    .stage.at-gate .hud { justify-content: flex-end; }
+    .stage.at-gate .top-toggles { top: clamp(8px, 2vw, 28px); left: clamp(8px, 2vw, 28px); right: auto; }
+    .welcome .speech { grid-template-columns: var(--portrait-size) minmax(0, 1fr) auto; }
     .tour-cta {
-      display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 9px 16px;
+      grid-column: 3; grid-row: 1; align-self: center;
+      display: inline-flex; align-items: center; gap: 10px; min-height: 54px; padding: 12px 23px;
       border-radius: 999px; background: linear-gradient(135deg, #ffe5a3, #f3c462);
-      border: 1.5px solid #fff4cf; color: #19372e; font: 700 15px/1.1 var(--ui);
+      border: 1.5px solid #fff4cf; color: #19372e; font: 700 21px/1.1 var(--ui);
       box-shadow: 0 6px 20px rgb(0 0 0 / 0.28), 0 0 0 0 rgb(255 224 140 / 0.55);
       pointer-events: auto; cursor: pointer; touch-action: manipulation;
       transition: transform .16s ease, background .16s ease, box-shadow .16s ease;
@@ -175,8 +181,6 @@
       box-shadow: 0 8px 24px rgb(0 0 0 / 0.32), 0 0 0 4px rgb(255 229 163 / 0.35);
     }
     .tour-cta:active { transform: translateY(0); }
-    .tour-cta-arrow { display: inline-block; transition: transform .16s ease; }
-    .tour-cta:is(:hover,:focus-visible) .tour-cta-arrow { transform: translateX(3px); }
     @keyframes tour-pulse {
       0% { box-shadow: 0 6px 20px rgb(0 0 0 / 0.28), 0 0 0 0 rgb(255 224 140 / 0.55); }
       70% { box-shadow: 0 6px 20px rgb(0 0 0 / 0.28), 0 0 0 10px rgb(255 224 140 / 0); }
@@ -196,7 +200,7 @@
     #compass.homeward:is(:hover,:focus-visible) { background: #fff5cd; outline-color: #20594c; }
     @media (max-width: 510px) {
       .stage .notes { top: 87px; left: 8px; }
-      .tour-cta { min-height: 36px; padding: 6px 12px; font-size: 13.5px; gap: 6px; }
+      .tour-cta { min-height: 44px; padding: 6px 14px; font-size: 18px; gap: 6px; }
       #compass { font-size: 14px; }
     }
     .top-toggles {
@@ -249,6 +253,9 @@
       .mood-toggle { min-height: 26px; padding: 3px 9px 3px 7px; font-size: 12px; gap: 4px; }
       .sound-toggle { min-height: 26px; min-width: 26px; padding: 3px 6px; }
       .mood-toggle .mood-svg, .sound-toggle .sound-svg { width: 14px; height: 14px; }
+    }
+    @media (max-width: 360px) {
+      .stage.at-gate .top-toggles { top: 52px; }
     }
     @media (max-width: 420px) {
       .stage:has(#blog-link:not([hidden])) .top-toggles { right: 74px; }
@@ -348,7 +355,7 @@
     }
     /* Keep Bark in the playable part of the viewport when a long project card opens. */
     .stage:has(.talk:not([hidden])) .bark-fab { top: max(54px, calc(44% - 76px)); }
-    @media (prefers-reduced-motion: reduce) { .speech, .glyph-pop, .speech-previous, .tour-cta, .tsuki-thought { animation: none; } .bark-fab:active, .tour-cta:is(:hover,:focus-visible), .tour-cta:is(:hover,:focus-visible) .tour-cta-arrow { transform: none; } .mood-toggle, .sound-toggle, .tour-cta, .tour-cta-arrow { transition: none; } .loading-fill, .loading-fill::after { animation: none; transition: none; } }
+    @media (prefers-reduced-motion: reduce) { .speech, .glyph-pop, .speech-previous, .tour-cta, .tsuki-thought { animation: none; } .bark-fab:active, .tour-cta:is(:hover,:focus-visible) { transform: none; } .mood-toggle, .sound-toggle, .tour-cta { transition: none; } .loading-fill, .loading-fill::after { animation: none; transition: none; } }
     [hidden] { display: none !important; }
     .nogl { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; color: #24372e; font: 500 18px/1.5 var(--ui); }
     #loading { z-index: 2; }
@@ -379,7 +386,6 @@
     </div>
     <noscript><p class="nogl">Exploring TsukiLand takes JavaScript. <a href="list.html">Skip to the plain list</a></p></noscript>
     <canvas id="scene" aria-hidden="true"></canvas>
-    <div id="world" class="world"></div>
     <nav class="hud" aria-label="Site">
       <p id="hud-where" class="hud-where"></p>
       <p class="hud-found" hidden title="Biscuits found"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="#ffd085"><path d="M6 12 12 6C10 1 17-1 18 4c5 1 3 8-2 6l-6 6c2 5-5 7-6 2-5-1-3-8 2-6Z"/></svg><span class="visually-hidden">Biscuits found: </span><span id="hud-found">0/8</span></p>
@@ -397,14 +403,20 @@
       <span class="keyboard-controls">Click to walk &middot; right-drag to look<span class="controls-extra"> &middot; <span class="keys">&larr; &uarr; &rarr;</span> walk &middot; <span class="keys">Space</span> jumps &middot; <span class="keys">C</span> strolls &middot; <span class="keys">Shift</span> runs &middot; <span class="keys">B</span> barks &middot; sniff out the biscuits</span></span>
     </p>
     <section id="talk" class="talk" aria-label="Project dialogue" hidden></section>
+    <div id="world" class="world"></div>
     <p id="town-announcement" class="visually-hidden" role="status"></p>
     <div id="tsuki-thought" class="tsuki-thought" aria-hidden="true" hidden>
       <span class="tsuki-thought-text"></span>
     </div>
     <div class="notes">
-      <button id="tour-cta" class="tour-cta" type="button" hidden>
-        <span class="tour-cta-label">Follow Tsuki to Ownthread</span>
-        <span class="tour-cta-arrow" aria-hidden="true">&rarr;</span>
+      <button id="tour-cta" class="tour-cta" data-bark aria-keyshortcuts="B" type="button" hidden>
+        <span class="tour-cta-label">Bark!</span>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <ellipse cx="4" cy="10" rx="2.2" ry="3.2" transform="rotate(-20 4 10)"/>
+          <ellipse cx="9" cy="5" rx="2.2" ry="3.2"/><ellipse cx="15" cy="5" rx="2.2" ry="3.2"/>
+          <ellipse cx="20" cy="10" rx="2.2" ry="3.2" transform="rotate(20 20 10)"/>
+          <path d="M5 17 Q12 4 19 17 Q22 24 12 21 Q2 24 5 17"/>
+        </svg>
       </button>
       <a id="compass" hidden>
         <svg aria-hidden="true" viewBox="0 0 36 36">
@@ -460,6 +472,8 @@
   <script src="js/tsuki-garden.js"></script>
   <script src="js/tsuki-town.js"></script>
   <script src="js/tsuki-wildlife.js"></script>
+  <script src="js/tsuki-village.js"></script>
+  <script src="js/tsuki-bakery.js"></script>
   <script src="js/tsuki-gate.js"></script>
   <script src="js/tsuki-actor.js"></script>
   <script src="js/tsuki-dog.js"></script>

@@ -295,7 +295,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     facing.z = z;
   }
   function pose(player, dt, {
-    gazeYaw = 0, greeting, butterfly, normal, climb,
+    gazeYaw = 0, greeting, listening = 0, butterfly, normal, climb,
     watching = false, curious = false, excited = false, sniff = null,
     carryingBall = false, squeak = 0, onSniff = null, onScratch = null,
   } = {}) {
@@ -318,7 +318,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     } else if (current === 'sniff' && !busy) next = 'discover';
     else if (busy) next = current;
     else if (lastSpeed > .45) next = 'brake';
-    else if (!greeting && player.idle > 3) next = 'sit';
+    else if (greeting || player.idle > 3) next = 'sit';
     play(next, reducedMotion ? 0 : .12);
     const playing = actions.get(current);
     if (playing) {
@@ -375,7 +375,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     }
     // Ease out of the greeting even if a first step interrupts it.
     gesture.lerp(wanted, reducedMotion ? 1 : 1 - Math.exp(-13*dt));
-    rig.head.rotateY(gesture.y);
+    rig.head.rotateY(gesture.y + listening * .38);
     rig.head.rotateX(gesture.x);
     gazeYaw = (greeting ? 0 : gazeYaw) + gesture.z;
     // Her feet follow the grade, but her nose stays closer to the horizon.
@@ -671,7 +671,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     lastScratchBeat = -1;
     return true;
   }
-  function reset() {
+  function reset(seated = false) {
     restorePose();
     eyes.set(0,0);
     gesture.set(0,0,0);
@@ -688,7 +688,12 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     remaining = expressionTime = lastSpeed = 0;
     wasGrounded = true;
     for (const face of faces) face.morphTargetInfluences.fill(0);
-    play('idle', 0);
+    play(seated ? 'sit' : 'idle', 0);
+    if (seated) {
+      const sit = actions.get('sit');
+      sit.time = sit.getClip().duration;
+      remaining = 0;
+    }
     mixer.update(0);
   }
   function mouthPose(outPos, outQuat) {

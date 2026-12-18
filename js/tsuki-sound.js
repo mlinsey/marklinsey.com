@@ -477,18 +477,18 @@
     src.start(now, offset, dur + 0.02);
   }
 
-  function synthBark() {
+  function synthBark(distant = false) {
     const now = ctx.currentTime;
     const out = ctx.createGain();
-    out.gain.value = 0.55;
+    out.gain.value = distant ? .20 : .55;
     out.connect(sfxBus);
 
     // Chesty French bulldog "wuf": falling sawtooth buzz through closing mouth filter + 80ms breathy onset.
-    const pitch = 0.92 + Math.random() * 0.16;
+    const pitch = distant ? 1.38 : 0.92 + Math.random() * 0.16;
     const mouth = ctx.createBiquadFilter();
     mouth.type = 'lowpass';
     mouth.Q.value = 6;
-    mouth.frequency.setValueAtTime(1900, now);
+    mouth.frequency.setValueAtTime(distant ? 980 : 1900, now);
     mouth.frequency.exponentialRampToValueAtTime(420, now + 0.17);
     mouth.connect(out);
 
@@ -809,10 +809,10 @@
     } catch (_) {}
   }
 
-  function barkIfReady() {
+  function barkIfReady(distant = false) {
     if (!isRunning() || isHidden) return;
     try {
-      synthBark();
+      synthBark(distant);
     } catch (_) {}
   }
 
@@ -982,19 +982,6 @@
 
       // Rubbery pop transient at onset.
       playTone({ type: 'triangle', freq: 130, freqEnd: 330, time: now, attack: 0.003, duration: 0.038, gain: 0.075 });
-    } catch (_) {}
-  }
-
-  function tourStart() {
-    if (muted || isHidden) return;
-    if (!unlock()) return;
-    try {
-      const now = ctx.currentTime;
-      // Friendly welcoming 3-note sunlit chime (G4 -> B4 -> D5 + soft warm halo).
-      playMarimba(392.0, now, 0.095, 0.34);
-      playMarimba(493.88, now + 0.09, 0.105, 0.38);
-      playMarimba(587.33, now + 0.18, 0.115, 0.56);
-      playTone({ type: 'sine', freq: 1174.66, time: now + 0.185, attack: 0.012, duration: 0.46, gain: 0.035 });
     } catch (_) {}
   }
 
@@ -1183,7 +1170,6 @@
     arrive,
     bone,
     ballToss,
-    tourStart,
     exhibit,
     sniff,
     scratch,

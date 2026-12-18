@@ -128,3 +128,125 @@ window.buildWildlife = function (scene, arch, flowers, height, workshopX) {
   }
   return greet;
 };
+
+// The wall, its resident and the roof pigeons are all in the gate's local
+// frame. Scrubbing back to a negative time restores the sleeping tableau.
+window.TsukiWakeWildlife = function (arch) {
+  'use strict';
+  const {T, G, B, S, N, add, mat, solids, batchScenery} = Kit;
+  const {smoothstep} = T.MathUtils;
+  const wall = G(arch, -2.79, 0, .18);
+  for (let row = 0; row < 3; row++) {
+    for (const s of [-1,1]) {
+      B(wall, ['#c3ae91','#e6d1b0','#dfc8a6'][row], .59,.32,.54, s*.30, row*.33 + .14, 0);
+    }
+  }
+  B(wall,'#fff0cf',1.32,.12,.68,0,1.01,0);
+  batchScenery(wall);
+  for (const side of [-1,1]) {
+    const {x,z} = wall.localToWorld(new T.Vector3(side*.3,0,0));
+    solids.push({x,z,r:.38});
+  }
+
+  const cat = G(wall);
+  cat.name = 'Gate cat';
+  const ink = '#332940', cream = '#fff4da';
+  const head = G(cat,0,.59,.1);
+  const heels = G(cat,0,.16,-.09);
+  S(cat,ink,.25,0,.30,-.04,.94,1.29,1);
+  S(cat,cream,.15,0,.32,.10,1,1.5,1);
+  S(cat,'#dd332a',.205,0,.46,.04,1,.22,1);
+  S(cat,'#ffc04a',.053,0,.413,.254);
+  S(head,ink,.265,0,0,0,1.11,.90,.93);
+  for (const s of [-1,1]) {
+    S(heels,ink,.15,s*.16,.01,0,1,1.1,1.2);
+    S(heels,cream,.071,s*.16,-.10,0,1,.8,1.4);
+    S(cat,cream,.071,s*.093,.056,.19,1.16,.8,1.47);
+    N(head,ink,.136,.25,s*.18,.207,0).rotation.z = -s*.29;
+    N(head,'#ffae9c',.071,.15,s*.18,.225,.057).rotation.z = -s*.29;
+    S(head,'#ffcb56',.071,s*.125,.019,.205,1,1,.6);
+    S(head,ink,.048,s*.125,.018,.231,.7,1.18,.58);
+    S(head,cream,.017,s*.125+.01,.045,.254);
+    S(head,cream,.069,s*.054,-.07,.22,1,.91,.65);
+  }
+  S(head,'#d36158',.031,0,-.04,.264,1.3,.8,.75);
+  const tail = G(cat,-.18,.14,-.20);
+  const curl = new T.CatmullRomCurve3([
+    [0,0,0],[-.28,.11,.08],[-.34,.39,.06],[-.47,.56,.07],[-.56,.50,.09],
+  ].map(p => new T.Vector3(...p)));
+  add(tail,new T.TubeGeometry(curl,16,.058,7),mat(ink));
+  S(tail,cream,.06,-.56,.50,.09);
+  batchScenery(cat);
+
+  // Open the tucked wings into a banking dive. The inner pair swoops
+  // through the narrow portrait view before the others fan out over the beds.
+  const flock = G(arch);
+  flock.name = 'Gate pigeons';
+  const pigeon = new T.Group();
+  const blue = '#354763', pearl = '#e2ecff';
+  S(pigeon,pearl,.125,0,0,0,1,1.1,1.67);
+  S(pigeon,blue,.104,0,.105,.135);
+  S(pigeon,'#ef953c',.04,0,.10,.243,1,.72,1.7);
+  S(pigeon,blue,.094,0,.018,-.207,1,.29,1.7);
+  for (const s of [-1,1]) {
+    S(pigeon,ink,.021,s*.081,.132,.183);
+    S(pigeon,'#cf6945',.029,s*.047,-.138,.01,1,1,1.7);
+    const wing = G(pigeon,s*.09,.05,.04);
+    S(wing,pearl,.13,s*.17,0,-.04,1.7,.26,1.06);
+    for (let j = 0; j < 3; j++) {
+      S(wing,blue,.061,s*(.405 - j*.05),0,-.05-j*.067,2.37,.37,1).rotation.y = s*.32;
+    }
+  }
+  batchScenery(pigeon);
+
+  const birds = [];
+  for (const side of [-1,1]) {
+    for (const [x,delay] of [[1.38,0],[2.24,.19],[3.06,.08]]) {
+      const bird = pigeon.clone();
+      const wings = bird.children.filter(child => child.isGroup);
+      flock.add(bird);
+      const ridge = 5.85 + .94 * (1-x/3.65)**1.5;
+      const path = new T.CatmullRomCurve3([
+        [x,ridge,.09], [x,ridge-.18,1.22], [x+.14,2.55+1.09*(x-1.38),3.8],
+        [x+2.47,1.67+x,5.75], [x+7,6,6], [x+15,10,3],
+      ].map(([a,b,c]) => new T.Vector3(side*a,b+.14,c)));
+      birds.push({bird, path, wings, side, delay:delay + (side > 0 ? .09 : 0)});
+    }
+  }
+  const direction = new T.Vector3();
+  let last;
+  return function wake(elapsed) {
+    elapsed = T.MathUtils.clamp(elapsed,0,2.15);
+    if (elapsed === last) return;
+    last = elapsed;
+    cat.visible = elapsed < 1.13;
+    if (cat.visible) {
+      const alert = smoothstep(elapsed,.06,.2);
+      const spring = smoothstep(elapsed,.23,.41);
+      const leap = Math.max(0,(elapsed-.37)/.76);
+      cat.position.set(.21 - .95*leap, 1.07 + leap*(3.26 - 4.38*leap), -.02 - leap*1.56);
+      cat.rotation.set(1.45*smoothstep(leap,0,.55), .55 + spring*3.24, 0, 'YXZ');
+      heels.scale.y = 1 + .66*Math.sin(leap*Math.PI);
+      cat.scale.y = 1 + .13*alert - .34*smoothstep(elapsed,.19,.34) + .29*spring;
+      head.rotation.x = .29 - .58*alert - .95*leap;
+      tail.rotation.z = -.79*alert + .66*spring;
+    }
+    flock.visible = elapsed < 2.15;
+    if (!flock.visible) return;
+    for (const {bird, path, wings, side, delay} of birds) {
+      const t = Math.max(0,elapsed-delay);
+      const u = Math.min(1,t/1.8);
+      path.getPoint(u,bird.position);
+      path.getTangent(u,direction);
+      const spread = smoothstep(t,0,.13);
+      bird.rotation.set(-Math.asin(direction.y)*spread, Math.atan2(direction.x,direction.z),
+        -side*.55*Math.sin(Math.PI*u),'YXZ');
+      const lift = spread*(.19 + Math.sin(t*28)*.92);
+      for (const [i,wing] of wings.entries()) {
+        const sign = i ? 1 : -1;
+        wing.rotation.set(0,sign*(1-spread)*1.34,sign*lift,'YZX');
+        wing.scale.x = .50 + spread*.50;
+      }
+    }
+  };
+};

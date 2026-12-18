@@ -285,10 +285,18 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   function hillDelta(x, z) {
     return hillDeltaAt(x, z, townEdge(x, z), brook.shore(x, z));
   }
+  // Both the picker mesh and walking surface share this level landing.
+  // The four slopes meet the plaza, project fences and pond at their old grades.
+  function terraces(x, z) {
+    const valley = 2.2 * smooth(32, 42, x) - 1.3 * (1 - smooth(-43, -33, x));
+    if (x <= -11 || x >= 11 || z <= 10 || z >= 32) return valley;
+    return valley + 3.4 * smooth(-11, -7, x) * (1 - smooth(1.9, 11, x))
+      * smooth(10, 16, z) * (1 - smooth(26.8, 32, z));
+  }
   function terrain(x, z) {
     // The broad terraces are level under every plot. Little walkable hills and
     // rolling swells sculpt the meadows between courtyards and lanes.
-    let y = 2.2 * smooth(32, 42, x) - 1.3 * (1 - smooth(-43, -33, x));
+    let y = terraces(x, z);
     y += 3.4 * (1 - smooth(1.8, 8, Math.hypot(x + 2, z - windmillZ)));
     y += hillDelta(x, z);
     const e = edge(x, z);
@@ -805,6 +813,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     return g > r ? g : r;
   };
   const bridge = brook.build(streets);
+  // Reserve the village foundations before scattering climbable rocks.
+  const wakeVillage = window.TsukiVillage(streets, terrain,
+    (x,z) => toPath(x,z) < 3 || marks.some(m => plots.contains(m,x,z,2.6)));
   rocks = window.TsukiRocks.build(scene, terrain, {
     marks, plots, toPath, brook, townEdge, edge, solids,
     POND, WORK, OLD, entrance, startPose: startSpot, FACTS, windmillZ,
@@ -838,7 +849,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       hillDeltas[i] = hd;
       edges[i] = e;
       shores[i] = shore;
-      let y = 2.2 * smooth(32, 42, x) - 1.3 * (1 - smooth(-43, -33, x));
+      let y = terraces(x, z);
       const wdx = x + 2, wdz = z - windmillZ;
       const wd2 = wdx * wdx + wdz * wdz;
       if (wd2 < 64) y += 3.4 * (1 - smooth(1.8, 8, Math.sqrt(wd2)));
@@ -1250,7 +1261,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   const mainStreet = marks.filter(mark => mark.zone === 'lawn');
   const approachYard = mainStreet.find(mark => mark.x > 0 && Math.abs(mark.z - 10) < .01) || mainStreet[0];
-  window.TsukiStonework.approach(scene, entrance, approachYard, height, rocks);
+  window.TsukiStonework.approach(scene, entrance, approachYard, terrainGridHeight, rocks);
   setLoadStage(27, 'Raising the windmill & trees…');
   await paintTick();
 
@@ -1610,7 +1621,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     solids.push({ x: -2, z: windmillZ, r: 2.1, tall: true });
   }
 
-  window.buildMill(streets, reducedMotion);
+  const wakeMill = window.buildMill(streets, reducedMotion);
+  const wakeBakery = window.TsukiBakery(streets, height, 6.55, 12.35, -.58);
   window.TsukiGarden.festival(streets, height);
   const clear = (x, z, pad = 0) =>
     edge(x, z) < 0.93 && brook.shore(x,z) > 2 && !(x > -33 && x < -18 && z > 25 && z < 37) &&
@@ -1709,6 +1721,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (x * x + z * z <= 96.04) return false;
     const wx = x - WORK.x, wz = z - WORK.z;
     if (wx * wx + wz * wz <= 132.25) return false;
+    // Keep the downhill bend clear of grass, including the inside of the turn.
+    if (x > 0 && x < 11.5 && Math.abs(z - (21 - .47*x - .045*x*x)) < 2.65) return false;
     const edz = z - 21;
     if (Math.abs((x - entrance.x) * entCos + (z - entrance.z) * entSin)
       + Math.max(0, Math.sqrt(x * x + edz * edz) - 9) <= 2) return false;
@@ -1906,6 +1920,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     ? window.TsukiGarden.fireflies(scene, fastHeight, POND, entrance, marks)
     : null;
   const greet = window.buildWildlife(scene, arch, flowerSpots, fastHeight, WORK.x);
+  const wakeWildlife = window.TsukiWakeWildlife(arch);
   let arrival = 0;
 
   // A lost tennis ball beside the fountain's southeast bench.
@@ -2307,7 +2322,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // ---------- state ----------
 
   let greeting = false;
-  let welcomeThoughtShown = false;
+  // Negative while asleep, Infinity for direct visits and skipped entrances.
+  let wakeTime = Infinity;
   let wasWatchingPond = false;
   let stepSoundAccum = 0;
   let routing = false;
@@ -2641,21 +2657,46 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   let typing = null, holdUntil = Infinity;
   const find = $('#find');
   const announcement = $('#town-announcement');
-  function syncTourCta() {
-    if (!tourCta) return;
-    tourCta.hidden = !(greeting && !talk.hidden && marks.some(m => m.id === 'ownthread'));
+  function leaveGate() {
+    greeting = false;
+    tourCta.hidden = true;
+    if (wakeTime < 0) wakeTime = Infinity;
+    if (moodState.target === 'morning' && wakeTime === Infinity) setMood('morning');
   }
-  if (tourCta) {
-    tourCta.addEventListener('click', (event) => {
-      Sound?.tourStart();
-      const ownthread = marks.find(m => m.id === 'ownthread') || marks[0];
-      greeting = false;
-      tourCta.hidden = true;
-      excitedUntil = Math.max(excitedUntil, clock + 2.6);
-      if (ownthread) goTo(ownthread, false);
-      showThought('Follow me!', 2.4);
-      if (event.detail) tourCta.blur();
-    });
+  function wakeTown() {
+    wakeTime = reducedMotion ? Infinity : 0;
+    tourCta.hidden = true;
+    hideTalk();
+    hideThought();
+    mouse = null;
+    walkFeedback.clear();
+    announcement.textContent = 'Tsuki barks! Birds scatter, shutters open and the shops wake up.';
+    const first = approachYard;
+    if (first) {
+      goTo(first, false);
+      if (target) {
+        target.tour = true;
+        // Follow the paving through the arch instead of cutting the corner.
+        if (first.id === 'ownthread') {
+          target.path = [{x:entrance.x,z:entrance.z}, {x:9.8,z:13.6}, {x:first.sx,z:first.sz}];
+        }
+      }
+    }
+    if (reducedMotion) leaveGate();
+    else if (moodState.target === 'morning') setMood('morning');
+  }
+  function updateWake(dt) {
+    if (wakeTime < 0 || wakeTime === Infinity) return;
+    const last = wakeTime;
+    wakeTime += dt;
+    if (last < .72 && wakeTime >= .72) {
+      Sound?.barkIfReady(true);
+      if (greeting) {
+        showThought('Someone’s up!', 1.15);
+        announcement.textContent = 'A dog barks back from down the hill.';
+      }
+    }
+    if (greeting && wakeTime >= 1.45) leaveGate();
   }
   function showThought(text, duration = 2.6, key = null, cooldown = 0) {
     if (!thoughtEl || !text) return false;
@@ -2680,9 +2721,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const badge = el('div', {class: 'speaker mark-portrait', 'aria-hidden': 'true'}, [mouth]);
     const line = el('span', {class: 'spoken'});
     const cues = mark ? [mark.blurb] : [
-      'Hi, I’m Mark!',
-      'I built this little town to show you what I’ve been working on.',
-      'Tsuki’s in charge of the tour.',
+      'Morning! I’m Mark.',
+      'I built this town for my projects.',
+      'Tsuki wakes the neighbors.',
     ];
     const text = cues.join(' ');
     const copy = el('div', {class: 'speech-copy'});
@@ -2703,13 +2744,16 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       el('p', {class: 'talk-text', 'aria-hidden': 'true'}, [measure, line]));
     if (mark) copy.append(landmarkBody(mark));
     talk.replaceChildren(el('article', {class: 'speech'}, [badge, copy]));
+    if (!mark) {
+      talk.firstChild.append(tourCta);
+      tourCta.hidden = false;
+    }
     talk.classList.remove('talk-leaving');
     talk.classList.toggle('welcome', !mark);
     talk.setAttribute('aria-label', mark ? 'Project dialogue' : 'Welcome from Mark');
     talk.scrollTop = 0;
     talk.hidden = false;
     panelTopDirty = true;
-    syncTourCta();
     talk.style.setProperty('--plot-color', mark?.accent ?? '#4e8f84');
     announcement.textContent = (mark ? speakerName + ' at ' + mark.area + '. ' + mark.name : speakerName) + '. ' + text;
     if (reducedMotion) {
@@ -2725,7 +2769,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   function hideTalk() {
     talk.hidden = true;
     panelTopDirty = true;
-    syncTourCta();
     talk.classList.remove('welcome', 'talk-leaving');
     talk.replaceChildren();
     typing = null;
@@ -2736,7 +2779,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (!typing) {
       // The project links stay available on their own doorstep. Out in town
       // let the last line linger, and keep framing steady through a held tap.
-      if (active && !talk.classList.contains('welcome')) return;
+      if (greeting || (active && !talk.classList.contains('welcome'))) return;
       if (press) holdUntil = Math.max(holdUntil, now + 240);
       if (now >= holdUntil) {
         if (!reducedMotion && now < holdUntil + 180) talk.classList.add('talk-leaving');
@@ -3040,6 +3083,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     scatterDucks();
     if (active?.exhibit?.interact) interactActiveExhibit(active);
     playBark();
+    if (greeting && wakeTime < 0 && !target) wakeTown();
   }
   for (const button of document.querySelectorAll('[data-bark]')) {
     button.addEventListener('click', (event) => {
@@ -3049,6 +3093,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
 
   function update(dt) {
+    updateWake(dt);
     updateBall(dt);
     // Detect direct teleports (e.g. from routes or tests) so Tsuki snaps cleanly without a fake drop.
     if (Math.hypot(player.x - lastPos.x, player.z - lastPos.z) > 1.5) {
@@ -3079,7 +3124,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (focused && focused.classList.contains('mark')) focused.blur();
       ax = fx * iz - fz * ix;
       az = fz * iz + fx * ix;
-    } else if (target) {
+    } else if (target && !(target.tour && greeting)) {
       let goal = target.path[0];
       if (target.path.length > 1 && Math.hypot(goal.x - player.x, goal.z - player.z) < 0.22) {
         target.path.shift();
@@ -3438,12 +3483,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     // Once the visitor looks past the arch, lift the camera out of the
     // flower beds and show the walking view. Keep Mark's greeting open.
-    if (moved || !player.grounded || active || !talk.classList.contains('welcome') ||
-        Math.abs(angle(cam.yaw - entrance.heading)) >= .45) greeting = false;
-    if (greeting && !moved && !reducedMotion && !welcomeThoughtShown && clock - arrival >= 1.1) {
-      welcomeThoughtShown = true;
-      showThought('Follow me!', 2.4);
-    }
+    if (greeting && (moved || !player.grounded || active ||
+        (wakeTime < 0 && !talk.classList.contains('welcome')) ||
+        Math.abs(angle(cam.yaw - entrance.heading)) >= .45)) leaveGate();
     const butterfly = greet(reducedMotion ? 2.3 : clock - arrival);
     // Level out in the air, then meet the landing slope paws first.
     if (!player.grounded) slope.setFromUnitVectors(up, normal.clone().lerp(up, smooth(0, .8, lift)).normalize());
@@ -3462,6 +3504,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const squeakPulse = ballSqueakTime > 0 ? Math.sin(Math.PI * Math.sqrt(1 - ballSqueakTime / 0.34)) : 0;
     if (actor) actor.pose(player, dt, {
       gazeYaw: greeting ? -.31 : gazeYaw, greeting, butterfly, normal, climb: player.climb,
+      listening: greeting ? smooth(.68, .94, wakeTime) * (1 - smooth(1.15, 1.45, wakeTime)) : 0,
       watching: watchingPond || Math.abs(ballGazeYaw) > 0.05,
       curious: !!(active && !greeting),
       excited: excitedUntil > clock,
@@ -3549,7 +3592,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     cam.look += (lookHeight - cam.look) * ease;
     const bridgeLift = .19 * (1 - smooth(5, 11, Math.hypot(player.x + 38, player.z - 25.5)));
     const pitch = bridgeLift + (active ? .23 : .19) + (5.4 - Math.min(5.4, dist)) * .045;
-    const ty = player.y + 1.2;
+    // Widen the view from the crest, keeping the lens under the bunting.
+    // Settle back to dog height at the shops.
+    const along = (player.x - entrance.x) * entSin - (player.z - entrance.z) * entCos;
+    const overlook = !reducedMotion && !cam.hold && Math.abs(angle(cam.yaw - entrance.heading)) < .7
+      ? smooth(-5, 1, along) * (1 - smooth(7, 14, along)) *
+        (1 - smooth(3, 7, Math.abs(player.x * entCos + (player.z - entrance.z) * entSin))) : 0;
+    cam.rise = T.MathUtils.lerp(cam.rise || 0, overlook, ease);
+    const ty = player.y + 1.2 + .55 * cam.rise;
     let cx = player.x - fx * dist * Math.cos(pitch);
     let cz = player.z - fz * dist * Math.cos(pitch);
     const e = edge(cx, cz);
@@ -3564,12 +3614,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       ? clamp((active.x + active.nz * focus.x + active.nx * focus.z - player.x) * -fz
         + (active.z - active.nx * focus.x + active.nz * focus.z - player.z) * fx, -3, 3) * .32 : 0;
     cam.offset = (cam.offset || 0) + (side - (cam.offset || 0)) * ease;
-    camera.lookAt(player.x + fx * 2 - fz * cam.offset, player.y + cam.look + .92 * portraitMix, player.z + fz * 2 + fx * cam.offset);
+    const ahead = 2 + 3.2 * cam.rise;
+    camera.lookAt(player.x + fx * ahead - fz * cam.offset, player.y + cam.look + .92 * portraitMix, player.z + fz * ahead + fx * cam.offset);
     // Widen the lens as a dialogue fills the screen. Leave more space around the
     // entrance gate than a courtyard exhibit, and keep Tsuki's paws above the text.
     const dialogOpen = !talk.hidden;
     const panelTop = dialogOpen ? measurePanelTop() : 0;
-    const baseField = portrait ? 62 : 50;
+    const baseField = (portrait ? 62 : 50) + (portrait ? 22 : 14) * cam.rise;
     // Leave headroom for the referee and fit both captains beside the board.
     const court = active?.id === 'crossboard' && !cam.hold;
     const extraRoom = talk.classList.contains('welcome') ? .04 : court && !portrait ? .11 : .25;
@@ -3579,7 +3630,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       ? Math.max(halfField, .35 / camera.aspect) : halfField) * 180 / Math.PI;
     // Fit the gate above her ears even when a short landscape viewport
     // gives the dialogue half the stage. Width constrains the sign on phones.
-    const greetingRoom = dialogOpen ? Math.min(1, panelTop / cssH + .04) : 1;
+    const greetingRoom = dialogOpen ? Math.min(1, panelTop / cssH + .04) : .91;
     const greetingField = 2 * Math.atan(Math.max(.548 / greetingRoom, .313 / camera.aspect)) * 180 / Math.PI;
     const field = T.MathUtils.lerp(walkingField, greetingField, portraitMix);
     if (Math.abs(field - camera.fov) > .01) {
@@ -3590,7 +3641,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     v.set(player.x, player.y, player.z).project(camera);
     const footY = (.5 - v.y*.5)*cssH + (camera.view?.enabled ? camera.view.offsetY : 0);
     const pawRoom = T.MathUtils.lerp(28, Math.min(28, cssH * .034) + cssH * .042, portraitMix);
-    const want = dialogOpen ? Math.max(0, footY - panelTop + pawRoom) : 0;
+    const want = dialogOpen ? Math.max(0, footY - panelTop + pawRoom) : Math.max(0, footY - cssH * .90) * portraitMix;
     cam.lift += (want - cam.lift) * ease;
     camera.setViewOffset(cssW, cssH, 0, cam.lift, cssW, cssH);
     camera.updateMatrixWorld();
@@ -3633,7 +3684,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   compass.addEventListener('click', visitStop);
   let suggested;
   function pointToProject() {
-    syncTourCta();
     const reading = active && !talk.classList.contains('welcome');
     compass.hidden = reading || (!find.hidden && cssH <= 640) || greeting;
     if (compass.hidden) {
@@ -3763,6 +3813,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const markCullPad = isMobile ? 8 : 17;
     for (const mark of marks) {
       const distance = Math.hypot(mark.x - player.x, mark.z - player.z);
+      mark.exhibit.wake?.(wakeTime);
       mark.group.visible = distance < scene.fog.far + markCullPad;
       if (!reducedMotion && distance < 72) {
         const elapsed = mark === active ? Math.min(6, clock - mark.enteredAt) : -1;
@@ -3770,14 +3821,21 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       }
     }
     lightAt(player.x, player.z);
+    wakeMill?.(wakeTime);
     if (!reducedMotion || !frames) for (const tick of ticks) tick(clock, dt);
     const animTime = reducedMotion ? 0 : clock;
     tsukiPos.set(player.x, player.y, player.z);
     if (meadowStalks && typeof meadowStalks.update === 'function') meadowStalks.update(animTime, tsukiPos);
     if (fireflies && typeof fireflies.update === 'function') fireflies.update(clock, ATMO.uDusk.value, reducedMotion);
     if (window.Town && typeof window.Town.update === 'function') window.Town.update(animTime, dt);
+    wakeWildlife(wakeTime);
+    wakeVillage(wakeTime, animTime);
+    wakeBakery(wakeTime);
     swimDucks(dt);
     pose(dt);
+    // Keep controls off the skyline until the shops open. Steering cancels
+    // the guided walk immediately and brings back the normal controls.
+    stage.classList.toggle('at-gate', greeting || (!!target?.tour && wakeTime < 5.5));
     frameCamera(dt);
     updateThought();
     placeButtons();
@@ -4152,7 +4210,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const mill = location.hash === '#mill-bridge';
     if (guide.open) guide.close();
     greeting = !from && !mill;
-    welcomeThoughtShown = false;
+    wakeTime = greeting ? -1 : Infinity;
+    if (moodState.target === 'morning') {
+      moodState.active = false;
+      applyMoodBlend(MOODS.morning, MOODS.golden, greeting ? .72 : 0);
+    }
     wasWatchingPond = false;
     stepSoundAccum = 0;
     excitedUntil = 0;
@@ -4174,7 +4236,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     player.climb = null;
     lastPos = { x: player.x, z: player.z };
     justTeleported = true;
-    actor?.reset();
+    actor?.reset(greeting);
     cam.hold = 0;
     cam.offset = 0;
     if (greeting && !reducedMotion) {
@@ -4206,7 +4268,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       hideTalk();
       stage.classList.add('has-moved');
     }
-    syncTourCta();
     cam.yaw = mill ? player.heading : from?.yaw ?? entrance.heading;
     cam.face = null;
     focusOnArrive = null;
