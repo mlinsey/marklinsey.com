@@ -126,7 +126,9 @@ def check_profile(browser):
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     assert page.get_by_role("link", name="LinkedIn").get_attribute("href") == "https://www.linkedin.com/in/mark-linsey-a38b773/"
     assert page.get_by_role("link", name="X", exact=True).get_attribute("href") == "https://x.com/mlinsey"
-    assert page.locator("#email").get_attribute("href") == "mailto:kurage@superfastjellyfish.org"
+    address = "hello@marklinsey.com"
+    assert page.locator("#email").inner_text() == address
+    assert page.locator("#email").get_attribute("href") == f"mailto:{address}"
     # Keep the draft in a local fragment so the test cannot invoke a real mail app.
     page.locator("#email").evaluate("el => el.href = '#draft'")
     page.get_by_label("Your name").fill("T & M")
@@ -153,6 +155,8 @@ def check_profile(browser):
     full = page.get_by_label("Full message")
     assert full.is_visible() and full.input_value() == f"{long_note}\n\nT & M\nt+dog@example.org"
     assert full.evaluate("el => el.selectionStart === 0 && el.selectionEnd === el.value.length")
+    fallback = page.get_by_role("link", name=f"Email {address}", exact=True)
+    assert fallback.get_attribute("href") == f"mailto:{address}"
     message.fill("Shorter note")
     assert full.is_hidden()
     assert not errors, errors

@@ -340,7 +340,7 @@ def test_posts_are_listed_newest_first(tmp_path):
         ("https://x.com/mlinsey", "https://x.com/mlinsey"),
         ("https://marklinsey.com/cv.html", "https://marklinsey.com/cv.html"),
         ("blog/index.html", "blog/index.html"),
-        ("mailto:kurage@superfastjellyfish.org", "mailto:kurage@superfastjellyfish.org"),
+        ("mailto:hello@marklinsey.com", "mailto:hello@marklinsey.com"),
     ],
 )
 def test_add_referrer_tags_project_links_only(raw, expected):
