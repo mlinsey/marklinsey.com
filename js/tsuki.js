@@ -814,7 +814,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   };
   const bridge = brook.build(streets);
   // Reserve the village foundations before scattering climbable rocks.
-  const wakeVillage = window.TsukiVillage(streets, terrain,
+  const village = window.TsukiVillage(streets, terrain,
     (x,z) => toPath(x,z) < 3 || marks.some(m => plots.contains(m,x,z,2.6)));
   rocks = window.TsukiRocks.build(scene, terrain, {
     marks, plots, toPath, brook, townEdge, edge, solids,
@@ -1621,7 +1621,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     solids.push({ x: -2, z: windmillZ, r: 2.1, tall: true });
   }
 
-  const wakeMill = window.buildMill(streets, reducedMotion);
+  const wakeMill = window.buildMill(streets, reducedMotion, village.sluice);
   const wakeBakery = window.TsukiBakery(streets, height, 6.55, 12.35, -.58);
   window.TsukiGarden.festival(streets, height);
   const clear = (x, z, pad = 0) =>
@@ -1656,6 +1656,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (z > 24 || Math.abs(z + 13 - 25.5) < 3.6) continue;
       // Leave the northern return road clear where it cuts between plots.
       if (toPath(district.x + 14, z + 13.3) < 2) continue;
+      // Keep the bench and its adjacent planter clear of house foundations.
+      if (solids.some(s => Math.hypot(s.x - district.x - 15.1, s.z - z - 13.3) < s.r + 2)) continue;
       const green = site(district.x + 14, z + 13.3);
       bench(green, 0, 0, -0.6);
       const box = planter(green, 2.2, 0);
@@ -2661,10 +2663,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     greeting = false;
     tourCta.hidden = true;
     if (wakeTime < 0) wakeTime = Infinity;
-    if (moodState.target === 'morning' && wakeTime === Infinity) setMood('morning');
+    if (moodState.target === 'morning' && (wakeTime === Infinity || reducedMotion)) setMood('morning');
   }
   function wakeTown() {
-    wakeTime = reducedMotion ? Infinity : 0;
+    wakeTime = 0;
     tourCta.hidden = true;
     hideTalk();
     hideThought();
@@ -2691,8 +2693,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     wakeTime += dt;
     if (last < .72 && wakeTime >= .72) {
       Sound?.barkIfReady(true);
-      if (greeting) {
-        showThought('Someone’s up!', 1.15);
+      if ((greeting || target?.tour) && !active) {
+        if (!reducedMotion) showThought('Someone’s up!', 1.15);
         announcement.textContent = 'A dog barks back from down the hill.';
       }
     }
@@ -3810,10 +3812,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     updateMood(dt);
     walkFeedback.update(dt);
     pawPuffs.update(dt);
+    // Reduced motion skips visual transitions but still hears the answering dog.
+    const wakePose = reducedMotion && wakeTime >= 0 ? Infinity : wakeTime;
     const markCullPad = isMobile ? 8 : 17;
     for (const mark of marks) {
       const distance = Math.hypot(mark.x - player.x, mark.z - player.z);
-      mark.exhibit.wake?.(wakeTime);
+      mark.exhibit.wake?.(wakePose);
       mark.group.visible = distance < scene.fog.far + markCullPad;
       if (!reducedMotion && distance < 72) {
         const elapsed = mark === active ? Math.min(6, clock - mark.enteredAt) : -1;
@@ -3821,21 +3825,21 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       }
     }
     lightAt(player.x, player.z);
-    wakeMill?.(wakeTime);
+    wakeMill?.(wakePose);
     if (!reducedMotion || !frames) for (const tick of ticks) tick(clock, dt);
     const animTime = reducedMotion ? 0 : clock;
     tsukiPos.set(player.x, player.y, player.z);
     if (meadowStalks && typeof meadowStalks.update === 'function') meadowStalks.update(animTime, tsukiPos);
     if (fireflies && typeof fireflies.update === 'function') fireflies.update(clock, ATMO.uDusk.value, reducedMotion);
     if (window.Town && typeof window.Town.update === 'function') window.Town.update(animTime, dt);
-    wakeWildlife(wakeTime);
-    wakeVillage(wakeTime, animTime);
-    wakeBakery(wakeTime);
+    wakeWildlife(wakePose);
+    village.update(wakePose, animTime);
+    wakeBakery(wakePose);
     swimDucks(dt);
     pose(dt);
     // Keep controls off the skyline until the shops open. Steering cancels
     // the guided walk immediately and brings back the normal controls.
-    stage.classList.toggle('at-gate', greeting || (!!target?.tour && wakeTime < 5.5));
+    stage.classList.toggle('at-gate', greeting || (!!target?.tour && wakePose < 5.5));
     frameCamera(dt);
     updateThought();
     placeButtons();

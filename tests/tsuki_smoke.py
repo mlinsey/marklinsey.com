@@ -201,7 +201,7 @@ def check_welcome(browser, motion):
         # A held first touch should go to the path visible under the finger. Closing
         # the card early shifts the camera and can move a roof under the same pixel.
         x, y = page.evaluate("""() => {
-            const path = new THREE.Vector3(0, __play.height(0, 21), 21).project(__play.camera);
+            const path = new THREE.Vector3(.55, __play.height(.55, 22.35), 22.35).project(__play.camera);
             return [Math.round((1 + path.x) * innerWidth / 2), Math.round((1 - path.y) * innerHeight / 2)];
         }""")
         assert page.evaluate("([x, y]) => document.elementFromPoint(x, y)?.id === 'scene'", [x, y])
@@ -218,7 +218,7 @@ def check_welcome(browser, motion):
         page.evaluate("async () => { for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame); }")
         touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         page.wait_for_function("__play.target !== null")
-        assert page.evaluate("Math.hypot(__play.target.x, __play.target.z - 21) < .15")
+        assert page.evaluate("Math.hypot(__play.target.x - .55, __play.target.z - 22.35) < .15")
         assert card.is_visible()
         page.wait_for_function("!__play.target")
         page.evaluate("""() => {
@@ -269,6 +269,13 @@ def check_welcome(browser, motion):
     page.goto((ROOT / "index.html").as_uri() + "?hidden#lens")
     card.wait_for()
     assert page.evaluate("!__play.active")
+    # The project behind the arch is directly selectable during the greeting.
+    shop = page.locator('.mark[data-id="ownthread"]')
+    if portrait:
+        shop.tap()
+    else:
+        shop.click()
+    page.wait_for_function("__play.target?.landmarkId === 'ownthread' && !__play.target.tour")
     page.goto((ROOT / "index.html").as_uri() + "?landmark#beanmap")
     page.wait_for_function("window.__play?.active?.id === 'beanmap'")
     assert page.locator("#talk h2").inner_text() == "Espresso Map"
@@ -295,12 +302,19 @@ def check_wake(browser, motion):
     assert page.locator(".hud-found").is_hidden()
     page.evaluate("""() => {
         window.prop = name => __play.actor.hero.parent.getObjectByName(name);
+        const bark = __play.sound.barkIfReady;
+        window.replies = 0;
+        __play.sound.barkIfReady = distant => {
+            if (distant) replies++;
+            bark(distant);
+        };
         window.shut = [...prop('Village shutters').instanceMatrix.array];
         window.awake = () => !prop('Gate pigeons').visible && !prop('Gate cat').visible &&
             prop('Fresh bread').visible && prop('StripedCanvas').scale.y === 1 &&
             prop('Chimney smoke').visible && prop('Village shutters').instanceMatrix.array.some((n,i)=>n!==shut[i]);
     }""")
     assert page.evaluate("""prop('Gate cat').visible && prop('Gate pigeons').visible &&
+        prop('Cascade wheel').rotation.z === 0 &&
         !prop('Fresh bread').visible && !prop('StripedCanvas').visible && !prop('Chimney smoke').visible""")
     if mobile:
         button.tap()
@@ -311,8 +325,16 @@ def check_wake(browser, motion):
         page.wait_for_function("__play.actor.barking && __play.target?.tour")
         page.wait_for_function("!prop('Gate cat').visible && !prop('Fresh bread').visible")
         page.wait_for_function("__play.cam.rise > .8 && __play.player.y > 2")
+        page.wait_for_function("""() => {
+            const wheel = prop('Cascade wheel');
+            const p = wheel.getWorldPosition(new THREE.Vector3()).project(__play.camera);
+            return Math.abs(p.x) < .9 && Math.abs(p.y) < .9 && Math.abs(p.z) < 1 &&
+                wheel.rotation.z !== 0 && __play.cam.rise > .8;
+        }""")
         page.wait_for_function("awake() && prop('Mill wheel').rotation.z !== 0")
+    page.wait_for_function("replies === 1")
     page.wait_for_function("__play.active?.id === 'ownthread' && !__play.target")
+    assert page.evaluate("replies === 1")
     assert page.locator(".hud-found").is_visible()
     page.evaluate("location.hash='mill-bridge'")
     page.wait_for_function("!__play.active && awake()")

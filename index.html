@@ -160,7 +160,6 @@
     .notes { position: absolute; top: clamp(74px, calc(4vw + 41px), 97px); left: clamp(12px,2vw,28px); z-index: 3; display: flex; flex-direction: column;
       align-items: flex-start; gap: 8px; width: min(380px, calc(100% - 24px)); pointer-events: none; }
     .stage.at-gate :is(.hud-where, .hud-found, .mood-toggle, .bark-fab, .controls, #compass) { display: none; }
-    .stage.at-gate:has(.welcome) .mark { pointer-events: none; }
     .stage.at-gate .hud { justify-content: flex-end; }
     .stage.at-gate .top-toggles { top: clamp(8px, 2vw, 28px); left: clamp(8px, 2vw, 28px); right: auto; }
     .welcome .speech { grid-template-columns: var(--portrait-size) minmax(0, 1fr) auto; }
@@ -409,8 +408,8 @@
       <span class="tsuki-thought-text"></span>
     </div>
     <div class="notes">
-      <button id="tour-cta" class="tour-cta" data-bark aria-keyshortcuts="B" type="button" hidden>
-        <span class="tour-cta-label">Bark!</span>
+      <button id="tour-cta" class="tour-cta" data-bark aria-keyshortcuts="B" title="Bark (B)" type="button" hidden>
+        <span>Bark!</span>
         <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <ellipse cx="4" cy="10" rx="2.2" ry="3.2" transform="rotate(-20 4 10)"/>
           <ellipse cx="9" cy="5" rx="2.2" ry="3.2"/><ellipse cx="15" cy="5" rx="2.2" ry="3.2"/>

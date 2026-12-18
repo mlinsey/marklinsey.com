@@ -106,7 +106,7 @@ window.TsukiVillage = function (scene, terrain, reserved) {
   // district. Leave the cross-town lane and northern return trail open.
   for (const [i,z] of [-24,-18,-2,3.4,14,19.6].entries())
     house(39.4+.55*cos(i),z,-1.42+.12*sin(i),i%3===0 ? 3 : 2,i,1.8+sin(i));
-  for (const [i,x] of [13.9,19.7,30.7].entries())
+  for (const [i,x] of [13.9,19.7].entries())
     house(x,-3,-.48+i*.13,i===0 ? 2 : 1,i+1);
   for (const [i,x] of [14,19.6,25.2,30.8].entries())
     house(x,31.1,-2.43-i*.12,2,i+2);
@@ -162,6 +162,13 @@ window.TsukiVillage = function (scene, terrain, reserved) {
     const at = falls.localToWorld(new T.Vector3(i*1.1,0,z));
     solids.push({x:at.x,z:at.z,r:2.03,tall:true});
   }
+  // Keep the full span of the cascade wheel clear, including its two supports.
+  const sluice = G(root,34.6,4.6,-7.4,-.97);
+  sluice.scale.setScalar(1.52);
+  for (const d of [-1.78,0,1.78]) {
+    const {x,z} = sluice.localToWorld(new T.Vector3(d,0,0));
+    solids.push({x,z,r:1.96,tall:true});
+  }
   const stream = G(root);
   stream.name = 'Upper brook';
   const foam = '#e2ffff';
@@ -215,9 +222,10 @@ window.TsukiVillage = function (scene, terrain, reserved) {
   root.add(blinds,puff);
   const m = new T.Object3D();
   shutters.forEach(({wood},i)=>blinds.setColorAt(i,new T.Color(wood)));
+  const lastShutter = Math.max(...shutters.map(s => s.delay + .55));
   let last;
-  return (elapsed,time) => {
-    const opening = Math.min(6,elapsed);
+  function update(elapsed,time) {
+    const opening = Math.min(lastShutter,elapsed);
     if (opening !== last) {
       shutters.forEach(({g,x,y,hinge,delay},i)=>{
         const a = 2.96*T.MathUtils.smoothstep(opening,delay,delay+.55);
@@ -255,5 +263,6 @@ window.TsukiVillage = function (scene, terrain, reserved) {
       }
     });
     puff.instanceMatrix.needsUpdate=true;
-  };
+  }
+  return {sluice, update};
 };
