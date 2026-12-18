@@ -9,9 +9,11 @@ REQUIRED_EMAIL="kurage@superfastjellyfish.org"
 uv run build.py --check
 shasum -a 256 --check --quiet js/vendor/SHA256SUMS
 uv run --with pytest --with numpy --with 'markdown>=3.6' pytest -q tests
-for file in js/*.js; do
+for file in js/*.js server/*.mjs; do
   node --check "$file"
 done
+
+node --test tests/contact.test.mjs
 
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   local_email="$(git config --get user.email || true)"

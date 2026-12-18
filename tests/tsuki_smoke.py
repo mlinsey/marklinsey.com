@@ -6,7 +6,7 @@
 from io import BytesIO
 import json
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
 from PIL import Image, ImageChops
 
@@ -129,36 +129,93 @@ def check_profile(browser):
     address = "hello@marklinsey.com"
     assert page.locator("#email").inner_text() == address
     assert page.locator("#email").get_attribute("href") == f"mailto:{address}"
-    # Keep the draft in a local fragment so the test cannot invoke a real mail app.
-    page.locator("#email").evaluate("el => el.href = '#draft'")
+    # Opened directly via file://, the form stays hidden and shows the direct-email fallback.
+    assert page.locator("#letter").is_hidden()
+    local_fallback = page.locator("#local-fallback")
+    assert local_fallback.is_visible()
+    assert local_fallback.locator(f'a[href="mailto:{address}"]').count() == 1
+
+    # On the hosted origin, the form submits directly to marklinsey-contact.onrender.com/contact.
+    def serve_hosted(route):
+        file = ROOT / urlsplit(route.request.url).path.lstrip("/")
+        if file.is_file():
+            route.fulfill(path=file)
+        else:
+            route.fulfill(status=404, body="")
+
+    page.route("https://marklinsey.com/**", serve_hosted)
+
+    # The service wakes on focus but is still starting when the visitor submits.
+    health_checks = []
+
+    def handle_health(route):
+        health_checks.append(route.request.method)
+        if len(health_checks) <= 2:
+            route.fulfill(content_type="text/html", body="Waking up")
+        else:
+            route.fulfill(json={"ok": True})
+
+    page.route("https://marklinsey-contact.onrender.com/health", handle_health)
+    delivered = []
+    mode = {"next": "ok"}
+
+    def handle_contact(route):
+        delivered.append(json.loads(route.request.post_data))
+        if mode["next"] == "ok":
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True}))
+        else:
+            route.fulfill(
+                status=502,
+                content_type="application/json",
+                body=json.dumps({"ok": False, "error": "Could not deliver your message right now."}),
+            )
+
+    page.route("https://marklinsey-contact.onrender.com/contact", handle_contact)
+    page.goto("https://marklinsey.com/contact.html")
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    assert page.locator("#local-fallback").is_hidden()
+    assert page.locator("#letter").is_visible()
     page.get_by_label("Your name").fill("T & M")
     page.get_by_label("Your email").fill("t+dog@example.org")
     message = page.get_by_label("Message", exact=True)
     message.fill("   ")
-    submit = page.get_by_role("button", name="Open email app")
+    submit = page.get_by_role("button", name="Send message")
     submit.click()
     assert not message.evaluate("el => el.validity.valid")
+    assert delivered == []
+
     message.fill("Hi! &bcc=example\nCafé #1?")
     submit.click()
-    page.wait_for_url("**/contact.html#draft?*")
-    query = parse_qs(urlsplit(page.url).fragment.split("?", 1)[1])
-    assert query == {
-        "subject": ["Hello from T & M via TsukiLand"],
-        "body": ["Hi! &bcc=example\r\nCafé #1?\r\n\r\nT & M\r\nt+dog@example.org"],
-    }
-    assert page.locator("#draft-status").is_visible()
-    long_note = "月" * 250
-    before = page.url
-    message.fill(long_note)
+    assert page.locator("#letter button").is_disabled()
+    assert not message.is_editable()
+    page.locator("#letter").evaluate("el => el.requestSubmit()")
+    status = page.locator("#form-status")
+    page.locator("#form-status[data-state=sent]").wait_for()
+    assert status.inner_text() == "Message sent. Thanks for writing!"
+    assert health_checks == ["GET", "GET", "GET"]
+    assert delivered == [{
+        "name": "T & M",
+        "email": "t+dog@example.org",
+        "message": "Hi! &bcc=example\nCafé #1?",
+        "stamp_code": "",
+    }]
+    assert message.input_value() == ""
+    assert page.locator("#mail-fallback").is_hidden()
+
+    mode["next"] = "error"
+    page.get_by_label("Your name").fill("T & M")
+    page.get_by_label("Your email").fill("t+dog@example.org")
+    message.fill("Keep this note on error")
     submit.click()
-    assert page.url == before
-    full = page.get_by_label("Full message")
-    assert full.is_visible() and full.input_value() == f"{long_note}\n\nT & M\nt+dog@example.org"
-    assert full.evaluate("el => el.selectionStart === 0 && el.selectionEnd === el.value.length")
-    fallback = page.get_by_role("link", name=f"Email {address}", exact=True)
-    assert fallback.get_attribute("href") == f"mailto:{address}"
-    message.fill("Shorter note")
-    assert full.is_hidden()
+    page.locator("#form-status[data-state='error']").wait_for()
+    assert status.inner_text() == "Could not deliver your message right now."
+    assert message.input_value() == "Keep this note on error"
+    fallback = page.locator("#mail-fallback")
+    assert fallback.is_visible()
+    assert fallback.locator("a").get_attribute("href") == f"mailto:{address}"
+    message.fill("Edited note")
+    assert fallback.is_hidden()
+    assert status.inner_text() == ""
     assert not errors, errors
 
 

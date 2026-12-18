@@ -147,6 +147,7 @@ a { color: inherit; }
   display: block; width: 100%; margin-top: 6px; padding: 10px 12px; background: #fffef9;
   border: 1px solid #998f7a; border-radius: 5px; color: var(--ink); font: 400 18px/1.4 var(--ui);
 }
+#letter :is(input,textarea)[readonly] { opacity: .72; }
 #letter textarea { resize: vertical; min-height: 7em; }
 .send { display: flex; gap: 12px 20px; align-items: center; }
 #letter button {
@@ -154,11 +155,24 @@ a { color: inherit; }
   border: 1px solid #143e37; border-radius: 9px; font: 700 17px/1.3 var(--ui);
 }
 #letter button:hover { background: var(--teal); }
-#letter button span { margin-left: 8px; }
+#letter button:disabled { opacity: .68; cursor: wait; }
+#letter button:disabled:hover { background: #143e37; }
+#letter button span[aria-hidden] { margin-left: 8px; }
 #letter p { margin: 0; font: 500 16px/1.4 var(--ui); color: var(--ink-soft); overflow-wrap: anywhere; }
-#draft-status:empty { display: none; }
-#full-note { grid-column: 1/-1; }
-#full-note a { overflow-wrap: anywhere; }
+.hp-field {
+  position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); opacity: 0; pointer-events: none;
+}
+#form-status:empty { display: none; }
+#form-status[data-state="sent"] { color: #1d442d; font-weight: 600; }
+#form-status[data-state="error"] { color: #8c2f1f; font-weight: 600; }
+#mail-fallback[hidden], #local-fallback[hidden] { display: none; }
+#mail-fallback a, #local-fallback a { overflow-wrap: anywhere; }
+.local-note {
+  clear: both; max-width: 44rem; margin-top: 26px; padding: 18px 22px;
+  background: #fffbef; border: 1px solid var(--paper-edge); border-radius: 4px;
+  font: 500 16px/1.5 var(--ui); color: var(--ink-soft);
+}
 .paper :focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
 
 .cv-section { scroll-margin-top: 24px; clear: both; margin-top: 40px; font: 400 18px/1.5 var(--ui); }

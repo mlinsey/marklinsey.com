@@ -20,7 +20,7 @@ Choose **Projects** for a map of the town. Click a picture on the map or choose 
 
 Take the bridge west to Brookside, passing the mill and waterfall. The northern road loops back through Main Street and Workshop Row. Open `index.html#mill-bridge` to start by the brook.
 
-**CV** opens Mark’s work history and a bulleted project list. **Contact Mark** links to LinkedIn and X and prepares a draft in the visitor’s email app. Visitors send it there, or copy the full message when it’s too long for an email link. The build toggles the **Blog** link’s `hidden` attribute in `index.html` when the first post without `placeholder: true` appears.
+**CV** opens Mark’s work history and a bulleted project list. **Contact Mark** links to LinkedIn and X and sends messages directly to `hello@marklinsey.com` through Resend. Visitors can also use the email link without JavaScript. The build toggles the **Blog** link’s `hidden` attribute in `index.html` when the first post without `placeholder: true` appears.
 
 Every project and post in town is also in a plain, zero-JavaScript directory at `list.html`.
 
@@ -34,12 +34,27 @@ Filter by `app = tsukiland` or `$host = marklinsey.com`. Visits to `/`, `/index`
 `/index.html` all count as `/`. Project fragments, queries and contact drafts stay
 out of analytics. The plain list, CV, contact page and blog do not load the counter.
 
+## Contact form backend
+
+GitHub Pages serves the form. The `marklinsey-contact` Node service on Render accepts
+`POST https://marklinsey-contact.onrender.com/contact` from the apex and www site origins.
+Resend sends plain text from `TsukiLand <contact@marklinsey.com>` to `hello@marklinsey.com`
+with the visitor’s address as Reply-To. Keep the sending key in Render’s secret file
+`resend_key` and the sending domain verified in Resend.
+
+Render deploys `server/` changes from `main` (build `node --version`, start
+`node server/start.mjs`, health check `/health`). The free instance can sleep.
+The form wakes it on focus and waits for readiness before posting once.
+A honeypot and in-memory limits (5 attempts per IP and 20 sends total per minute)
+discourage spam. The counters reset on restart.
+
 ## Change things
 
 | To change | Edit | Then |
 | --- | --- | --- |
 | CV work history | `data/cv.html` | `uv run build.py` |
 | Contact page | `contact.html`, `js/contact.js` | nothing |
+| Contact email | `server/contact.mjs` | Render deploys on push to main |
 | Projects, CV summaries, links, districts | `data/projects.json` | `uv run build.py` |
 | Blog posts | `posts/<slug>.md` (front matter: `title`, `date`, `summary`) | `uv run build.py` |
 | Tsuki’s model | `art/make_tsuki.py` | `blender -b -P art/make_tsuki.py`, then `uv run build.py` |

@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self'; connect-src https://marklinsey-contact.onrender.com; object-src 'none'; base-uri 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Contact Mark Linsey · TsukiLand</title>
   <meta name="description" content="Send Mark Linsey a note or find him on LinkedIn and X.">
   <link rel="icon" href="assets/icon.svg">
-  <link rel="stylesheet" href="css/site.css">
-  <script defer src="js/contact.js"></script>
+  <link rel="stylesheet" href="css/site.css?v=2">
+  <script defer src="js/contact.js?v=2"></script>
 </head>
 <body>
   <main class="paper">
@@ -22,35 +22,36 @@
       <div class="postage" aria-hidden="true"></div>
       <p class="paper-kicker">TsukiLand post office</p>
       <h1>Contact Mark</h1>
-      <p class="intro">Send me a project question, a café for the map or a photo of your dog.</p>
+      <p class="intro">Ask me about a project, suggest a café for the map or tell me about your dog.</p>
       <div class="profiles">
         <a href="https://www.linkedin.com/in/mark-linsey-a38b773/">LinkedIn <span aria-hidden="true">↗</span></a>
         <a href="https://x.com/mlinsey">X <span aria-hidden="true">↗</span></a>
         <a id="email" href="mailto:hello@marklinsey.com">hello@marklinsey.com</a>
       </div>
     </header>
-    <form id="letter" hidden>
+    <form id="letter" data-endpoint="https://marklinsey-contact.onrender.com/contact" hidden>
       <label>Your name
         <input name="name" autocomplete="name" required maxlength="80" pattern=".*\S.*">
       </label>
       <label>Your email
         <input name="email" type="email" autocomplete="email" required maxlength="254">
       </label>
+      <div class="hp-field" aria-hidden="true">
+        <label>Leave this blank
+          <input name="stamp_code" type="text" tabindex="-1" autocomplete="off">
+        </label>
+      </div>
       <label class="message">Message
         <textarea name="message" rows="5" required maxlength="2000"></textarea>
       </label>
       <div class="send">
-        <button type="submit">Open email app <span aria-hidden="true">→</span></button>
-        <p>You’ll review and send the draft there.</p>
+        <button type="submit"><span class="send-label">Send message</span> <span aria-hidden="true">→</span></button>
+        <p>Sends to hello@marklinsey.com.</p>
       </div>
-      <p id="draft-status" role="status"></p>
-      <div id="full-note" hidden>
-        <label>Full message
-          <textarea readonly rows="6" aria-describedby="draft-status"></textarea>
-        </label>
-        <a href="mailto:hello@marklinsey.com">Email hello@marklinsey.com</a>
-      </div>
+      <p id="form-status" role="status"></p>
+      <p id="mail-fallback" hidden>You can also email <a href="mailto:hello@marklinsey.com">hello@marklinsey.com</a> directly.</p>
     </form>
+    <p id="local-fallback" class="local-note" hidden>Direct sending works on <a href="https://marklinsey.com/contact.html">marklinsey.com</a>. From a local copy, email <a href="mailto:hello@marklinsey.com">hello@marklinsey.com</a> directly.</p>
   </main>
 </body>
 </html>
