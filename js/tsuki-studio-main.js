@@ -221,17 +221,17 @@
     const presets=[
       {
         label:'Skip clickbait', pill:'SKIP CLICKBAIT', headline:'Quiet Morning Dispatch',
-        thought:'Skip the clickbait!', pillBg:'#1e5850',
+        thought:'My podcast is this fence!', pillBg:'#1e5850',
         sliders:[.88,.10,.72], lamps:[true,false,true,false,true],
       },
       {
         label:'Local news only', pill:'LOCAL NEWS ONLY', headline:'Hilltop Market Opens',
-        thought:'Local hilltop scoop!', pillBg:'#a64a37',
+        thought:'Don’t worry about the world, live in the moment like me. BALL!', pillBg:'#a64a37',
         sliders:[.18,.92,.44], lamps:[false,true,true,true,false],
       },
       {
         label:'More dog news!', pill:'MORE DOG NEWS!', headline:'Good Dog Runs Town!',
-        thought:'More tree & treat news!', pillBg:'#b87420',
+        thought:'What’s the gossip? *sniffs a lot*', pillBg:'#b87420',
         sliders:[.95,.86,.96], lamps:[true,true,true,true,true],
       },
     ];

@@ -2421,7 +2421,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const thoughtCooldowns = new Map();
   const COURTYARD_THOUGHTS = {
     ownthread: 'I hope those clothes aren’t for me',
-    'lantern-reader': 'More tree news!',
+    'lantern-reader': 'What’s the gossip? *sniffs a lot*',
     'lantern-podcasts': '10-min morning briefing!',
     beanmap: 'Smells like espresso… breakfast?!',
     ebb: 'Trying to lose weight? I’ll eat it!',
