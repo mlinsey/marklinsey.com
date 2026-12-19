@@ -2534,85 +2534,32 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     mark.button = button;
   }
   const guide = $('#guide');
-  const activities = {
-    ownthread: 'Design your own clothes', blog: 'Stories from the workshop',
-    beanmap: 'Find a café by its beans', tsukiland: 'Explore the miniature town',
-    ebb: 'Track your weight trend', launchmas: 'A series of project launches', github: 'Read the town’s code',
-    'lantern-reader': 'Set your own news rules', 'lantern-podcasts': 'Listen to a daily briefing',
-    lanternos: 'A quieter Android home', lens: 'Stay on topic on YouTube',
-    crossboard: 'Play chess against shogi', commander: 'Lead a squad by voice',
-    crash: 'See my AI-graded homework', bench: 'Test an AI’s judgment',
-  };
-  const atlas = $('#atlas');
-  const atlasCamera = new T.OrthographicCamera(-120, 120, 43 + (-70 - north) * .58, -34, 1, 350);
-  atlasCamera.position.set(0, 119, 165);
-  atlasCamera.lookAt(0, 0, -5);
+  const map = guide.querySelector('.map');
+  const atlas = window.TsukiAtlas($('#atlas'), {north, windmillZ, paths: PATHS, pond: POND, districts, names: ZONE_NAMES});
   const dot = $('#pin');
-  function fitPin() {
-    // Only turn the pin inward when its rotated head would be clipped.
+  const mapStops = new Map();
+  function pin(point) {
+    dot.style.left = 'clamp(15px, ' + point.x * 100 + '%, 100% - 15px)';
+    dot.style.top = point.y * 100 + '%';
     dot.classList.toggle('from-top', dot.offsetTop < 30);
   }
-  function pin(x,z,y) {
-    const point = new T.Vector3(x,y,z).project(atlasCamera);
-    dot.hidden = Math.abs(point.x) > 1 || Math.abs(point.y) > 1;
-    dot.style.left = 'clamp(15px, ' + (1 + point.x) * 50 + '%, 100% - 15px)';
-    dot.style.top = (1 - point.y) * 50 + '%';
-    fitPin();
+  function locate() { pin(atlas.point(player.x, player.z)); }
+  function registerStop(link, point) {
+    mapStops.set(link, point);
+    const pinpoint = () => pin(point);
+    link.addEventListener('mouseenter', pinpoint);
+    link.addEventListener('focus', pinpoint);
+    link.addEventListener('mouseleave', locate);
+    link.addEventListener('blur', locate);
+    link.addEventListener('click', visitStop);
   }
-  function locate() { pin(player.x, player.z, player.y); }
-  // Print a single bird’s-eye view from the real town. Reuse it as a map
-  // in the guide, projecting each doorstep with that same camera.
-  function drawAtlas() {
-    if (!atlas.width) {
-      atlas.width = isMobile ? 904 : 1808;
-      atlas.height = Math.round((atlasCamera.top - atlasCamera.bottom) * atlas.width / 240);
-      const target = new T.WebGLRenderTarget(atlas.width, atlas.height);
-      const pixels = new Uint8Array(atlas.width * atlas.height * 4);
-      const far = scene.fog.far;
-      bridge.reveal(player, player);
-      for (const {node} of crowns) node.visible = true;
-      setAllTownPropsVisible(true);
-      scene.fog.far = 850;
-      hero.visible = false;
-      for (const mark of marks) mark.group.visible = true;
-      K.sightTarget.set(0,0,0);
-      renderer.setRenderTarget(target);
-      renderer.render(scene, atlasCamera);
-      renderer.readRenderTargetPixels(target, 0, 0, atlas.width, atlas.height, pixels);
-      renderer.setRenderTarget(null);
-      target.dispose();
-      scene.fog.far = far;
-      hero.visible = true;
-      cullTownProps(player.x, player.z);
-      const ink = atlas.getContext('2d');
-      ink.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), atlas.width, atlas.height), 0, 0);
-      // Hang the junction paintings over the same projected footprints
-      // used by pointer picking. Keep them upright when the atlas flips.
-      for (const m of marks) {
-        const stop = new T.Vector3(m.x + 3 * m.nx, m.group.position.y + 2, m.z).project(atlasCamera);
-        const stamp = m.picture;
-        stamp.setAttribute('aria-hidden','true');
-        stamp.className = 'map-stop';
-        stamp.style.left = (1 + stop.x) * 50 + '%';
-        stamp.style.top = (1 - stop.y) * 50 + '%';
-        map.insertBefore(stamp, $('#pin'));
-        mapStops.set(m.id, stop);
-      }
-      mapStops.set('mill-bridge', new T.Vector3(-41,0,31).project(atlasCamera));
-    }
-  }
-  // The diagram is a pointer shortcut to the same destinations as the
-  // keyboard links. Project actual footprints, including the front yards.
-  const map = guide.querySelector('.map');
-  const mapStops = new Map();
+  // The map is a pointer shortcut to the same links as the keyboard list.
   function mapLink(event) {
     const bounds = map.getBoundingClientRect();
-    const u = (event.clientX - bounds.left) / bounds.width;
-    const v = (event.clientY - bounds.top) / bounds.height;
-    let best = 1, choice = null;
-    for (const link of guide.querySelectorAll('[data-stop]')) {
-      const point = mapStops.get(link.dataset.stop);
-      const distance = Math.hypot((u - (point.x + 1) / 2) * 18, (v - (1 - point.y) / 2) * 7.2);
+    const x = event.clientX - bounds.left, y = event.clientY - bounds.top;
+    let best = Math.max(22, bounds.width * .029), choice = null;
+    for (const [link, point] of mapStops) {
+      const distance = Math.hypot(x - point.x * bounds.width, y - point.y * bounds.height);
       if (distance < best) { best = distance; choice = link; }
     }
     return choice;
@@ -2626,23 +2573,17 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   map.addEventListener('pointermove', event => highlightStop(mapLink(event)));
   map.addEventListener('pointerleave', () => highlightStop(null));
   map.addEventListener('click', event => mapLink(event)?.click());
-  const showMill = () => pin(-38,25.5,1);
-  $('#mill').addEventListener('mouseenter', showMill);
-  $('#mill').addEventListener('focus', showMill);
-  $('#mill').addEventListener('mouseleave', locate);
-  $('#mill').addEventListener('blur', locate);
-  $('#mill').addEventListener('click', event => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    guide.close();
-    if (location.hash === '#mill-bridge') route();
-  });
-  $('#guide-open').addEventListener('click', () => {
-    keys.clear();
-    endPress();
-    const pages = $('#districts');
-    pages.replaceChildren();
-    highlightStop(null);
-    drawAtlas();
+  function bindGuide() {
+    for (const mark of marks) {
+      const point = atlas.point(mark.x, mark.z);
+      const stamp = mark.picture;
+      stamp.setAttribute('aria-hidden', 'true');
+      stamp.className = 'map-stop';
+      stamp.style.left = point.x * 100 + '%';
+      stamp.style.top = point.y * 100 + '%';
+      map.insertBefore(stamp, dot);
+    }
+    registerStop($('#mill'), atlas.point(-38,25.5));
     for (const {zone} of [districts[0], districts[2], districts[1]]) {
       const zoneMarks = marks.filter(item => item.zone === zone);
       if (!zoneMarks.length) continue;
@@ -2650,22 +2591,37 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       for (const mark of zoneMarks) {
         const stamp = window.Paintings.painting(mark);
         stamp.setAttribute('aria-hidden', 'true');
-        const caption = el('span', {}, [el('strong', {text: mark.name}),
-          el('small', {text: activities[mark.id] || mark.area})]);
-        const link = el('a', {href: '#' + mark.id, 'data-stop':mark.id}, [stamp, caption]);
-        const pinpoint = () => pin(mark.x, mark.z, mark.group.position.y + mark.tall);
-        link.addEventListener('mouseenter', pinpoint);
-        link.addEventListener('focus', pinpoint);
-        link.addEventListener('mouseleave', locate);
-        link.addEventListener('blur', locate);
-        link.addEventListener('click', visitStop);
-        page.append(link);
+        const link = el('a', {href: '#' + mark.id, 'data-stop': mark.id}, [
+          stamp, el('strong', {text: mark.name}), el('span', {text: 'Visit →'}),
+        ]);
+        registerStop(link, atlas.point(mark.x, mark.z));
+        const entry = el('article', {}, [link, el('small', {text: mark.summary || mark.blurb})]);
+        for (const {label,url} of mark.links || []) entry.append(linkTo(label,url,'guide-link'));
+        page.append(entry);
       }
-      pages.append(page);
+      $('#districts').append(page);
     }
+    new ResizeObserver(() => {
+      if (guide.open) { atlas.draw(); locate(); }
+    }).observe(map);
+  }
+  function openGuide() {
+    keys.clear();
+    endPress();
+    if (!mapStops.size) bindGuide();
+    highlightStop(null);
     guide.showModal();
     guide.scrollTop = 0;
+    atlas.draw();
     locate();
+  }
+  $('#guide-open').addEventListener('click', openGuide);
+  const browse = $('#welcome a');
+  browse.setAttribute('aria-haspopup', 'dialog');
+  browse.addEventListener('click', event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    openGuide();
   });
 
   // Speech follows the game clock so browsing the guide costs no reading time.
@@ -2760,9 +2716,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const copy = el('div', {class: 'speech-copy'}, [
       el('p', {class: 'speech-area', text: speakerName + ' · ' + mark.area + ' · ' + STATUS[mark.status]}),
       el('h2', {text: mark.name}),
+      el('p', {class: 'project-summary', text: mark.summary || ''}),
+      landmarkBody(mark),
       el('p', {class: 'visually-hidden', text}),
       el('p', {class: 'talk-text', 'aria-hidden': 'true'}, [el('span', {class: 'measure', text}), line]),
-      landmarkBody(mark),
     ]);
     talk.replaceChildren(el('article', {class: 'speech'}, [badge, copy]));
     talk.style.setProperty('--plot-color', mark.accent);
@@ -2808,7 +2765,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const word = text.slice(start, end);
     // Lay out the whole word before its first letter appears, so it can't jump to another row.
     const glyphs = Array.from(word);
-    const letterMs = 68;
+    const letterMs = 54;
     const liveWord = el('span', {class: 'speech-word'}, glyphs.map((letter, i) => {
       const glyph = el('span', {class: 'glyph-pop', text: letter});
       glyph.style.animationDelay = i * letterMs + 'ms';
@@ -3771,11 +3728,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const treeCullLim2 = (isMobile ? 56 : 69) ** 2;
   const lampCullLim2 = (isMobile ? 31 : 42) ** 2;
   let lastPropCullX = NaN, lastPropCullZ = NaN;
-  function setAllTownPropsVisible(visible) {
-    for (let i = 0; i < treeNodes.length; i++) treeNodes[i].node.visible = visible;
-    for (let i = 0; i < lampNodes.length; i++) lampNodes[i].node.visible = visible;
-    lastPropCullX = NaN;
-  }
   function cullTownProps(px, pz) {
     if (Number.isFinite(lastPropCullX)) {
       const mx = px - lastPropCullX, mz = pz - lastPropCullZ;
@@ -3857,7 +3809,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     renderer.setDrawingBufferSize(cssW, cssH, density);
   }
   function resize() {
-    if (guide.open) fitPin();
     const size = stage.getBoundingClientRect();
     if (!size.width || !size.height) return;
     cssW = size.width;

@@ -747,8 +747,23 @@ def check_guide(browser):
     page.goto((ROOT / "index.html").as_uri())
     guide = page.locator("#guide")
     book = page.get_by_role("button", name="Projects", exact=True)
+    book.wait_for()
+    # Record before the click handler opens the guide, including any draws it triggers.
+    book.evaluate("button => button.addEventListener('click', () => window.beforeGuide = __play.render.frame, {capture: true})")
     book.tap()
     assert guide.is_visible()
+    assert guide.evaluate("""async dialog => {
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        if (__play.render.frame !== window.beforeGuide) return false;
+        return SITE.landmarks.every(mark => {
+            const article = dialog.querySelector('a[data-stop="' + mark.id + '"]')?.closest('article');
+            if (article?.querySelector('small')?.textContent !== mark.summary) return false;
+            const links = [...article.querySelectorAll('a.guide-link')];
+            return links.length === (mark.links || []).length && links.every((a,i) =>
+                a.getAttribute('href') === mark.links[i].url && a.textContent.includes(mark.links[i].label)
+                && a.target === '_blank' && a.relList.contains('noopener'));
+        });
+    }""")
     assert guide.locator("a canvas").count() == len(PUBLIC_PROJECTS) == page.locator(".mark").count()
     assert guide.evaluate("""dialog => {
         const map = dialog.querySelector('.map'), stops = map.querySelectorAll('.map-stop');
@@ -768,6 +783,10 @@ def check_guide(browser):
     assert not guide.is_visible()
     page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
     assert page.locator("#talk.welcome").is_visible()
+    page.get_by_role("link", name="Browse projects").tap()
+    assert guide.is_visible()
+    assert guide.get_by_role("link", name="see the plain list").get_attribute("href") == "list.html"
+    page.keyboard.press("Escape")
     for project in ("lantern-podcasts", "lantern-podcasts", "beanmap"):
         book.tap()
         guide.locator(f'a[href="#{project}"]').tap()
@@ -1177,6 +1196,9 @@ def check_town(browser, width, height, density, motion):
         assert page.locator("#talk .speech-area").text_content().startswith("Mark · ")
         assert page.locator("#town-announcement").text_content().startswith("Mark at ")
         assert page.locator("#talk h2").inner_text() == page.evaluate("__play.active.name")
+        assert page.locator("#talk .project-summary").inner_text() == page.evaluate("__play.active.summary")
+        assert page.evaluate("""(__play.active.links || []).every(({url}) =>
+            [...document.querySelectorAll('#talk .talk-links a')].some(a => a.getAttribute('href') === url))""")
         assert page.evaluate("__play.active.blurb === document.querySelector('.talk-text .measure').textContent")
         if motion == "reduce":
             assert page.locator(".spoken").inner_text() == page.evaluate("__play.active.blurb")

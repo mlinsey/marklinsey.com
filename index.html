@@ -118,7 +118,16 @@
     .find-speaker { color: #e4d5ae; font: 600 11px/1.3 var(--ui); letter-spacing: .12em; text-transform: uppercase; }
     .speech .speech-area { margin: 0 0 3px; color: #e4d5ae; font: 600 13px/1.3 var(--ui); letter-spacing: .1em; text-transform: uppercase; }
     .speech h2 { padding: 0; margin: 0 0 5px; font: 600 clamp(26px,3vw,34px)/1.08 var(--pixel); letter-spacing: 0; color: #fff1cf; }
-    .speech .talk-text { display: grid; min-height: 2lh; align-content: start; color: #f4efe3; font: 500 clamp(21px, 2.15vw, 26px)/1.28 var(--ui); margin: 0 0 10px; }
+    .speech .project-summary { color: #fff8e6; font: 500 17px/1.32 var(--ui); margin: 0 0 5px; }
+    .speech .talk-text { display: grid; min-height: 2lh; align-content: start; color: #f1e8cb; font: 500 clamp(18px, 1.7vw, 21px)/1.28 var(--ui); margin: 7px 0 0; }
+    @media (min-width: 800px), (orientation: landscape) and (max-height: 420px) {
+      .speech-copy:has(.talk-links a:only-of-type, .talk-note) {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px;
+      }
+      .speech-copy .speech-area, .speech-copy h2 { grid-column: 1; }
+      .speech-copy .project-summary, .speech-copy .talk-text { grid-column: 1 / -1; }
+      .speech-copy .talk-body { grid-column: 2; grid-row: 1 / span 2; }
+    }
     .talk-text > span { grid-area: 1/1; }
     .talk-text .measure { visibility: hidden; }
     .speech-word { display: inline-block; white-space: nowrap; }
@@ -292,21 +301,17 @@
       .speaker { grid-column: 1; grid-row: 1 / span 2; align-self: center; margin: 0; }
       .speech .speech-area, .speech h2 { grid-column: 2 / -1; margin: 0; }
       .speech .speech-area { font-size: 11px; }
-      .speech .talk-text, .talk-body { grid-column: 1 / -1; }
-      .speech .talk-text { font-size: 20px; line-height: 1.27; margin: 5px 0; }
+      .speech .project-summary, .speech .talk-text, .talk-body { grid-column: 1 / -1; }
+      .speech .project-summary { margin: 4px 0 0; font-size: 16px; }
+      .speech .talk-text { font-size: 18px; line-height: 1.27; margin: 5px 0 0; }
     }
     @media (orientation: landscape) and (max-height: 420px) {
       .talk { --portrait-size: 58px; width: calc(100% - 16px); max-height: 54%; }
       .speech { gap: 12px; padding: 9px 14px; border-radius: 16px; }
       .speech .speech-area { font-size: 11px; }
       .speech h2 { font-size: 24px; margin-bottom: 3px; }
-      .speech .talk-text { font-size: 19px; line-height: 1.22; margin-bottom: 4px; }
-      .speech-copy:has(.talk-links a:only-of-type, .talk-note) {
-        display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px;
-      }
-      .speech-copy .speech-area, .speech-copy h2 { grid-column: 1; }
-      .speech-copy .talk-text { grid-column: 1 / -1; grid-row: 3; }
-      .speech-copy .talk-body { grid-column: 2; grid-row: 1 / span 2; }
+      .speech .project-summary { font-size: 15px; margin: 2px 0 0; }
+      .speech .talk-text { font-size: 16px; line-height: 1.22; margin-top: 4px; }
       .speech-copy .talk-links .btn { padding: 7px 9px; font-size: 14px; }
       .tour-cta { min-height: 32px; padding: 5px 11px; font-size: 13px; }
       .top-toggles { top: 52px; right: 8px; gap: 5px; }
@@ -481,7 +486,7 @@
   <dialog id="guide" aria-labelledby="guide-title">
     <form method="dialog"><h2 id="guide-title">Tsuki’s town guide</h2><button autofocus>Close</button></form>
     <div class="map"><canvas id="atlas" width="0" aria-hidden="true"></canvas><span id="pin"></span></div>
-    <p>Pick a project on the map or in the list. <a id="mill" data-stop="mill-bridge" href="#mill-bridge">Visit Mill Bridge</a>.</p>
+    <p>Pick a painting to take Tsuki there. <a id="mill" data-stop="mill-bridge" href="#mill-bridge">Visit Mill Bridge</a> or <a href="list.html">see the plain list</a>.</p>
     <div id="districts"></div>
   </dialog>
   <script src="js/vendor/three.min.js"></script>
@@ -512,6 +517,7 @@
   <script src="js/tsuki-highlands.js"></script>
   <script src="js/tsuki-rocks.js"></script>
   <script src="js/tsuki-sound.js"></script>
+  <script src="js/tsuki-atlas.js"></script>
   <script src="js/tsuki.js"></script>
 </body>
 </html>
