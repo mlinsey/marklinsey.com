@@ -187,21 +187,27 @@ window.TsukiWakeWildlife = function (arch) {
   flock.name = 'Gate pigeons';
   const pigeon = new T.Group();
   const blue = '#354763', pearl = '#e2ecff';
-  S(pigeon,pearl,.125,0,0,0,1,1.1,1.67);
-  S(pigeon,blue,.104,0,.105,.135);
-  S(pigeon,'#ef953c',.04,0,.10,.243,1,.72,1.7);
-  S(pigeon,blue,.094,0,.018,-.207,1,.29,1.7);
+  const down = new T.SphereGeometry(1,8,5);
+  function plumagePart(parent,color,r,x,y,z,sx=1,sy=1,sz=1) {
+    const part = add(parent, down, mat(color), x,y,z);
+    part.scale.set(r*sx,r*sy,r*sz);
+    part.castShadow = false;
+    return part;
+  }
+  plumagePart(pigeon,pearl,.125,0,0,0,1,1.1,1.67);
+  plumagePart(pigeon,blue,.104,0,.105,.135);
+  plumagePart(pigeon,'#ef953c',.04,0,.10,.243,1,.72,1.7);
+  plumagePart(pigeon,blue,.094,0,.018,-.207,1,.29,1.7);
   for (const s of [-1,1]) {
-    S(pigeon,ink,.021,s*.081,.132,.183);
-    S(pigeon,'#cf6945',.029,s*.047,-.138,.01,1,1,1.7);
+    plumagePart(pigeon,ink,.021,s*.081,.132,.183);
+    plumagePart(pigeon,'#cf6945',.029,s*.047,-.138,.01,1,1,1.7);
     const wing = G(pigeon,s*.09,.05,.04);
-    S(wing,pearl,.13,s*.17,0,-.04,1.7,.26,1.06);
+    plumagePart(wing,pearl,.13,s*.17,0,-.04,1.7,.26,1.06);
     for (let j = 0; j < 3; j++) {
-      S(wing,blue,.061,s*(.405 - j*.05),0,-.05-j*.067,2.37,.37,1).rotation.y = s*.32;
+      plumagePart(wing,blue,.061,s*(.405 - j*.05),0,-.05-j*.067,2.37,.37,1).rotation.y = s*.32;
     }
   }
   // At this scale each wing and body needs just one paint pass.
-  pigeon.traverse(part => { part.castShadow = false; });
   batchScenery(pigeon);
 
   // Pose one template along six flight paths. Three instanced draws keep

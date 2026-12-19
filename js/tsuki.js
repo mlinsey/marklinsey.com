@@ -1227,6 +1227,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     paving.count = count;
     paving.receiveShadow = true;
+    K.instanceBatch(paving);
     scene.add(paving);
   }
 
@@ -1373,7 +1374,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     // Single pooled InstancedMesh for jet droplets, lower-basin splash droplets, and heron spout drops.
     const dropletCount = 56;
     const dropletMat = new T.MeshBasicMaterial({ color: '#ddf7ff', transparent: true, opacity: 0.9, depthWrite: false });
-    const droplets = new T.InstancedMesh(new T.IcosahedronGeometry(0.055, 1), dropletMat, dropletCount);
+    const droplets = new T.InstancedMesh(new T.IcosahedronGeometry(.055), dropletMat, dropletCount);
+    droplets.geometry.boundingSphere = new T.Sphere(new T.Vector3(0, 1.6, 0), 3.4);
+    droplets.frustumCulled = true;
     droplets.castShadow = false;
     droplets.receiveShadow = false;
     droplets.raycast = () => {};
@@ -1649,7 +1652,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     !marks.some(m => plots.contains(m, x, z, pad + 2.5)) && !rocks.covers(x, z, Math.max(0.8, pad + 1.2)) && toPath(x, z) > 3 + pad && !(z > 13 && Math.abs(x) < 9) &&
     !(x > 0 && x < WORK.x && Math.abs(z - (25.5 + x * (WORK.z - 25.5) / WORK.x)) < 4.5 + pad);
   const crowns = [];
-  const treeNodes = [];
+  const treeNodes = [], smallProps = [];
   function tree(x, z, s, amber) {
     const g = site(x, z, rand() * 6);
     // Seat roots slightly below the hillside surface so trunks never show gaps on slopes.
@@ -1678,6 +1681,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       // Keep the bench and its adjacent planter clear of house foundations.
       if (solids.some(s => Math.hypot(s.x - district.x - 15.1, s.z - z - 13.3) < s.r + 2)) continue;
       const green = site(district.x + 14, z + 13.3);
+      smallProps.push(green);
       bench(green, 0, 0, -0.6);
       const box = planter(green, 2.2, 0);
       box.position.y = height(green.position.x + 2.2, green.position.z) - green.position.y;
@@ -1898,7 +1902,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   signboard('Duck Pond', .5, 37.25, Math.PI, {place: {x:POND.x, z:POND.z + 4.5, yaw:0}});
   signboard('Mill Bridge', -24, 28.5, Math.PI, {place: {x:-29, z:25.5, yaw:-2.07}});
   // Street lamps and planters along the lanes.
-  const lampNodes = [];
   for (const [ax, az, bx, bz] of PATHS) {
     const length = Math.hypot(bx - ax, bz - az);
     for (let d = 5; d < length - 3; d += 12) {
@@ -1912,7 +1915,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
                      z - (entrance.z + 11 * Math.cos(entrance.heading))) < 3.5) continue;
       const lg = site(x, z);
       lamp(lg, 0, 0, 2.8);
-      lampNodes.push({ node: lg, x, z });
+      smallProps.push(lg);
       solids.push({ x, z, r: 0.3 });
     }
   }
@@ -3735,7 +3738,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     sun.target.position.set(shadowX, groundY, shadowZ);
   }
   const treeCullLim2 = (isMobile ? 56 : 69) ** 2;
-  const lampCullLim2 = (isMobile ? 31 : 42) ** 2;
+  const smallPropLimit2 = (isMobile ? 31 : 42) ** 2;
   let lastPropCullX = NaN, lastPropCullZ = NaN;
   function cullTownProps(px, pz) {
     if (Number.isFinite(lastPropCullX)) {
@@ -3753,10 +3756,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       const dx = t.x - px, dz = t.z - pz;
       t.node.visible = (dx * dx + dz * dz) <= treeCullLim2;
     }
-    for (let i = 0; i < lampNodes.length; i++) {
-      const l = lampNodes[i];
-      const dx = l.x - px, dz = l.z - pz;
-      l.node.visible = (dx * dx + dz * dz) <= lampCullLim2;
+    for (const node of smallProps) {
+      const {x,z} = node.position;
+      node.visible = (x - px) ** 2 + (z - pz) ** 2 <= smallPropLimit2;
+    }
+    for (const {x,z,node} of FACTS) {
+      const near = (x - px) ** 2 + (z - pz) ** 2 <= smallPropLimit2;
+      for (const part of node.children) part.visible = near;
     }
   }
   function draw(dt) {

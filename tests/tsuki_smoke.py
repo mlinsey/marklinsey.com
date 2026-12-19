@@ -373,8 +373,8 @@ def check_opening_budget(browser, mobile):
         __play.render.triangles, document.querySelector('#scene').width / innerWidth]""")
     assert 9.9 < fps < 10.1
     assert 1 <= density < (1.5 if mobile else 2)
-    assert calls < (325 if mobile else 460), calls
-    assert triangles < (580_000 if mobile else 750_000), triangles
+    assert calls < (195 if mobile else 345), calls
+    assert triangles < (275_000 if mobile else 450_000), triangles
     assert page.evaluate("""() => __play.marks.every(m => m.zone === 'lawn' || (
         m.prepare && m.facade.visible && !m.group.visible && m.facade.geometry.attributes.position.count > 0
     ))""")

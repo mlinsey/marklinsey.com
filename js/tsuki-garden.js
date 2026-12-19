@@ -993,6 +993,8 @@ window.TsukiGarden = (() => {
       }
     }
     batchScenery(garlands);
+    // The fixed ropes span all three districts in town coordinates.
+    for (const node of garlands.children) if (node.material?.isMeshToonMaterial) Kit.surfaceBatch(node.geometry);
     lanterns(garlands, hooks);
     anim(t => spinners.forEach((wheel,i) => { wheel.rotation.z = t * (1.4 + i * .12) + Math.sin(t * 2.2 + i) * .26; }));
   }
