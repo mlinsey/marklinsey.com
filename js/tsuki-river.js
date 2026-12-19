@@ -348,6 +348,7 @@ window.MillBrook = (() => {
     brook.castShadow = false;
     brook.receiveShadow = true;
     brook.name = 'Mill Brook';
+    Kit.surfaceBatch(surface);
     Kit.anim(t => { brookTime.value = t; });
 
     // The spring falls between basalt columns into the head of the brook.
@@ -374,6 +375,7 @@ window.MillBrook = (() => {
       for (let j = 0; j < 3; j++) S(foam, j ? '#ddf6e6' : '#9de2d3', .25 + random() * .3, x * 1.4, 0, random() * 1.2, 1, .85, 1.4);
     }
     batchScenery(banks);
+    for (const stones of banks.children) Kit.surfaceBatch(stones.geometry);
     batchScenery(foam);
     Kit.anim(t => { foam.scale.y = 1 + Math.sin(t * 6) * .18; });
     // Cut away the near railing if it crosses the sightline to Tsuki.

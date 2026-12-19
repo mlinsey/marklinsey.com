@@ -139,6 +139,7 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
     }
   );
   const mountains = add(group, geometry(true), mtnMat);
+  window.Kit.surfaceBatch(mountains.geometry);
   mountains.name = 'Snowline';
   mountains.castShadow = mountains.receiveShadow = false;
 
@@ -210,6 +211,7 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
   // Keep the tree line softly readable in the warm horizon haze from across the valley.
   const mat = toon({ vertexColors: true, fogScale: 0.77, rim: 0.65, cloudShadow: 0.45 });
   const bluffs = add(group, geometry(), mat);
+  window.Kit.surfaceBatch(bluffs.geometry);
   bluffs.name = 'Ledges';
   bluffs.castShadow = bluffs.receiveShadow = false;
 
@@ -279,24 +281,5 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
   trees.receiveShadow = !window.Kit.isMobile;
   group.add(trees);
 
-  // The forest wraps all the way around the map. Only submit the side in
-  // view. A bounding sphere includes the crown even when the foot is hidden.
-  const instances = trees.instanceMatrix.array.slice(), tints = trees.instanceColor.array.slice();
-  const boundsList = pines.map(([x,y,z,h]) => new T.Sphere(new T.Vector3(x,y+h*.5,z),h*.58));
-  const selected = new Int32Array(pines.length);
-  return frustum => {
-    let count = 0, changed = false;
-    for (let i = 0; i < pines.length; i++) {
-      if (!frustum.intersectsSphere(boundsList[i])) continue;
-      if (selected[count] !== i) {
-        selected[count] = i;
-        trees.instanceMatrix.array.set(instances.subarray(i*16,i*16+16), count*16);
-        trees.instanceColor.array.set(tints.subarray(i*3,i*3+3), count*3);
-        changed = true;
-      }
-      count++;
-    }
-    trees.count = count;
-    if (changed) trees.instanceColor.needsUpdate = trees.instanceMatrix.needsUpdate = true;
-  };
+  window.Kit.instanceBatch(trees);
 };

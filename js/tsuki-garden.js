@@ -491,17 +491,14 @@ window.TsukiGarden = (() => {
   // Keep one draw per species. Fade to the painted turf before dropping a
   // plant from the batch so a whole flower bed never pops out as Tsuki moves.
   const reach = window.Kit.isMobile ? 14 : 20;
-  const beds = [];
-  let lastX = Infinity, lastZ = Infinity;
   function plantBed(scene, geometry, material, matrices, count, name) {
     if (!count) return;
     const mesh = new T.InstancedMesh(geometry, material, count);
     mesh.name = name;
     mesh.receiveShadow = true;
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.raycast = () => {};
     scene.add(mesh);
-    beds.push({mesh, matrices, count});
+    window.Kit.instanceBatch(mesh, matrices, reach);
   }
   function fadePlants(shader) {
     shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
@@ -509,29 +506,6 @@ window.TsukiGarden = (() => {
       #include <project_vertex>
     `);
   }
-  function cullFoliage(x, z) {
-    if ((x - lastX) ** 2 + (z - lastZ) ** 2 < 4) return;
-    lastX = x;
-    lastZ = z;
-    // Two extra metres cover the travel between updates.
-    const limit = (reach + 2) ** 2;
-    for (const {mesh, matrices, count} of beds) {
-      const buffer = mesh.instanceMatrix;
-      let end = 0;
-      for (let i = 0; i < count * 16; i += 16) {
-        const dx = matrices[i + 12] - x, dz = matrices[i + 14] - z;
-        if (dx * dx + dz * dz > limit) continue;
-        for (let k = 0; k < 16; k++) buffer.array[end++] = matrices[i + k];
-      }
-      mesh.count = end / 16;
-      mesh.visible = end > 0;
-      if (end) {
-        buffer.updateRange.count = end;
-        buffer.needsUpdate = true;
-      }
-    }
-  }
-
   // Build a rosette, a spire of blue flowers or a single cupped bloom. Local
   // +Z is the sunward side, so we can turn the faces toward the path.
   function borderPlant(kind) {
@@ -1657,5 +1631,5 @@ window.TsukiGarden = (() => {
     };
   }
 
-  return { plantGeometry, plantMaterial, bindFoliageTrample, plantBed, cullFoliage, crown, borders, paperLantern, festival, drift, meadowStalks, fireflies, trample, trampleBurst, trampleState };
+  return { plantGeometry, plantMaterial, bindFoliageTrample, plantBed, crown, borders, paperLantern, festival, drift, meadowStalks, fireflies, trample, trampleBurst, trampleState };
 })();

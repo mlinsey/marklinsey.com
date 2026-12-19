@@ -15,6 +15,101 @@ window.Kit = (() => {
   const anim = (fn) => ticks.push(fn);
   const solids = []; // { x, z, r, tall } circles nobody can walk into
 
+  // Town-wide terrain and plants are batched in world coordinates. Keep
+  // their small draw count while submitting only the pieces in the camera.
+  const batches = [], lastView = new T.Matrix4();
+  function frameBatches(frustum, view) {
+    if (lastView.equals(view)) return;
+    lastView.copy(view);
+    for (const update of batches) update(frustum);
+  }
+
+  function instanceBatch(mesh, matrices = mesh.instanceMatrix.array.slice(), reach = Infinity) {
+    const {instanceMatrix, instanceColor, count} = mesh;
+    const colors = instanceColor?.array.slice();
+    const selected = new Uint32Array(count);
+    const limit = reach * reach;
+    const plant = Number.isFinite(reach);
+    const radius = new T.Sphere();
+    const matrix = new T.Matrix4();
+    if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+    instanceMatrix.setUsage(T.DynamicDrawUsage);
+    instanceColor?.setUsage(T.DynamicDrawUsage);
+    batches.push(frustum => {
+      let end = 0, changed = false;
+      for (let i = 0; i < count; i++) {
+        const k = 16*i, x = matrices[k+12], z = matrices[k+14];
+        const distance = (x - playerPos.x) ** 2 + (z - playerPos.z) ** 2;
+        if (distance > limit) continue;
+        // Preserve nearby offscreen shadows. Allow flowers to sway across
+        // the screen edge and keep the full height of each tree crown.
+        if (!mesh.castShadow || distance > 16 ** 2) {
+          radius.copy(mesh.geometry.boundingSphere).applyMatrix4(matrix.fromArray(matrices,k));
+          if (plant) radius.radius += .26;
+          if (!frustum.intersectsSphere(radius)) continue;
+        }
+        if (selected[end] !== i + 1) {
+          selected[end] = i + 1;
+          for (let j = 0; j < 16; j++) instanceMatrix.array[16*end+j] = matrices[k+j];
+          if (colors) for (let j = 0; j < 3; j++) instanceColor.array[3*end+j] = colors[3*i+j];
+          changed = true;
+        }
+        end++;
+      }
+      mesh.count = end;
+      mesh.visible = end > 0;
+      if (changed) for (const attr of [instanceMatrix, instanceColor]) {
+        if (!attr) continue;
+        attr.updateRange.count = end * attr.itemSize;
+        attr.needsUpdate = true;
+      }
+    });
+  }
+
+  // Consecutive triangles on a stream or ridge are neighbours. For the
+  // ground grid reuse its square raycast tiles instead of long strips.
+  function surfaceBatch(geo, tiles = null) {
+    const pos = geo.attributes.position;
+    const size = geo.index ? geo.index.count : pos.count;
+    const ArrayType = pos.count > 65535 ? Uint32Array : Uint16Array;
+    if (!tiles) {
+      tiles = [];
+      const point = new T.Vector3();
+      const chunk = 192 * 3;
+      for (let start = 0; start < size; start += chunk) {
+        const bounds = new T.Box3();
+        const indices = new ArrayType(Math.min(chunk, size - start));
+        for (let i = 0; i < indices.length; i++) {
+          indices[i] = geo.index ? geo.index.getX(start+i) : start+i;
+          bounds.expandByPoint(point.fromBufferAttribute(pos, indices[i]));
+        }
+        tiles.push({bounds: bounds.expandByScalar(.25), indices});
+      }
+    }
+    const visible = new T.BufferAttribute(new ArrayType(size), 1).setUsage(T.DynamicDrawUsage);
+    geo.setIndex(visible);
+    batches.push(frustum => {
+      let changed = false;
+      for (const tile of tiles) {
+        const inView = frustum.intersectsBox(tile.bounds);
+        if (tile.inView !== inView) changed = true;
+        tile.inView = inView;
+      }
+      if (!changed) return;
+      let end = 0;
+      for (const tile of tiles) {
+        if (!tile.inView) continue;
+        visible.array.set(tile.indices, end);
+        end += tile.indices.length;
+      }
+      geo.setDrawRange(0, end);
+      if (end) {
+        visible.updateRange.count = end;
+        visible.needsUpdate = true;
+      }
+    });
+  }
+
   // ---------- materials ----------
 
   const cache = new Map();
@@ -994,5 +1089,5 @@ window.Kit = (() => {
     group.parent.add(facade);
     return facade;
   }
-  return { T, isMobile, playerPos, bulbs, batchScenery, distantBuilding, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
+  return { T, isMobile, playerPos, instanceBatch, surfaceBatch, frameBatches, bulbs, batchScenery, distantBuilding, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
 })();

@@ -803,7 +803,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     return Math.sqrt(bestSq);
   };
-  let pickTerrain, showTerrain;
+  let pickTerrain;
   let terrainGridHeight = terrain;
   let terrainGridNormal = (x, z, out) => out.set(
     terrain(x - 0.35, z) - terrain(x + 0.35, z), 0.7,
@@ -1069,8 +1069,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       }
     }
     const indices = geo.index.array, hit = new T.Vector3(), nearest = new T.Vector3();
-    const visible = new T.BufferAttribute(new indices.constructor(indices.length), 1).setUsage(T.DynamicDrawUsage);
-    geo.setIndex(visible);
     for (const tile of tiles) {
       const width = (tile.endX - tile.x) * 6;
       tile.indices = new indices.constructor(width * (tile.endZ - tile.z));
@@ -1079,26 +1077,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         tile.indices.set(indices.subarray(start, start + width), (row - tile.z) * width);
       }
     }
-    showTerrain = frustum => {
-      let changed = false;
-      for (const tile of tiles) {
-        const inView = frustum.intersectsBox(tile.bounds);
-        if (tile.inView !== inView) changed = true;
-        tile.inView = inView;
-      }
-      if (!changed) return;
-      let end = 0;
-      for (const tile of tiles) {
-        if (!tile.inView) continue;
-        visible.array.set(tile.indices, end);
-        end += tile.indices.length;
-      }
-      geo.setDrawRange(0, end);
-      if (end) {
-        visible.updateRange.count = end;
-        visible.needsUpdate = true;
-      }
-    };
+    K.surfaceBatch(geo, tiles);
     pickTerrain = raycaster => {
       const {ray, near, far} = raycaster;
       let best = Infinity;
@@ -2929,7 +2908,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   // ---------- getting about ----------
 
-  const showSpruces = window.buildHighlands(scene, fastHeight, edge, EDGE,
+  window.buildHighlands(scene, fastHeight, edge, EDGE,
     (x,z) => toPath(x,z) < 2.5 || Math.abs(townEdge(x,z) - 1) < .04);
   const MAX_WALK_STEP = 0.14;
   const MAX_CLIMB_STEP = 0.72;
@@ -3823,7 +3802,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     K.playerPos.set(player.x, player.y, player.z);
     cullTownProps(player.x, player.z);
     arch.visible = player.x ** 2 + (player.z - entrance.z) ** 2 < 72 ** 2;
-    window.TsukiGarden.cullFoliage(player.x, player.z);
     updateMood(dt);
     walkFeedback.update(dt);
     pawPuffs.update(dt);
@@ -3849,7 +3827,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (meadowStalks && typeof meadowStalks.update === 'function') meadowStalks.update(animTime, tsukiPos);
     if (fireflies && typeof fireflies.update === 'function') fireflies.update(clock, ATMO.uDusk.value, reducedMotion);
     if (window.Town && typeof window.Town.update === 'function') window.Town.update(animTime, dt);
-    wakeWildlife(wakePose);
+    wakeWildlife(wakePose, animTime);
     village.update(wakePose, animTime);
     wakeBakery(wakePose);
     swimDucks(dt);
@@ -3859,8 +3837,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     stage.classList.toggle('at-gate', greeting || (!!target?.tour && wakePose < 5.5));
     frameCamera(dt);
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    showTerrain(frustum);
-    showSpruces(frustum);
+    K.frameBatches(frustum, viewProjection);
     updateThought();
     placeButtons();
     updateWalkHover();

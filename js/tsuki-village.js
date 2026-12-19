@@ -120,7 +120,15 @@ window.TsukiVillage = function (scene, terrain, reserved) {
   for (const [i,z] of [-26,-20,-14,-8,-2,4,10,16].entries())
     house(-93+.55*sin(i),z,1.41+.18*sin(i),1+i%2,i);
 
-  for (const row of rows.values()) batchScenery(row, undefined, true);
+  // Window boxes and individual tiles are only a few pixels across on
+  // the far side of the valley. Keep the painted silhouette and shutters.
+  const streets = [];
+  for (const row of rows.values()) {
+    const skyline = K.distantBuilding(row);
+    skyline.geometry.computeBoundingSphere();
+    streets.push({row, skyline, center: skyline.geometry.boundingSphere.center});
+    batchScenery(row, undefined, true);
+  }
 
   // Leave open sky between the clock and the cascade behind Tsuki’s ears.
   const tower = G(root,39.2,-2.75,15.3,-1.43);
@@ -142,7 +150,7 @@ window.TsukiVillage = function (scene, terrain, reserved) {
     for (const [angle,len] of [[-.58,.98],[2.05,.75]])
       B(face,glass,.15,len,.08,-sin(angle)*len/2,cos(angle)*len/2,2.39).rotation.z=angle;
     for (const side of sides) B(face,glass,.66,1.9,.12,side*.66,-3.43,2.07);
-    batchScenery(face);
+    for (const part of face.children.slice()) tower.attach(part);
   }
   N(tower,'#206366',3.8,3,0,17.5,0);
   C(tower,'#ffc765',.82,.95,1.45,0,19.4,0);
@@ -234,6 +242,12 @@ window.TsukiVillage = function (scene, terrain, reserved) {
   const lastShutter = Math.max(...shutters.map(s => s.delay + .55));
   let last;
   function update(elapsed,time) {
+    const detail = K.isMobile ? 44 : 58;
+    for (const {row, skyline, center} of streets) {
+      const d = (center.x - K.playerPos.x) ** 2 + (center.z - K.playerPos.z) ** 2;
+      row.visible = d < detail * detail;
+      skyline.visible = !row.visible;
+    }
     const opening = Math.min(lastShutter,elapsed);
     if (opening !== last) {
       shutters.forEach(({g,x,y,hinge,delay},i)=>{

@@ -200,26 +200,44 @@ window.TsukiWakeWildlife = function (arch) {
       S(wing,blue,.061,s*(.405 - j*.05),0,-.05-j*.067,2.37,.37,1).rotation.y = s*.32;
     }
   }
+  // At this scale each wing and body needs just one paint pass.
+  pigeon.traverse(part => { part.castShadow = false; });
   batchScenery(pigeon);
 
+  // Pose one template along six flight paths. Three instanced draws keep
+  // the separate wing hinges, including when the birds bank on takeoff.
+  const wings = pigeon.children.filter(child => child.isGroup);
   const birds = [];
   for (const side of [-1,1]) {
     for (const [x,delay] of [[1.38,0],[2.24,.19],[3.06,.08]]) {
-      const bird = pigeon.clone();
-      const wings = bird.children.filter(child => child.isGroup);
-      flock.add(bird);
       const ridge = 5.85 + .94 * (1-x/3.65)**1.5;
       const path = new T.CatmullRomCurve3([
         [x,ridge,.09], [x,ridge-.18,1.22], [x+.14,2.55+1.09*(x-1.38),3.8],
         [x+2.47,1.67+x,5.75], [x+7,6,6], [x+15,10,3],
       ].map(([a,b,c]) => new T.Vector3(side*a,b+.14,c)));
-      birds.push({bird, path, wings, side, delay:delay + (side > 0 ? .09 : 0)});
+      birds.push({path, side, delay:delay + (side > 0 ? .09 : 0)});
     }
   }
+  const plumage = [];
+  pigeon.traverse(part => {
+    if (!part.isMesh) return;
+    const copies = new T.InstancedMesh(part.geometry, part.material, birds.length);
+    flock.add(copies);
+    plumage.push({part, copies});
+  });
   const direction = new T.Vector3();
   let last;
-  return function wake(elapsed) {
+  return function wake(elapsed, time) {
+    const idle = elapsed < 0;
     elapsed = T.MathUtils.clamp(elapsed,0,2.15);
+    if (idle) {
+      // She watches the swallowtail, flicking the tip of her tail.
+      head.rotation.y = .26 * Math.sin(time*1.4);
+      head.rotation.z = .14 * Math.sin(time*1.4 - .7);
+      tail.rotation.x = .22 * Math.sin(time*2.7);
+    } else {
+      head.rotation.y = head.rotation.z = tail.rotation.x = 0;
+    }
     if (elapsed === last) return;
     last = elapsed;
     cat.visible = elapsed < 1.13;
@@ -236,13 +254,13 @@ window.TsukiWakeWildlife = function (arch) {
     }
     flock.visible = elapsed < 2.15;
     if (!flock.visible) return;
-    for (const {bird, path, wings, side, delay} of birds) {
+    for (const [index, {path, side, delay}] of birds.entries()) {
       const t = Math.max(0,elapsed-delay);
       const u = Math.min(1,t/1.8);
-      path.getPoint(u,bird.position);
+      path.getPoint(u,pigeon.position);
       path.getTangent(u,direction);
       const spread = smoothstep(t,0,.13);
-      bird.rotation.set(-Math.asin(direction.y)*spread, Math.atan2(direction.x,direction.z),
+      pigeon.rotation.set(-Math.asin(direction.y)*spread, Math.atan2(direction.x,direction.z),
         -side*.55*Math.sin(Math.PI*u),'YXZ');
       const lift = spread*(.19 + Math.sin(t*28)*.92);
       for (const [i,wing] of wings.entries()) {
@@ -250,6 +268,9 @@ window.TsukiWakeWildlife = function (arch) {
         wing.rotation.set(0,sign*(1-spread)*1.34,sign*lift,'YZX');
         wing.scale.x = .50 + spread*.50;
       }
+      pigeon.updateMatrixWorld(true);
+      for (const {part, copies} of plumage) copies.setMatrixAt(index,part.matrixWorld);
     }
+    for (const {copies} of plumage) copies.instanceMatrix.needsUpdate = true;
   };
 };

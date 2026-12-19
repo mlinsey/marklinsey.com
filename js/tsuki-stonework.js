@@ -338,6 +338,7 @@ window.TsukiStonework = (() => {
     timber.count = used;
     timber.castShadow = !K.isMobile;
     timber.receiveShadow = true;
+    K.instanceBatch(timber);
     scene.add(timber);
     return verge;
   }
