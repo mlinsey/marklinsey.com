@@ -2420,7 +2420,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   let thoughtUntil = 0;
   const thoughtCooldowns = new Map();
   const COURTYARD_THOUGHTS = {
-    ownthread: 'Needs treat pockets!',
+    ownthread: 'I hope those clothes aren’t for me',
     'lantern-reader': 'More tree news!',
     'lantern-podcasts': '10-min morning briefing!',
     beanmap: 'Smells like espresso… breakfast?!',

@@ -1175,6 +1175,31 @@ def check_town(browser, width, height, density, motion):
     assert not errors, errors
 
 
+def check_ownthread_thoughts(browser):
+    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    page.goto((ROOT / "index.html").as_uri() + "#ownthread")
+    page.wait_for_function("window.__play?.active?.id === 'ownthread'")
+    # Direct links skip the arrival thought. Leave and walk back into the yard.
+    spot = page.evaluate("({x: __play.player.x, z: __play.player.z})")
+    page.evaluate("Object.assign(__play.player, {x: 0, z: 21})")
+    page.wait_for_function("!__play.active")
+    page.evaluate("spot => Object.assign(__play.player, spot)", spot)
+    bubble = page.locator(".tsuki-thought-text")
+    bubble.wait_for(timeout=5000)
+    # The first tap advances from jade to coral, then the parka, then jade again.
+    for index, expected in enumerate([
+        "I hope those clothes aren’t for me",
+        "No Dad, I don’t want to wear clothes",
+        "Is that a ball in the pocket??",
+        "That one looks a lot prettier, it’s probably mom’s",
+    ]):
+        if index:
+            page.evaluate("__play.interactExhibit()")
+        assert bubble.is_visible() and bubble.text_content() == expected
+        assert bubble.evaluate("el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight")
+    page.close()
+
+
 def check_courtyards(browser):
     page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     errors = []
@@ -1959,6 +1984,8 @@ if __name__ == "__main__":
             assert extra.locator("#talk h2").inner_text() == "Guest"
             assert extra.locator(".measure").text_content() == "New project."
             assert not errors, errors
+        with launch() as browser:
+            check_ownthread_thoughts(browser)
         with launch() as browser:
             check_courtyards(browser)
         with launch() as browser:

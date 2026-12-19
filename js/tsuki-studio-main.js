@@ -544,17 +544,17 @@
     // Dedicated uncached materials for cycling bespoke coat styles without mutating Kit.mat().
     const styles=[
       {
-        label:'Jade Wool', thought:'No coats—floor laundry is comfier!',
+        label:'Jade Wool', thought:'That one looks a lot prettier, it’s probably mom’s',
         coat:'#2c6a61', trim:'#e0b356', lapel:'#e6c273', cuff:'#1e423d', btn:'#f0c45d',
         pocket:'#265c54', flap:'#317369', stitch:'#f0cb78',
       },
       {
-        label:'Coral Quilted', thought:'I hate clothes… drop it on the floor!',
+        label:'Coral Quilted', thought:'No Dad, I don’t want to wear clothes',
         coat:'#d45c42', trim:'#fff1cf', lapel:'#fff4d8', cuff:'#8f3728', btn:'#fff4d8',
         pocket:'#bd4c36', flap:'#e06e54', stitch:'#fff0c9',
       },
       {
-        label:'Treat-Pocket Parka', thought:'Treat pockets!! Okay, maybe!',
+        label:'Treat-Pocket Parka', thought:'Is that a ball in the pocket??',
         coat:'#c98f3b', trim:'#f6d992', lapel:'#f4dfb0', cuff:'#7d5223', btn:'#e8b64c',
         pocket:'#b0782c', flap:'#d9a14c', stitch:'#fff2cc',
       },
