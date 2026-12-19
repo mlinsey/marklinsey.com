@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageStat
 
 from playwright.sync_api import sync_playwright
 
@@ -355,6 +355,39 @@ def check_welcome(browser, motion):
     page.evaluate("location.hash = 'crossboard'")
     page.wait_for_function("__play.active?.id === 'crossboard'")
     assert page.locator("#talk h2").inner_text() == "Crossboard"
+
+
+def check_opening_still(browser, width, height, source):
+    touch = width < height or height < 450
+    page = browser.new_page(viewport={"width": width, "height": height}, is_mobile=touch, has_touch=touch)
+    requested = []
+    page.on("request", lambda request: requested.append(Path(urlsplit(request.url).path).name))
+    page.route("https://**/*", lambda route: route.abort())
+    # Hold the game at the loading screen, then draw exactly the first frame.
+    page.route("**/js/tsuki.js", lambda route: route.fulfill(body="", content_type="application/javascript"))
+    page.add_init_script("""const raf = requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = cb => cb.name === 'frame' ? 1 : raf(cb);""")
+    page.goto((ROOT / "index.html").as_uri())
+    page.evaluate("document.fonts.ready")
+    page.locator("#gate-art img").evaluate("img => img.decode()")
+    assert [name for name in requested if name.startswith("gate-")] == [f"gate-{source}.webp"]
+    assert page.locator("#welcome").is_visible() and page.locator("#tour-cta").is_hidden()
+    for name, href in (("Projects", "list.html"), ("CV", "cv.html"), ("Contact Mark", "contact.html")):
+        link = page.get_by_role("link", name=name, exact=True)
+        assert link.is_visible() and link.get_attribute("href") == href
+    welcome = page.locator("#welcome").bounding_box()
+    clip = {"x": 0, "y": 52, "width": width, "height": welcome["y"] - 56}
+    still = Image.open(BytesIO(page.screenshot(clip=clip)))
+    page.locator("#quick-projects").focus()
+    page.add_script_tag(content=(ROOT / "js/tsuki.js").read_text())
+    page.wait_for_function("window.__play?.actor && !document.querySelector('#gate-art')")
+    assert page.locator("#guide-open").evaluate("b => document.activeElement === b")
+    assert page.locator("#tour-cta").is_visible()
+    assert page.locator("#welcome").bounding_box() == welcome
+    live = Image.open(BytesIO(page.screenshot(clip=clip)))
+    # Allow compression, GPU shading and pixel rounding, but catch a bad crop.
+    diff = ImageChops.difference(still, live).convert("L")
+    assert ImageStat.Stat(diff).mean[0] < 17, (width, height, ImageStat.Stat(diff).mean[0])
 
 
 def check_opening_budget(browser, mobile):
@@ -2043,6 +2076,9 @@ if __name__ == "__main__":
             # Playwright turns Chrome's sandbox off unless asked; these pages run in Mark's own Chrome.
             return playwright.chromium.launch(channel="chrome", chromium_sandbox=True, **options)
 
+        for view in [(1280, 800, "desktop"), (320, 568, "phone"), (768, 1024, "tablet"), (568, 240, "wide")]:
+            with launch() as browser:
+                check_opening_still(browser, *view)
         for mobile in (False, True):
             with launch() as browser:
                 check_opening_budget(browser, mobile)

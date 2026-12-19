@@ -8,6 +8,10 @@
   <meta name="description" content="TsukiLand — Mark Linsey's homepage: a hilltop town with explorable project grounds, explored as Tsuki the French bulldog.">
   <link rel="icon" href="assets/icon.svg">
   <script>if (location.hash === '#list') location.replace('list.html');</script>
+  <link rel="preload" href="assets/gate-phone.webp" as="image" fetchpriority="high" media="(aspect-ratio < 3/5)">
+  <link rel="preload" href="assets/gate-tablet.webp" as="image" fetchpriority="high" media="(3/5 <= aspect-ratio < 1/1)">
+  <link rel="preload" href="assets/gate-desktop.webp" as="image" fetchpriority="high" media="(1/1 <= aspect-ratio < 2/1)">
+  <link rel="preload" href="assets/gate-wide.webp" as="image" fetchpriority="high" media="(aspect-ratio >= 2/1)">
   <script async src="js/pageview.js"></script>
   <link rel="preload" href="js/vendor/three.min.js" as="script">
   <link rel="preload" href="js/vendor/tsuki-gltf.min.js" as="script">
@@ -344,8 +348,22 @@
     .stage:has(#talk:not([hidden])) .bark-fab { top: max(54px, calc(44% - 76px)); }
     @media (prefers-reduced-motion: reduce) { .speech, .glyph-pop, .tour-cta, .tsuki-thought { animation: none; } .bark-fab:active, .tour-cta:is(:hover,:focus-visible) { transform: none; } .mood-toggle, .sound-toggle, .tour-cta { transition: none; } .loading-fill, .loading-fill::after { animation: none; transition: none; } }
     [hidden] { display: none !important; }
-    .nogl { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; color: #24372e; font: 500 18px/1.5 var(--ui); }
-    #loading { position: absolute; inset: 0; z-index: 2; background: linear-gradient(#528eae, #fde1a6 48%, #92ad61 65%, #c49d66); }
+    #gate-art {
+      position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden;
+      background: linear-gradient(#528eae, #fde1a6 48%, #92ad61 65%, #c49d66);
+    }
+    #gate-art img {
+      position: absolute; left: 50%; transform: translateX(-50%); min-width: 100%; min-height: 100%;
+      height: 150%; top: -18%; object-fit: cover; object-position: 50% 35%;
+    }
+    #loading { position: absolute; inset: 0; z-index: 2; }
+    .nogl {
+      position: absolute; z-index: 2; bottom: 3%; left: 50%; transform: translateX(-50%);
+      width: min(580px, calc(100% - 24px)); padding: 14px 18px; margin: 0; text-align: center;
+      color: #fff9ec; background: #173932; border: 2px solid #f4d797; border-radius: 16px;
+      font: 500 17px/1.42 var(--ui);
+    }
+    .nogl p { margin: 0; }
     .talk.welcome {
       --portrait-size: 80px; width: min(720px, calc(100% - 32px)); bottom: clamp(12px, 3.2vh, 42px);
       pointer-events: none; box-shadow: 0 8px 26px #34251440;
@@ -364,7 +382,7 @@
     .welcome-actions a { color: #ffe3a1; padding: 6px; font: 600 15px/1.1 var(--ui); text-underline-offset: 4px; }
     .welcome-actions a:is(:hover, :focus-visible) { color: white; }
     #talk .loading-card { display: none; }
-    .loading-card { text-align: center; width: 132px; min-height: 54px; padding: 10px 4px; color: #ffe3a1; font: 600 16px/1.2 var(--ui); }
+    .loading-card { text-align: center; width: 132px; min-height: 54px; padding: 8px 4px; color: #ffe3a1; font: 600 16px/1.2 var(--ui); }
     #progress { font-variant-numeric: tabular-nums; }
     .loading-bar { height: 6px; margin-top: 8px; border-radius: 999px; background: #fff5d724; overflow: hidden; }
     .loading-fill { position: relative; width: 0%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #d7a654, #f7dd9c); transition: width .22s ease-out; overflow: hidden; }
@@ -377,7 +395,7 @@
       .hello p { font-size: 16px; }
       .welcome-actions a { font-size: 14px; }
       .tour-cta, .loading-card { width: 116px; min-height: 40px; padding: 6px 10px; font-size: 17px; justify-content: center; }
-      .loading-card { font-size: 14px; }
+      .loading-card { font-size: 14px; padding-block: 4px; }
     }
     @media (max-width: 540px) and (min-height: 421px) {
       .talk.welcome { --portrait-size: 62px; bottom: 12px; }
@@ -402,6 +420,12 @@
   <a class="skip" href="list.html">Skip the game: plain list of everything</a>
   <main id="stage" class="stage at-gate" aria-label="TsukiLand: a hilltop town with a themed area for each of Mark’s core projects, explored as Tsuki the French bulldog">
     <h1 class="visually-hidden">TsukiLand — Mark Linsey</h1>
+    <picture id="gate-art">
+      <source srcset="assets/gate-phone.webp" media="(aspect-ratio < 3/5)">
+      <source srcset="assets/gate-tablet.webp" media="(aspect-ratio < 1/1)">
+      <source srcset="assets/gate-wide.webp" media="(min-aspect-ratio: 2/1)">
+      <img src="assets/gate-desktop.webp" alt="" fetchpriority="high">
+    </picture>
     <div id="loading">
       <div class="talk welcome">
         <article id="welcome" class="speech">
@@ -502,6 +526,38 @@
     <p>Pick a painting to take Tsuki there. <a id="mill" data-stop="mill-bridge" href="#mill-bridge">Visit Mill Bridge</a> or <a href="list.html">see the plain list</a>.</p>
     <div id="districts"></div>
   </dialog>
+  <script>
+    // Share the gate's focal length and paw clearance with the live camera.
+    function gateLens(w, h, top) {
+      return {
+        focal: Math.min(Math.min(h, top + .04*h) / 1.096, w / .626),
+        paws: Math.min(28, h*.034) + h*.042,
+      };
+    }
+    {
+      const poster = document.querySelector('#gate-art');
+      const picture = poster.querySelector('img');
+      const panel = document.querySelector('#loading .talk');
+      // render_gate.py bakes a 90° field centred at 35% (27% for wide).
+      // The camera is farther back in portrait, with a shallower angle to her paws.
+      const fit = () => {
+        if (!panel.offsetHeight) return;
+        const w = poster.clientWidth, h = poster.clientHeight, top = panel.offsetTop;
+        const {focal, paws} = gateLens(w, h, top);
+        const centre = Math.min(h/2, top - paws - focal * (w < h ? .4533 : .5226));
+        picture.style.height = 2*focal + 'px';
+        const origin = w/h >= 2 ? .54 : .7;
+        picture.style.top = Math.min(0, Math.max(h - 2*focal, centre - origin*focal)) + 'px';
+      };
+      const observer = new ResizeObserver(() => {
+        if (poster.isConnected && panel.offsetHeight) fit();
+        else observer.disconnect();
+      });
+      observer.observe(panel);
+      observer.observe(poster);
+      fit();
+    }
+  </script>
   <script src="js/vendor/three.min.js"></script>
   <script src="js/vendor/tsuki-gltf.min.js"></script>
   <script src="js/tsuki-models.js"></script>

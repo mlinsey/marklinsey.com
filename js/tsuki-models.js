@@ -8,6 +8,7 @@ window.TownModels = (() => {
   let buildWeight = 0;
   let stageLabel = 'Fetching the town…';
   let bestPct = 0;
+  const estimatedBytes = 4600000; // Combined model size if transfer totals aren't available.
   function renderProgress() {
     const node = document.querySelector('#progress');
     if (!node) return;
@@ -22,11 +23,11 @@ window.TownModels = (() => {
     if (!bothKnown && !allDone && buildWeight === 0) {
       if (bytes <= 0) return;
       nextText = (bytes / 1000000).toFixed(1) + ' MB';
-      fillPct = Math.min(40, Math.max(4, Math.round((bytes / 7200000) * 42)));
+      fillPct = Math.min(40, Math.max(4, Math.round((bytes / estimatedBytes) * 42)));
     } else {
       const dlFrac = bothKnown
         ? Math.min(1, bytes / parts.reduce((sum, part) => sum + part.total, 0))
-        : (allDone ? 1 : Math.min(0.95, bytes / 7200000));
+        : (allDone ? 1 : Math.min(0.95, bytes / estimatedBytes));
       const rawPct = Math.min(99, Math.round(dlFrac * 42 + parsedCount * 3 + buildWeight));
       if (rawPct > bestPct) bestPct = rawPct;
       nextText = bestPct + '%';

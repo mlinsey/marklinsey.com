@@ -230,6 +230,32 @@ window.TsukiVillage = function (scene, terrain, reserved) {
   batchScenery(stream);
   batchScenery(falls);
 
+  // A sewn balloon drifts above Workshop Row. The lobe seams and the
+  // basket share a single paint pass, with no shadow map for the skyline.
+  const balloon = G(root);
+  balloon.name = 'Festival balloon';
+  const profile = [[.72,-3.1],[1.25,-2.4],[2.46,-1.05],[3,.04],
+    [3.08,1.12],[2.8,2.02],[2.18,2.82],[1.31,3.42],[.48,3.64],[.01,3.7]]
+    .map(([r,h]) => new T.Vector2(r,h));
+  const gore = new T.LatheGeometry(profile, 4, 0, PI/6);
+  const seam = gore.attributes.position;
+  for (let i=0; i<seam.count; i++) {
+    const swell = 1 + .052*sin(PI*Math.floor(i/profile.length)/4);
+    seam.setXYZ(i,seam.getX(i)*swell,seam.getY(i),seam.getZ(i)*swell);
+  }
+  gore.computeVertexNormals();
+  for (let i=0; i<12; i++) {
+    const paint = ['#be402e','#ffebbb','#e96332','#ffcf72'][i%4];
+    add(balloon,gore,mat(paint)).rotation.y = i*PI/6;
+  }
+  C(balloon,'#1a6b63',.8,.64,.45,0,-3.23,0,12);
+  C(balloon,brass,.68,.68,.14,0,-3.46,0,12);
+  for (const x of sides) for (const z of sides)
+    B(balloon,trim,.065,1.18,.065,.43*x,-3.99,.43*z);
+  B(balloon,'#a96530',1.12,.86,1.12,0,-4.91,0);
+  for (const y of [-4.56,-5.13]) B(balloon,brass,1.19,.13,1.19,0,y,0);
+  balloon.traverse(piece => { piece.castShadow = false; });
+  batchScenery(balloon, K.toon({vertexColors:true, fogScale:.6}));
   root.updateMatrixWorld(true);
   const blinds = new T.InstancedMesh(new T.BoxGeometry(.5,1.43,.09),K.cutaway(K.toon()),shutters.length);
   blinds.name = 'Village shutters';
@@ -242,6 +268,8 @@ window.TsukiVillage = function (scene, terrain, reserved) {
   const lastShutter = Math.max(...shutters.map(s => s.delay + .55));
   let last;
   function update(elapsed,time) {
+    balloon.position.set(80 + 5*sin(time*.039), 30.8 + 1.4*sin(time*.24), 48 + 6*sin(time*.054));
+    balloon.rotation.set(.04*sin(time*.3), .1 + .32*sin(time*.164), .067*cos(time*.3));
     const detail = K.isMobile ? 44 : 58;
     for (const {row, skyline, center} of streets) {
       const d = (center.x - K.playerPos.x) ** 2 + (center.z - K.playerPos.z) ** 2;

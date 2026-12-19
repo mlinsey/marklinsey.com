@@ -265,6 +265,14 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
       solids.push({x, z, r: .32, tall: true});
     }
   }
+  // Low groves along the dry eastern slope, outside the orchard fence.
+  // Leave the high passes open between groups.
+  for (const [cx,cz] of [[122,18],[125,29],[119,39],[124,35],[124,3]]) {
+    for (let j=0; j<5; j++) {
+      const x = cx + moss()*5-2.5, z = cz + moss()*7-3.5;
+      pines.push([x,height(x,z),z,3+moss()*5]);
+    }
+  }
   const trees = new T.InstancedMesh(geometry(), mat, pines.length);
   trees.name = 'Spruce groves';
   const tree = new T.Object3D();

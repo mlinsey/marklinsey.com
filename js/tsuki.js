@@ -928,7 +928,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const colHillHollow = new T.Color('#4c8356');
     const colEdge = new T.Color('#62894f');
     const colWest = new T.Color('#599971');
-    const colEast = new T.Color('#e7b35d');
+    const colEast = new T.Color('#d2ad58');
+    const colFir = new T.Color('#427759');
     const colOld = new T.Color('#4f9a60');
     const colLoam = new T.Color('#9d835d');
     const colRockSoil = new T.Color('#7b7a5a');
@@ -963,6 +964,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (e > .64) tint(colEdge, .54 * smooth(.64, .82, e));
       if (x < -30) tint(colWest, .47 * (1 - smooth(-55, -30, x)));
       if (x > 40) tint(colEast, .46 * smooth(40, 68, x));
+      if (x > 108) {
+        const drift = .5 + .5 * Math.sin(x * .7 + 2 * Math.sin(z * .3) - z * .53);
+        tint(colFir, smooth(108, 123, x) * (.36 + .27*drift + .18*n));
+      }
       const odx = x - OLD.x, odz = z - OLD.z;
       if (odx * odx + odz * odz < 144) tint(colOld, 1 - smooth(5, 12, Math.sqrt(odx * odx + odz * odz)));
       // Steeper hillsides show warm earthy loam peeking through the turf.
@@ -3592,8 +3597,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       ? Math.max(halfField, .35 / camera.aspect) : halfField) * 180 / Math.PI;
     // Fit the gate above her ears even when a short landscape viewport
     // gives the dialogue half the stage. Width constrains the sign on phones.
-    const greetingRoom = dialogOpen ? Math.min(1, panelTop / cssH + .04) : .91;
-    const greetingField = 2 * Math.atan(Math.max(.548 / greetingRoom, .313 / camera.aspect)) * 180 / Math.PI;
+    const lens = gateLens(cssW, cssH, dialogOpen ? panelTop : .87 * cssH);
+    const greetingField = 2 * Math.atan(cssH / (2 * lens.focal)) * 180 / Math.PI;
     const field = T.MathUtils.lerp(walkingField, greetingField, portraitMix);
     if (Math.abs(field - camera.fov) > .01) {
       camera.fov += (field - camera.fov) * ease;
@@ -3602,7 +3607,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     camera.updateMatrixWorld();
     v.set(player.x, player.y, player.z).project(camera);
     const footY = (.5 - v.y*.5)*cssH + (camera.view?.enabled ? camera.view.offsetY : 0);
-    const pawRoom = T.MathUtils.lerp(28, Math.min(28, cssH * .034) + cssH * .042, portraitMix);
+    const pawRoom = T.MathUtils.lerp(28, lens.paws, portraitMix);
     const want = dialogOpen ? Math.max(0, footY - panelTop + pawRoom) : Math.max(0, footY - cssH * .90) * portraitMix;
     cam.lift += (want - cam.lift) * ease;
     camera.setViewOffset(cssW, cssH, 0, cam.lift, cssW, cssH);
@@ -3831,6 +3836,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     panelTopDirty = true;
     btnProjDirty = true;
     applyDrawingBufferSize();
+    camera.clearViewOffset();
     camera.aspect = cssW / cssH;
     camera.fov = camera.aspect < 1 ? 62 : 50;
     camera.updateProjectionMatrix();
@@ -4264,8 +4270,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   route(); // resize() draws the first frame.
   setLoadStage(51, 'Opening the gate…');
   $('#loading').hidden = true;
+  const poster = $('#gate-art');
+  if (greeting && !reducedMotion && poster.querySelector('img').naturalWidth) {
+    poster.animate([{opacity:1}, {opacity:0}], {duration:210, easing:'ease-out'}).onfinish = () => poster.remove();
+  } else poster.remove();
+  const projectsFocused = document.activeElement === $('#quick-projects');
   $('#quick-projects').hidden = true;
   $('#guide-open').hidden = $('.controls').hidden = $('.hud-found').hidden = $('.bark-fab').hidden = false;
+  if (projectsFocused) $('#guide-open').focus({preventScroll:true});
   if (moodButton) moodButton.hidden = false;
   if (soundButton) soundButton.hidden = false;
   begin();
