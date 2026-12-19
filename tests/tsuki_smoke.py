@@ -376,6 +376,7 @@ def check_opening_still(browser, width, height, source):
         link = page.get_by_role("link", name=name, exact=True)
         assert link.is_visible() and link.get_attribute("href") == href
     welcome = page.locator("#welcome").bounding_box()
+    projects = page.locator("#quick-projects").bounding_box()
     clip = {"x": 0, "y": 52, "width": width, "height": welcome["y"] - 56}
     still = Image.open(BytesIO(page.screenshot(clip=clip)))
     page.locator("#quick-projects").focus()
@@ -384,6 +385,7 @@ def check_opening_still(browser, width, height, source):
     assert page.locator("#guide-open").evaluate("b => document.activeElement === b")
     assert page.locator("#tour-cta").is_visible()
     assert page.locator("#welcome").bounding_box() == welcome
+    assert page.locator("#guide-open").bounding_box() == projects
     live = Image.open(BytesIO(page.screenshot(clip=clip)))
     # Allow compression, GPU shading and pixel rounding, but catch a bad crop.
     diff = ImageChops.difference(still, live).convert("L")
