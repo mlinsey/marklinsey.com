@@ -556,10 +556,10 @@ window.TsukiGarden = (() => {
       const a = i * 2.4, dx = Math.cos(a), dz = Math.sin(a);
       const h = leaves ? 0 : .08 * i;
       const base = leaves ? root : point(0, h, h * .04 / stemHeight, '#487339');
-      const w = i % 2 ? .021 : .048;
-      const r = leaves ? .30 - .02 * i : .17;
+      const w = i % 2 ? .034 : .057;
+      const r = leaves ? .33 - .021 * i : .17;
       const rise = leaves ? .21 + .03 * i : .14;
-      const middle = h + rise * .79;
+      const middle = h + rise * .74;
       const l = point(dx * r * .43 - dz * w, middle, dz * r * .43 + dx * w, '#557f32');
       const m = point(dx * r * .38, middle + .032, dz * r * .38, '#a8c347');
       const b = point(dx * r * .43 + dz * w, middle, dz * r * .43 - dx * w, '#719835');
@@ -580,8 +580,8 @@ window.TsukiGarden = (() => {
     } else if (!leaves) {
       const poppy = kind === 'poppy';
       const count = poppy ? 6 : 11;
-      const rim = poppy ? '#f23925' : kind === 'gold' ? '#f4b334' : '#efe8d9';
-      const lip = poppy ? '#ff6d4e' : kind === 'gold' ? '#ffd740' : '#fff9ec';
+      const rim = poppy ? '#ed4939' : kind === 'gold' ? '#f0a33a' : '#e2dace';
+      const lip = poppy ? '#ff9071' : kind === 'gold' ? '#ffdc69' : '#fff7e9';
       // Tilt the whole corolla towards the lane, including the dome of pollen.
       const petal = (a, length, side, depth, tint) => {
         const x = length * Math.cos(a) - side * Math.sin(a);
@@ -592,9 +592,9 @@ window.TsukiGarden = (() => {
       const edge = [];
       for (let i = 0; i < count; i++) {
         const a = i * Math.PI * 2 / count;
-        const w = poppy ? .078 : .023;
-        const length = .133 + .01 * Math.cos(i * 4);
-        const cup = poppy ? .061 : -.004;
+        const w = poppy ? .069 : .021;
+        const length = .119 + .012 * Math.cos(i * 4);
+        const cup = (poppy ? .052 : -.006) + .012 * Math.sin(i * 7);
         const base = petal(a, .012, 0, 0, poppy ? '#8a2034' : '#e4bf7f');
         const l = petal(a, .086, -w, .018, rim);
         const b = petal(a, .086, w, .018, rim);
@@ -611,6 +611,15 @@ window.TsukiGarden = (() => {
     geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
     geometry.setIndex(faces);
     geometry.computeVertexNormals();
+    // Thin leaves and petals transmit skylight. Wrap the normal towards the
+    // sky so each spray reads as a mass of colour in the moving sunlight.
+    const normals = geometry.attributes.normal, n = new T.Vector3();
+    for (let i = 0; i < normals.count; i++) {
+      n.fromBufferAttribute(normals, i);
+      n.y = Math.abs(n.y) + .68;
+      n.normalize();
+      normals.setXYZ(i, n.x, n.y, n.z);
+    }
     return geometry;
   }
 
@@ -656,7 +665,7 @@ window.TsukiGarden = (() => {
           const width = 1.37 + (along + 8.7) * .15 + Math.sin(along * 1.6) * .19 + row * .38 + random() * .5;
           const x = entrance.x + dz * depth + dx * side * width;
           const z = entrance.z - dx * depth + dz * side * width;
-          const size = .58 + row * .16 + random() * .5;
+          const size = .53 + row * .15 + random() * .41 + .12 * Math.sin(along * 2.5 + side);
           plant('leaves', x, z, random() * 6.28, size);
           if (random() < .51) {
             plant(random() < .8 ? kind : species(), x, z, -entrance.heading - side * .8 + random() * 1.8 - .9, size);

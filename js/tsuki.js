@@ -72,7 +72,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       `vec3 CustomToneMapping( vec3 color ) {
         vec3 lin = pow( max( color, vec3( 0.0 ) ), vec3( 2.0 ) );
         vec3 mapped = ACESFilmicToneMapping( lin );
-        return pow( saturate( mapped ), vec3( 0.5 ) );
+        // A soft blue-black floor keeps the shaded side of the arch readable.
+        return mix( vec3( .029, .038, .059 ), vec3( .992, .985, .969 ), sqrt( mapped ) );
       }`,
     );
   }
@@ -490,7 +491,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     return pts;
   })();
 
-  // Time-of-day mood controller: Morning (exact baseline), Golden Hour, Lantern Dusk.
+  // A warm key, cool sky fill and a little bounced light from the stone paths.
   const MOOD_ORDER = ['morning', 'golden', 'dusk'];
   const MOOD_UI = {
     morning: { label: 'Morning', full: 'Morning', icon: '☀', next: 'Golden Hour' },
@@ -500,28 +501,28 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const MOODS = {
     morning: {
       sunOffset: new T.Vector3(-40, 43, -10),
-      sunColor: new T.Color('#ffefc8'), sunIntensity: 0.86,
-      hemiSky: new T.Color('#b2d6ff'), hemiGround: new T.Color('#dfa182'), hemiIntensity: 0.64,
-      fogColor: new T.Color('#c8dff2'), fogNear: 32, fogFar: isMobile ? 124 : 168,
+      sunColor: new T.Color('#ffe8bd'), sunIntensity: .73,
+      hemiSky: new T.Color('#bbdcff'), hemiGround: new T.Color('#e0ae9b'), hemiIntensity: .72,
+      fogColor: new T.Color('#cfdeed'), fogNear: 11, fogFar: isMobile ? 98 : 110,
       skyTint: new T.Color(1.0, 1.0, 1.0),
       bgColor: new T.Color('#c8dff2'),
-      exposure: 1.02,
-      shadowTint: new T.Color(0.76, 0.85, 1.06),
-      sunTint: new T.Color(1.06, 1.02, 0.93),
+      exposure: .94,
+      shadowTint: new T.Color(.84, .92, 1.07),
+      sunTint: new T.Color(1.02, 1.0, .96),
       rimColor: new T.Color(0.20, 0.17, 0.11),
       hazeTint: new T.Color(0.97, 0.91, 0.78),
       dusk: 0.0, sunbeam: 0.65, haloBoost: 1.0,
     },
     golden: {
       sunOffset: new T.Vector3(-54, 21, -18),
-      sunColor: new T.Color('#ffb868'), sunIntensity: 1.08,
-      hemiSky: new T.Color('#f7b88d'), hemiGround: new T.Color('#8f647c'), hemiIntensity: 0.58,
-      fogColor: new T.Color('#e8b288'), fogNear: 26, fogFar: isMobile ? 114 : 152,
+      sunColor: new T.Color('#ffc179'), sunIntensity: .87,
+      hemiSky: new T.Color('#e6cbcc'), hemiGround: new T.Color('#a8757f'), hemiIntensity: .65,
+      fogColor: new T.Color('#efc4a7'), fogNear: 10, fogFar: isMobile ? 94 : 104,
       skyTint: new T.Color(1.04, 0.78, 0.58),
       bgColor: new T.Color('#e6a97c'),
-      exposure: 1.00,
-      shadowTint: new T.Color(0.66, 0.62, 0.88),
-      sunTint: new T.Color(1.18, 0.94, 0.70),
+      exposure: .92,
+      shadowTint: new T.Color(.74, .77, 1.0),
+      sunTint: new T.Color(1.10, .96, .79),
       rimColor: new T.Color(0.36, 0.21, 0.09),
       hazeTint: new T.Color(1.00, 0.79, 0.56),
       dusk: 0.38, sunbeam: 1.0, haloBoost: 1.45,
@@ -2161,8 +2162,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const contactShadow = (() => {
     const [stamp, context] = canvasOf(64, 64);
     const ink = context.createRadialGradient(32, 32, 2, 32, 32, 32);
-    ink.addColorStop(0, 'rgba(55,48,51,.45)');
-    ink.addColorStop(0.55, 'rgba(63,57,54,.24)');
+    ink.addColorStop(0, 'rgba(39,33,44,.61)');
+    ink.addColorStop(0.55, 'rgba(54,46,55,.29)');
     ink.addColorStop(1, 'rgba(63,57,54,0)');
     context.fillStyle = ink;
     context.fillRect(0, 0, 64, 64);
@@ -3514,7 +3515,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const sniff = findSniffInterest(dt);
     const squeakPulse = ballSqueakTime > 0 ? Math.sin(Math.PI * Math.sqrt(1 - ballSqueakTime / 0.34)) : 0;
     if (actor) actor.pose(player, dt, {
-      gazeYaw: greeting ? -.31 : gazeYaw, greeting, butterfly, normal, climb: player.climb,
+      gazeYaw: greeting ? -.395 : gazeYaw, greeting, butterfly, normal, climb: player.climb,
+      pointer: greeting && wakeTime < 0 && clock < attentionUntil && !cam.hold ? attentionPoint : null,
       listening: greeting ? smooth(.68, .94, wakeTime) * (1 - smooth(1.15, 1.45, wakeTime)) : 0,
       watching: watchingPond || Math.abs(ballGazeYaw) > 0.05,
       curious: !!(active && !greeting),
@@ -3569,8 +3571,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const toCrown = new T.Vector3();
   // Cut away only the crowns between the lens and Tsuki, as in a third-person
   // game. This keeps looking around usable underneath the big foreground trees.
-  function revealPlayer() {
-    K.sightTarget.set(player.x, player.y + .8, player.z).applyMatrix4(camera.matrixWorldInverse);
+  function revealPlayer(throughGate) {
+    // The guided camera goes through the opening. Keep the lanterns and
+    // masonry solid as they pass the lens, including for pointer picking.
+    if (throughGate) K.sightTarget.set(0,0,0);
+    else K.sightTarget.set(player.x, player.y + .8, player.z).applyMatrix4(camera.matrixWorldInverse);
     sightline.set(player.x, player.y + 0.9, player.z).sub(camera.position);
     const lengthSq = sightline.lengthSq();
     for (const { node, center, radius } of crowns) {
@@ -3587,8 +3592,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     cam.portrait = T.MathUtils.lerp(cam.portrait ?? 0, greeting ? 1 : 0, ease);
     const portraitMix = cam.portrait;
     let dist = T.MathUtils.lerp(portrait ? 6.8 : 5.4, portrait ? 3.9 : 3.38, portraitMix);
-    const settle = greeting && !reducedMotion ? (1 - smooth(0, 0.85, clock - arrival)) ** 2 : 0;
-    dist += 0.42 * settle;
     for (const s of solids) {
       if (!s.tall) continue;
       const along = -((s.x - player.x) * fx + (s.z - player.z) * fz);
@@ -3656,7 +3659,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     cam.lift += (want - cam.lift) * ease;
     camera.setViewOffset(cssW, cssH, 0, cam.lift, cssW, cssH);
     camera.updateMatrixWorld();
-    revealPlayer();
+    revealPlayer(target?.tour && !cam.hold && along < 11);
     bridge.reveal(camera.position, player);
   }
   function updateThought() {
@@ -3980,6 +3983,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const worldSurface = '#scene, .mark';
   let press = null;
   let mouse = null;
+  const attentionPoint = new T.Vector2();
+  let attentionUntil = 0;
+  function lookAtPointer(event) {
+    if (!greeting || reducedMotion || wakeTime >= 0) return;
+    attentionPoint.set(clamp(2 * event.clientX / cssW - 1, -1, 1),
+      clamp(1 - 2 * event.clientY / cssH, -1, 1));
+    attentionUntil = clock + 2.4;
+  }
   let suppressClick = false;
 
   function aimRay(x, y) {
@@ -4126,12 +4137,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     suppressClick = false;
     mouse = event.pointerType === 'mouse' ? {x: event.clientX, y: event.clientY} : null;
     press = {surface, id: event.pointerId, orbit, x: event.clientX, y: event.clientY, lastX: event.clientX, dragged: false};
+    if (!orbit) lookAtPointer(event);
     if (orbit) stage.classList.add('orbiting');
     updateWalkHover();
     surface.setPointerCapture(event.pointerId);
   });
   stage.addEventListener('pointermove', event => {
     if (!event.isPrimary) return;
+    if (event.pointerType === 'mouse' && !press && event.target.closest(worldSurface)) lookAtPointer(event);
     mouse = event.pointerType === 'mouse' ? {x: event.clientX, y: event.clientY} : null;
     if (press?.id !== event.pointerId) return;
     if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) press.dragged = true;
@@ -4228,7 +4241,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     wakeTime = greeting ? -1 : Infinity;
     if (moodState.target === 'morning') {
       moodState.active = false;
-      applyMoodBlend(MOODS.morning, MOODS.golden, greeting ? .72 : 0);
+      applyMoodBlend(MOODS.morning, MOODS.golden, greeting ? .34 : 0);
     }
     wasWatchingPond = false;
     stepSoundAccum = 0;
@@ -4252,15 +4265,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     lastPos = { x: player.x, z: player.z };
     justTeleported = true;
     window.TsukiGarden.trample(player, 0, reducedMotion);
+    attentionUntil = 0;
     actor?.reset(greeting);
     cam.hold = 0;
     cam.offset = 0;
-    if (greeting && !reducedMotion) {
-      const rect = stage.getBoundingClientRect();
-      const aspect = rect.height ? rect.width / rect.height : cssW / cssH;
-      cam.dist = (aspect < 1 ? 3.9 : 3.38) + 0.42;
-      cam.portrait = 1;
-    }
     findUntil = 0;
     find.hidden = true;
     routing = true;

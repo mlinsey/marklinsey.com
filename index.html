@@ -324,7 +324,7 @@
       .mood-toggle .mood-svg, .sound-toggle .sound-svg { width: 14px; height: 14px; }
     }
     /* Keep Bark in the playable part of the viewport when a long project card opens. */
-    .stage:has(.talk:not([hidden])) .bark-fab { top: max(54px, calc(44% - 76px)); }
+    .stage:has(#talk:not([hidden])) .bark-fab { top: max(54px, calc(44% - 76px)); }
     @media (prefers-reduced-motion: reduce) { .speech, .glyph-pop, .tour-cta, .tsuki-thought { animation: none; } .bark-fab:active, .tour-cta:is(:hover,:focus-visible) { transform: none; } .mood-toggle, .sound-toggle, .tour-cta { transition: none; } .loading-fill, .loading-fill::after { animation: none; transition: none; } }
     [hidden] { display: none !important; }
     .nogl { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; color: #24372e; font: 500 18px/1.5 var(--ui); }

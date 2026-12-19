@@ -146,14 +146,14 @@ window.buildGate = function buildGate(arch) {
   glow.addColorStop(1, '#ff771100');
   light.fillStyle = glow;
   light.fillRect(0, 0, 128, 128);
-  const lit = new T.SpriteMaterial({map: pixelTexture(halo), blending: T.AdditiveBlending, depthWrite: false, toneMapped: false});
+  const lit = new T.SpriteMaterial({map: pixelTexture(halo), opacity: .52, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false});
   function lantern(x, y, z, size) {
     const pendant = G(arch,x,y,z);
     window.TownModels.place(pendant, 'StreetLantern', 0, -.86 * size, 0, .2).scale.setScalar(size);
     R(arch, '#663820', .08, .02, x, y, z);
     const spark = new T.Sprite(lit);
     spark.position.set(0, -.51 * size, .226 * size);
-    spark.scale.setScalar(1.48 * size);
+    spark.scale.setScalar(1.32 * size);
     spark.raycast = () => {};
     pendant.add(spark);
     anim(t => {
@@ -161,7 +161,7 @@ window.buildGate = function buildGate(arch) {
       pendant.rotation.z = .072 * Math.sin(sway) + .024 * Math.sin(t*3.1 - x);
       pendant.rotation.x = .043 * Math.sin(sway + .83);
       const boost = 1 + (uHaloBoost.value - 1) * 0.32;
-      spark.scale.setScalar(1.48 * size * boost * (1 + 0.06 * Math.sin(t * 3.1 + x * 0.9)));
+      spark.scale.setScalar(1.32 * size * boost * (1 + 0.06 * Math.sin(t * 3.1 + x * 0.9)));
     });
   }
   for (const x of [-1.8, 0, 1.8]) lantern(x, archY(x) - .07, 0, .71);
@@ -237,15 +237,13 @@ window.buildGate = function buildGate(arch) {
       varying vec2 vBeam;
       varying vec3 vNormalW;
       varying vec3 vViewDir;
-      varying float vCamDist;
       void main() {
         vUv = uv;
         vBeam = aBeam;
         vec4 worldPos = modelMatrix * vec4(position, 1.0);
         vNormalW = normalize((modelMatrix * vec4(normal, 0.0)).xyz);
         vec3 toCam = cameraPosition - worldPos.xyz;
-        vCamDist = length(toCam);
-        vViewDir = toCam / max(vCamDist, 0.0001);
+        vViewDir = toCam;
         gl_Position = projectionMatrix * viewMatrix * worldPos;
       }
     `,
@@ -257,21 +255,22 @@ window.buildGate = function buildGate(arch) {
       varying vec2 vBeam;
       varying vec3 vNormalW;
       varying vec3 vViewDir;
-      varying float vCamDist;
       void main() {
         if (uSunbeam <= 0.002) discard;
-        float topFade = smoothstep(1.0, 0.76, vUv.y);
+        float topFade = 1.0 - smoothstep(0.76, 1.0, vUv.y);
         float botFade = smoothstep(0.0, 0.34, vUv.y);
         float along = topFade * botFade;
         float ndv = clamp(abs(dot(normalize(vNormalW), normalize(vViewDir))), 0.0, 1.0);
         float lateral = pow(ndv, 1.65);
-        float nearFade = smoothstep(0.55, 2.25, vCamDist);
+        // Interpolate the vector, then measure it. A camera inside a
+        // shaft can be several metres from both end rings.
+        float nearFade = smoothstep(1.7, 4.5, length(vViewDir));
         float s1 = 0.5 + 0.5 * sin(vUv.x * 12.56637 + vUv.y * 2.4 - uTime * 0.42 + vBeam.x);
         float s2 = 0.5 + 0.5 * sin(vUv.x * 18.84955 - vUv.y * 3.6 + uTime * 0.27 + vBeam.x * 1.9);
         float shimmer = 0.80 + 0.20 * (s1 * 0.58 + s2 * 0.42);
         float goldenness = smoothstep(0.65, 1.0, uSunbeam);
         vec3 beamCol = mix(vec3(1.0, 0.93, 0.72), vec3(1.0, 0.76, 0.34), goldenness) * uSunTint;
-        float alpha = along * lateral * nearFade * shimmer * vBeam.y * uSunbeam * mix(0.22, 0.32, goldenness);
+        float alpha = along * lateral * nearFade * shimmer * vBeam.y * uSunbeam * mix(0.15, 0.24, goldenness);
         gl_FragColor = vec4(beamCol, alpha);
       }
     `,

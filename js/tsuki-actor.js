@@ -59,18 +59,33 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
       };
     }
     if (source.name === 'TsukiEye') {
-      material.color.setRGB(1.24, 1.08, .95);
+      material.color.setRGB(1.04, 1, 1);
       material.shininess = 92;
-      material.specular.setHex(0x665945);
+      material.specular.setHex(0x221f1e);
       // The amber iris is painted into the cornea. Slide its centre
       // along the tangent plane and leave the outer lid ring attached.
       material.onBeforeCompile = shader => {
         shader.uniforms.glance = {value:eyes};
-        shader.vertexShader = 'uniform vec2 glance;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+        shader.vertexShader = 'uniform vec2 glance; varying vec2 cornea;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
           #include <begin_vertex>
           vec2 eye = (vec2(abs(position.x),position.y)-vec2(.187,.986)) / vec2(.055,.035);
+          cornea = vec2(position.x - sign(position.x) * .187, position.y - .986) / .04;
           vec3 shift = vec3(glance,0.);
           transformed += (shift - normal*dot(shift,normal)) * (1.-smoothstep(.35,.93,length(eye)));
+        `);
+        // A thin shadow under the lid, a reflection of the sky and two
+        // small highlights. They move with the iris and blink behind the lid.
+        shader.fragmentShader = 'varying vec2 cornea;\n' + shader.fragmentShader.replace('#include <output_fragment>', `
+          float lid = smoothstep(.12, .88, cornea.y);
+          float iris = 1. - smoothstep(.89, 1.13, length(cornea));
+          vec2 glint = cornea - vec2(-.29, .28);
+          float fleck = 1. - smoothstep(.125, .235, length(glint));
+          float pointLight = 1. - smoothstep(.03, .09, length(cornea - vec2(.29, .07)));
+          outgoingLight *= 1. - .48 * lid;
+          outgoingLight += iris * (vec3(.09,.15,.22) * smoothstep(-.03,.52,cornea.y)
+            + vec3(.10,.055,.025) * smoothstep(.38,.84,-cornea.y));
+          outgoingLight += vec3(1.,.99,.91) * (2.4*fleck + .94*pointLight);
+          #include <output_fragment>
         `);
       };
     }
@@ -183,8 +198,9 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
         .replace('#include <output_fragment>', `
           float rim = 1. - min(1.,abs(dot(normal,normalize(vViewPosition))));
           float sky = smoothstep(-.4,.75,(vec4(normal,0.) * viewMatrix).y);
-          outgoingLight *= .83 + tip * .44;
-          outgoingLight += (vec3(.25,.19,.13) * tip + sky * vec3(.14,.18,.22)) * rim*rim;
+          outgoingLight *= .96 + tip * .17;
+          outgoingLight += (diffuseColor.rgb * .25 + vec3(.09,.12,.16)) * sky * .16;
+          outgoingLight += (vec3(.35,.23,.12) * tip + sky * vec3(.17,.20,.24)) * rim*rim;
           #include <output_fragment>
         `);
     };
@@ -297,11 +313,13 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     facing.z = z;
   }
   function pose(player, dt, {
-    gazeYaw = 0, greeting, listening = 0, butterfly, normal, climb,
+    gazeYaw = 0, greeting, listening = 0, butterfly, pointer, normal, climb,
     watching = false, curious = false, excited = false, sniff = null,
     carryingBall = false, squeak = 0, onSniff = null, onScratch = null,
   } = {}) {
-    if (dt <= 0) return;
+    // The first painted frame and the matching still both start mid-sit.
+    const firstPose = dt === 0 && expressionTime === 0 && greeting;
+    if (dt <= 0 && !firstPose) return;
     restorePose();
     const speed = player.speed;
     remaining = Math.max(0, remaining - dt);
@@ -346,7 +364,15 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     const woof = (!carryingBall && barking > 0) ? Math.sin(Math.PI * Math.sqrt(1 - barking / BARK)) : 0;
     const lift = reducedMotion ? 0 : woof;
     const sq = (carryingBall && !reducedMotion) ? squeak : 0;
-    rig.neck.rotateX(-.22 * lift);
+    // Push up through the chest, then let the ear tips follow the jaw.
+    if (lift) {
+      rig.body.position.y += .024 * lift;
+      rig.chest.rotateX(-.095 * lift);
+      rig.pelvis.rotateX(.045 * lift);
+      rig.eartipL.rotateX(-.29 * lift);
+      rig.eartipR.rotateX(-.25 * lift);
+    }
+    rig.neck.rotateX(-.18 * lift);
     rig.head.rotateX(-.2 * lift - .09 * sq);
     if (carryingBall) {
       rig.jaw.rotateX(.34 - .16 * sq);
@@ -359,24 +385,25 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
       rig.eartipR?.rotateX(-.22 * sq);
     }
 
-    // A glance, a lifted chin as the insect clears her ears, then a return
-    // to the visitor. Keep the dog's feet planted throughout the greeting.
-    const interest = greeting && butterfly && !reducedMotion ? smooth(t,.72,1.66) * (1 - smooth(t,4.44,5.64)) : 0;
-    // Her eyes find the butterfly just before her head follows.
-    const track = greeting && butterfly && !reducedMotion ? smooth(t,.58,1.14) * (1 - smooth(t,4.48,5.23)) : 0;
-    if (track) fixation.set(.009 * Math.tanh(butterfly.x * 1.86),
-      .005 * Math.tanh((butterfly.y - 1.13) * 3)).multiplyScalar(track);
-    else fixation.set(0,0);
+    // Meet the visitor's eye before watching the swallowtail. Her gaze
+    // gets there first, then her neck follows. Manual camera input wins.
+    const watchingGate = greeting && butterfly && !reducedMotion && !listening && !barking;
+    const interest = pointer ? 1 : watchingGate ? smooth(t,1.24,1.95) * (1 - smooth(t,4.44,5.64)) : 0;
+    const track = pointer ? 1 : watchingGate ? smooth(t,1.06,1.6) * (1 - smooth(t,4.48,5.23)) : 0;
+    const x = pointer ? pointer.x : butterfly?.x ?? 0;
+    const y = pointer ? pointer.y * .66 : (butterfly?.y ?? 1.13) - 1.13;
+    fixation.set(.009 * Math.tanh(x * 1.86), .005 * Math.tanh(y * 3)).multiplyScalar(track);
     eyes.lerp(fixation, 1 - Math.exp(-28*dt));
-    const tilt = reducedMotion ? .21 : .18 + .09*Math.cos(t*1.6);
-    wanted.set(0, greeting ? tilt - .21 * interest : 0, greeting ? gazeYaw : 0);
+    const tilt = reducedMotion ? .16 : .12 + .07 * Math.cos(t*1.6);
+    wanted.set(0, greeting ? tilt : 0, greeting ? gazeYaw : 0);
     if (interest) {
-      wanted.x = -interest * (butterfly.y - .95) * .36;
-      wanted.z += interest * Math.atan2(butterfly.x, 1.84);
-      rig.ears[1].rotateX(-.19 * interest);
+      wanted.x = -interest * (y + .12) * .32;
+      wanted.y -= interest * (pointer ? .12 * x : .16);
+      wanted.z += interest * Math.atan2(x, 1.84);
+      rig.earR.rotateX(-.19 * interest);
     }
     // Ease out of the greeting even if a first step interrupts it.
-    gesture.lerp(wanted, reducedMotion ? 1 : 1 - Math.exp(-13*dt));
+    gesture.lerp(wanted, reducedMotion || firstPose ? 1 : 1 - Math.exp(-(pointer ? 8 : 13)*dt));
     rig.head.rotateY(gesture.y + listening * .38);
     rig.head.rotateX(gesture.x);
     gazeYaw = (greeting ? 0 : gazeYaw) + gesture.z;
@@ -484,7 +511,13 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
       if (current === 'sit' && !busy) {
         const calm = 1 - scratchWeight;
         const breath = Math.sin(t * 2.7);
+        rig.chest.rotateX(-.018 * breath * calm);
         rig.neck.rotateX(.026 * breath * calm);
+        if (greeting) {
+          const flick = Math.sin(34*t) * smooth(Math.cos(t*1.85 - 1.6), .91, 1);
+          rig.earL.rotateX(.16 * flick);
+          rig.eartipL.rotateX(-.32 * flick);
+        }
         rig.head.rotateX(-.016 * Math.sin(t * 2.7 - .62) * calm);
         rig.ears[0]?.rotateX(.18 * smooth(Math.cos(t * 1.32), .94, 1) * calm);
         rig.ears[1]?.rotateX(.16 * smooth(Math.cos(t * 0.97 + 2.1), .95, 1) * calm);
@@ -629,7 +662,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     const effort = current === 'run' ? .86 : current === 'trot' ? .46 : 0;
     exertion += (effort - exertion) * (reducedMotion ? 1 : 1 - Math.exp(-(effort > exertion ? 6 : .93)*dt));
     // Close her mouth in concentration, then greet the visitor again.
-    const smile = greeting ? (1 - interest) * (reducedMotion ? .82 : .82 + .07*Math.sin(t * 9)) : 0;
+    const smile = greeting ? (1 - (pointer ? .22 : .68) * interest) * (reducedMotion ? .82 : .82 + .07*Math.sin(t * 9)) : 0;
     let pant = Math.max(smile, exertion * (reducedMotion ? 1 : .89 + .11*Math.sin(t * 15)));
     if (!reducedMotion) {
       pant = Math.max(pant, pranceMix * .62);
@@ -638,10 +671,10 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     if (carryingBall) pant *= 0.25;
     const jowlVal = Math.max(smile, pant * .72, carryingBall ? .45 : 0, reducedMotion ? 0 : scratchWeight * .38, reducedMotion ? 0 : pranceMix * .52);
     const attentiveVal = Math.max(look ? .81 : climb?.up ? .85 : interest * .9, reducedMotion ? 0 : sniffMix * .78);
-    const squintVal = Math.max(current === 'land' ? .56 : smile * .18, reducedMotion ? 0 : scratchWeight * .68);
+    const squintVal = Math.max(current === 'land' ? .56 : smile * .32, reducedMotion ? 0 : scratchWeight * .68);
     for (const face of faces) {
       const morphs = face.morphTargetDictionary, weights = face.morphTargetInfluences;
-      const blend = reducedMotion ? 1 : 1 - Math.exp(-12*dt);
+      const blend = reducedMotion || firstPose ? 1 : 1 - Math.exp(-12*dt);
       if (morphs.Blink_L !== undefined) weights[morphs.Blink_L] = blink;
       if (morphs.Blink_R !== undefined) weights[morphs.Blink_R] = blink;
       for (const [name, value] of [['Pant', pant], ['JowlLift', jowlVal],

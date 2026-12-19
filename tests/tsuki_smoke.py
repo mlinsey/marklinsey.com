@@ -367,6 +367,26 @@ def check_opening_budget(browser, mobile):
     assert page.evaluate("""() => __play.marks.every(m => m.zone === 'lawn' || (
         m.prepare && m.facade.visible && !m.group.visible && m.facade.geometry.attributes.position.count > 0
     ))""")
+    # Watch the actual jaw move with the pointer or a held touch without
+    # walking, barking or orbiting. A cancelled touch stays on the greeting.
+    page.evaluate("""window.muzzle = () => {
+        const tip = new THREE.Vector3();
+        __play.actor.mouthPose(tip);
+        return tip.project(__play.camera).x;
+    }""")
+    x, y = viewport["width"] * .075, viewport["height"] * .43
+    if mobile:
+        touch = page.context.new_cdp_session(page)
+        touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+    else:
+        page.mouse.move(x, y)
+    page.wait_for_function("muzzle() < -.02", timeout=1800)
+    if mobile:
+        touch.send("Input.dispatchTouchEvent", {"type": "touchCancel", "touchPoints": []})
+    else:
+        page.mouse.move(viewport["width"] - x, y)
+        page.wait_for_function("muzzle() > .075", timeout=1800)
+    assert page.evaluate("!__play.target && __play.actor.current === 'sit' && !__play.cam.hold")
     page.evaluate("location.hash = 'crossboard'")
     page.wait_for_function("__play.active?.id === 'crossboard'")
     assert page.evaluate("""() => !__play.active.prepare && __play.active.group.visible &&
@@ -410,6 +430,7 @@ def check_wake(browser, motion):
         page.wait_for_function("__play.actor.barking && __play.target?.tour")
         page.wait_for_function("!prop('Gate cat').visible && !prop('Fresh bread').visible")
         page.wait_for_function("__play.cam.rise > .8 && __play.player.y > 2")
+        assert page.evaluate("Kit.sightTarget.z === 0")
         page.wait_for_function("""() => {
             const wheel = prop('Cascade wheel');
             const p = wheel.getWorldPosition(new THREE.Vector3()).project(__play.camera);

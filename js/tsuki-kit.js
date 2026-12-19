@@ -47,11 +47,11 @@ window.Kit = (() => {
     return material;
   }
 
-  // Four broad values with a narrow transition at each boundary to keep moving
-  // silhouettes clean. The cool hemisphere light remains visible in cast shadow.
+  // Broad planes of light on the plaster with soft transitions at their edges.
   const shades = new Uint8Array(128 * 4);
   for (let i = 0; i < 128; i++) {
-    const level = i < 45 ? 18 : i < 73 ? 76 : i < 102 ? 176 : 248;
+    const band = edge => T.MathUtils.smoothstep(i, edge - 10, edge + 10);
+    const level = 26 + 51 * band(45) + 88 * band(73) + 73 * band(102);
     shades.set([level, level, level, 255], i * 4);
   }
   const ramp = new T.DataTexture(shades, 128, 1, T.RGBAFormat);
@@ -127,6 +127,8 @@ window.Kit = (() => {
           float _fr = pow(1.0 - clamp(abs(dot(normal, _vd)), 0.0, 1.0), 3.0);
           float _worldNy = (vec4(normal, 0.0) * viewMatrix).y;
           float _skyUp = smoothstep(-0.25, 0.75, _worldNy);
+          // Warm bounced light under eaves and along the lower edges of stone.
+          outgoingLight += diffuseColor.rgb * vec3(.074,.046,.032) * (1.-_skyUp) * (1.-uDusk);
           outgoingLight += (uRimColor * (0.35 + 0.65 * _lit) + (vec3(0.07, 0.12, 0.17) * uSkyTint) * _skyUp) * _fr * uRim;
           if (uCloudShadow > 0.001) {
             vec2 _cUv = vWorldPos.xz * 0.022 + vec2(uTime * 0.014, uTime * 0.008);

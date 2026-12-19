@@ -109,8 +109,8 @@ window.TsukiVillage = function (scene, terrain, reserved) {
 
   // Houses in the narrow gaps between yards and on the far side of each
   // district. Leave the cross-town lane and northern return trail open.
-  for (const [i,z] of [-24,-18,-2,3.4,14,19.6].entries())
-    house(39.4+.55*cos(i),z,-1.42+.12*sin(i),i%3===0 ? 3 : 2,i,1.8+sin(i));
+  for (const [i,z] of [-24,-18,-2,3.4,8.8,21].entries())
+    house(39.4+.55*cos(i),z,-1.42+.12*sin(i),i===3 || i===4 ? 1 : 2,i,1.8+sin(i));
   for (const [i,x] of [13.9,19.7].entries())
     house(x,-3,-.48+i*.13,i===0 ? 2 : 1,i+1);
   for (const [i,x] of [14,19.6,25.2,30.8].entries())
@@ -122,10 +122,10 @@ window.TsukiVillage = function (scene, terrain, reserved) {
 
   for (const row of rows.values()) batchScenery(row, undefined, true);
 
-  // The clock sits on the sightline from the crest, above the seamstress.
-  const tower = G(root,39.2,-1.3,8.7,-1.26);
+  // Leave open sky between the clock and the cascade behind Tsuki’s ears.
+  const tower = G(root,39.2,-2.75,15.3,-1.43);
   tower.name = 'Sunrise clock';
-  solids.push({x:39.2,z:8.7,r:2.3,tall:true});
+  solids.push({x:39.2,z:15.3,r:2.3,tall:true});
   B(tower,'#e7935b',4.1,12,4.1,0,6,0);
   for (const x of sides) for (const z of sides)
     B(tower,butter,.35,12,.35,x*1.95,6,z*1.95);
