@@ -2,7 +2,7 @@
 // each building's doorstep. Positive local z points out towards the promenade.
 window.TsukiPlots = (() => {
   const entries = {
-    ownthread: ['Ownthread', 'Buttonwood Yard', '#bf7c87', '“That coat, in my size, with bigger pockets.” I built a studio where you can design clothes that way. Tsuki hates wearing clothes—she’d rather sleep on my laundry on the floor—unless there are treat pockets.'],
+    ownthread: ['Ownthread', 'Buttonwood Yard', '#bf7c87', '“That coat, in my size, with bigger pockets.” I built a studio where you can design clothes that way. Tsuki hates wearing clothes—she’d rather sleep on my laundry on the floor.'],
     beanmap: ['Espresso Map', 'Roaster’s Row', '#a66242', 'What’s in the grinder? I like to know before I walk across town. For Tsuki, the smell of espresso just means I’m waking up—so where’s her breakfast?'],
     tsukiland: ['TsukiLand', 'Overlook Square', '#4e8f84', 'I wanted you to meet my projects the way Tsuki meets a new neighborhood. On foot, nose down, stopping at every interesting door.'],
     blog: ['The Gazette', 'Press Garden', '#bb604f', 'This is where I write about making things, especially the bits that go sideways. Tsuki, can I quote you for the morning edition?'],
