@@ -10,13 +10,15 @@ Mark Linsey’s homepage. You are Tsuki the French bulldog, exploring a hilltop 
 
 Additional projects in `data/projects.json` can be hidden from public pages and the town with `"hidden": true` while keeping their source and scenery intact.
 
+The opening shows Mark and Tsuki with a still of the town while the game loads. **Projects** and **Browse projects** open the plain directory during loading. **CV** and **Contact Mark** work immediately.
+
 At sunrise, tap **Bark!** or press **B** to wake the neighbors. Watch the pigeons take off and follow Tsuki down the hill to Ownthread. Walk or pick a destination at any time to take over. Direct links open in an awake town. With reduced motion, the shops open instantly and the camera skips the sweeping view.
 
 Follow the stone path under the arch to Ownthread. Tap a wooden arrow or the picture hanging from it to follow the sign. The gear clock marks the turn into Workshop Row. The three hanging lanterns mark the turn into Brookside.
 
 The compass under the district name points toward a nearby project. Face the fence and it turns gold and shows you the project’s picture. Tap **Visit** to go straight to its doorstep.
 
-Choose **Projects** for a map of the town. Click a picture on the map or choose the project’s name below.
+Once the town is ready, choose **Projects** or **Browse projects** to open the illustrated guide. Follow a project link directly or choose its painting or **Visit** to take Tsuki there.
 
 Take the bridge west to Brookside, passing the mill and waterfall. The northern road loops back through Main Street and Workshop Row. Open `index.html#mill-bridge` to start by the brook.
 
@@ -61,7 +63,9 @@ A honeypot and in-memory limits (5 attempts per IP and 20 sends total per minute
 | Blog posts | `posts/<slug>.md` (front matter: `title`, `date`, `summary`) | `uv run build.py` |
 | Tsuki’s model | `art/make_tsuki.py` | `blender -b -P art/make_tsuki.py`, then `uv run build.py` |
 | Town project names, areas, and dialogue | `js/tsuki-plots.js` | nothing |
-| Camera, lighting, streets, compass and guide | `js/tsuki.js` | nothing |
+| Camera, lighting, streets and compass | `js/tsuki.js` | nothing |
+| Illustrated map and guide | `js/tsuki-atlas.js`, `js/tsuki.js` | nothing |
+| Opening stills | Gate, scenery, lighting, camera or Tsuki | `uv run art/render_gate.py` with Chrome installed, after rebuilding models |
 | Courtyard signs, paving and orchard fence | `js/tsuki-plots.js`, `js/tsuki-stonework.js` | nothing |
 | Walking routes | `js/tsuki-path.js` | nothing |
 | Coat, gaze and harness fittings | `js/tsuki-actor.js` | nothing |
@@ -79,7 +83,7 @@ A honeypot and in-memory limits (5 attempts per IP and 20 sends total per minute
 
 ## Exploring the town
 
-Each courtyard shows a project description and its available links. Launchmas links directly to three other courtyards. The exhibits animate when Tsuki arrives. Ebb’s tide chart shows a week of sample readings.
+Each courtyard shows a project description and its available links. Launchmas links directly to three other courtyards. Each exhibit responds to a bark. Use the action button or press **B** to try it. At Ebb, switch between a week of sample readings and their trend. At TsukiLand, light up the miniature districts.
 
 Sniff out eight bone-shaped biscuits to uncover notes about the projects. The browser saves progress locally when storage is available. Press **B** or tap **Bark** to make Tsuki bark.
 
@@ -113,7 +117,7 @@ node art/optimize.mjs town tsuki
 uv run build.py
 ```
 
-The browser adds short guard hairs to the rig’s body, skull and ears. Each tapered tuft shares the underlying vertex’s pigment, UV and joint weights. These details, the enamel moon pin and the brass leash ring appear in the game only. The drawing buffer scales to 2× with a 4.2 megapixel cap.
+The browser adds short guard hairs to the rig’s body, skull and ears. Each tapered tuft shares the underlying vertex’s pigment, UV and joint weights. These details, the enamel moon pin and the brass leash ring appear in the game only. The drawing buffer adapts to the frame rate. It scales up to 2× and 4.2 megapixels on desktop or 1.5× and 2.6 megapixels on mobile.
 
 Add `-- --render DIR` to the Blender command to write a turnaround and key frames of every clip. `tests/test_tsuki_model.py` checks the exported poses: paws on the ground, a shared contact height, planted paws keeping pace with the stride, and a real sit.
 
