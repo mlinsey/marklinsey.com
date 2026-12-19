@@ -379,10 +379,13 @@ def check_opening_still(browser, width, height, source):
     projects = page.locator("#quick-projects").bounding_box()
     clip = {"x": 0, "y": 52, "width": width, "height": welcome["y"] - 56}
     still = Image.open(BytesIO(page.screenshot(clip=clip)))
-    page.locator("#quick-projects").focus()
+    # The HUD swaps the link for a button. The card moves the original
+    # link into the live dialogue. Preserve the tab stop in either case.
+    focus, live_focus = ("#welcome a", "#welcome a") if touch else ("#quick-projects", "#guide-open")
+    page.locator(focus).focus()
     page.add_script_tag(content=(ROOT / "js/tsuki.js").read_text())
     page.wait_for_function("window.__play?.actor && !document.querySelector('#gate-art')")
-    assert page.locator("#guide-open").evaluate("b => document.activeElement === b")
+    assert page.locator(live_focus).evaluate("b => document.activeElement === b")
     assert page.locator("#tour-cta").is_visible()
     assert page.locator("#welcome").bounding_box() == welcome
     assert page.locator("#guide-open").bounding_box() == projects
@@ -398,12 +401,16 @@ def check_opening_budget(browser, mobile):
     # Feed the game a steady 10 FPS without throttling the browser running the test.
     page.add_init_script("""const raf = requestAnimationFrame.bind(window);
         let clock = 0;
+        window.changes = [];
+        window.frameMs = 100;
         window.requestAnimationFrame = cb => cb.name !== 'frame' ? raf(cb) : raf(t => {
-            clock = clock ? clock + 100 : t;
+            clock = clock ? clock + frameMs : Math.round(t);
             cb(clock);
+            if (__play.densityCap !== changes.at(-1)?.cap) changes.push({clock, cap:__play.densityCap});
         });""")
     page.goto((ROOT / "index.html").as_uri())
-    page.wait_for_function("window.__play?.fps > 0")
+    page.wait_for_function("changes.length >= 2")
+    assert page.evaluate("changes[1].clock - changes[0].clock >= 1500")
     fps, calls, triangles, density = page.evaluate("""() => [__play.fps, __play.render.calls,
         __play.render.triangles, document.querySelector('#scene').width / innerWidth]""")
     assert 9.9 < fps < 10.1
@@ -413,6 +420,18 @@ def check_opening_budget(browser, mobile):
     assert page.evaluate("""() => __play.marks.every(m => m.zone === 'lawn' || (
         m.prepare && m.facade.visible && !m.group.visible && m.facade.geometry.attributes.position.count > 0
     ))""")
+    # Shoot across the shop’s side and down through its canopy. A matching
+    # still alone would not catch walls or trim missing from both renders.
+    assert page.evaluate("""() => {
+        const {group, facade} = __play.marks.find(m => m.id === 'ownthread');
+        const hits = (origin, direction, distance) => {
+            const start = group.localToWorld(new THREE.Vector3(...origin));
+            const axis = new THREE.Vector3(...direction).transformDirection(group.matrixWorld);
+            return new THREE.Raycaster(start, axis).intersectObject(facade)
+                .some(hit => Math.abs(hit.distance - distance) < .08);
+        };
+        return hits([4,1.5,-2], [-1,0,0], 1.5) && hits([-.8,3,.7], [0,-1,0], .59);
+    }""")
     # Watch the actual jaw move with the pointer or a held touch without
     # walking, barking or orbiting. A cancelled touch stays on the greeting.
     page.evaluate("""window.muzzle = () => {
@@ -463,6 +482,12 @@ def check_opening_budget(browser, mobile):
     page.wait_for_function("__play.active?.id === 'beanmap'")
     assert page.evaluate("""['Lantern Mill', 'Paper lanterns'].every(name =>
         __play.actor.hero.parent.getObjectByName(name).visible)""")
+    # Stay slow down to the lower limit, then recover gradually at 60 Hz.
+    page.wait_for_function("__play.densityCap === 1")
+    page.evaluate("frameMs = 1000 / 60")
+    page.wait_for_function("__play.densityCap > 1")
+    assert page.evaluate("""changes.at(-1).cap < changes[0].cap &&
+        changes.slice(2).every((c,i) => c.clock >= changes[i+1].clock + 4000)"""), page.evaluate("changes")
 
 
 def check_wake(browser, motion):
@@ -723,8 +748,18 @@ def check_trails(browser, motion):
     assert compass.get_attribute("href") == "#crossboard"
     page.wait_for_function("__play.active?.id === 'crossboard' && !__play.target")
     if mobile:
+        # Reduced motion holds each bird’s pose but the flock changes with the district.
+        page.evaluate("""window.swallows = () => {
+            const xs = [];
+            __play.actor.hero.parent.traverseVisible(n => {
+                if (n.name === 'Barn swallow') xs.push(n.position.x);
+            });
+            return xs;
+        }""")
+        assert page.evaluate("swallows().length === 2 && swallows().every(x => x > 40)")
         page.evaluate("standAt(-74,-5,Math.PI)")
         page.wait_for_function("!__play.active && !document.querySelector('#find').hidden")
+        assert page.evaluate("swallows().length === 2 && swallows().every(x => x < -40)")
         page.keyboard.press("Escape")
         for width, height in [(320,568), (568,240)]:
             page.set_viewport_size({"width": width, "height": height})
@@ -2082,20 +2117,28 @@ def check_terrain_grass_rocks(browser):
     page.close()
 
 
+def check_fallback_intro(page, reason):
+    notice = page.locator(".nogl", has_text=reason)
+    notice.wait_for()
+    assert page.locator("#welcome h2").inner_text() == "Hi, I’m Mark Linsey."
+    assert page.locator("#welcome h2").is_visible()
+    for selector in [".controls", ".hud-found", ".loading-card", "#tour-cta", "#scene"]:
+        assert page.locator(selector).is_hidden()
+    for name in ["Projects", "CV", "Contact Mark"]:
+        assert page.get_by_role("link", name=name, exact=True).is_visible()
+    browse = page.get_by_role("link", name="Browse projects", exact=True)
+    assert browse.is_visible() and browse.get_attribute("href") == "list.html"
+    browse.click()
+    page.wait_for_url("**/list.html")
+
+
 def check_no_script(browser):
     context = browser.new_context(java_script_enabled=False)
     page = context.new_page()
     page.route(lambda url: url.startswith(("http:", "https:")), lambda route: route.abort())
     page.goto((ROOT / "index.html").as_uri())
-    assert page.locator("#loading").is_hidden()
     assert page.locator("#blog-link").is_visible() == ('id="blog-link" hidden' not in (ROOT / "index.html").read_text())
-    for name in ["CV", "Contact Mark"]:
-        assert page.get_by_role("link", name=name, exact=True).is_visible()
-    fallback = page.locator("p.nogl", has_text="takes JavaScript")
-    assert fallback.is_visible()
-    assert fallback.locator("a").get_attribute("href") == "list.html"
-    fallback.locator("a").click()
-    page.wait_for_url("**/list.html")
+    check_fallback_intro(page, "JavaScript")
     context.close()
 
 
@@ -2198,16 +2241,10 @@ if __name__ == "__main__":
             missing_art.route("**/assets/tsuki-art.js", lambda route: route.abort())
             missing_art.route("https://**/*", lambda route: route.abort())
             missing_art.goto((ROOT / "index.html").as_uri())
-            missing_art.locator("#nogl a").wait_for(state="visible")
-            assert "Something went wrong" in missing_art.locator("#nogl").inner_text()
+            check_fallback_intro(missing_art, "couldn’t load")
         with launch(args=["--disable-webgl", "--disable-3d-apis"]) as browser:
             page = browser.new_page()
             page.route("https://**/*", lambda route: route.abort())
             page.goto((ROOT / "index.html").as_uri())
-            page.locator("#nogl").wait_for()
-            assert "WebGL" in page.locator("#nogl").inner_text()
-            for selector in [".controls", ".hud-found", "#loading"]:
-                assert page.locator(selector).is_hidden()
-            for name in ["CV", "Contact Mark"]:
-                assert page.get_by_role("link", name=name, exact=True).is_visible()
+            check_fallback_intro(page, "WebGL")
     print("Directory, town, model loading, input, bone hunt and fallback scenarios passed.")

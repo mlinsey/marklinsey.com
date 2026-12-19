@@ -26,6 +26,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const overlay = $('#world');
   const talk = $('#talk');
   const hudEl = $('.hud');
+  const loading = $('#loading');
   const welcome = $('#welcome');
   const tourCta = $('#tour-cta');
   const soundButton = $('#sound-toggle');
@@ -58,7 +59,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   } catch (err) {
     if (!/creating WebGL context/i.test(err.message)) throw err;
-    $('#loading').hidden = true;
+    $('.loading-card').hidden = true;
     canvas.hidden = true;
     $('#nogl').hidden = false;
     return;
@@ -2627,14 +2628,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     locate();
   }
   $('#guide-open').addEventListener('click', openGuide);
-  const browse = $('#welcome a');
-  browse.setAttribute('aria-haspopup', 'dialog');
-  browse.addEventListener('click', event => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    openGuide();
-  });
-
   // Speech follows the game clock so browsing the guide costs no reading time.
   const speechTime = () => clock * 1000;
   const dialogueHoldMs = 2200;
@@ -3450,7 +3443,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     // Once the visitor looks past the arch, lift the camera out of the
     // flower beds and show the walking view.
     if (greeting && (moved || !player.grounded || active ||
-        (wakeTime < 0 && !talk.classList.contains('welcome')) ||
+        (wakeTime < 0 && loading.hidden && !talk.classList.contains('welcome')) ||
         Math.abs(angle(cam.yaw - entrance.heading)) >= .45)) leaveGate();
     const butterfly = greet(reducedMotion ? 2.3 : clock - arrival);
     // Level out in the air, then meet the landing slope paws first.
@@ -3586,12 +3579,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     camera.lookAt(player.x + fx * ahead - fz * cam.offset, player.y + cam.look + .92 * portraitMix, player.z + fz * ahead + fx * cam.offset);
     // Widen the lens as a dialogue fills the screen. Leave more space around the
     // entrance gate than a courtyard exhibit, and keep Tsuki's paws above the text.
-    const dialogOpen = !talk.hidden;
-    const panelTop = dialogOpen ? measurePanelTop() : 0;
+    const opening = greeting && !loading.hidden;
+    const dialogOpen = opening || !talk.hidden;
+    const panelTop = opening ? welcome.parentElement.offsetTop : dialogOpen ? measurePanelTop() : 0;
     const baseField = (portrait ? 62 : 50) + (portrait ? 22 : 14) * cam.rise;
     // Leave headroom for the referee and fit both captains beside the board.
     const court = active?.id === 'crossboard' && !cam.hold;
-    const extraRoom = talk.classList.contains('welcome') ? .04 : court && !portrait ? .11 : .25;
+    const extraRoom = opening || talk.classList.contains('welcome') ? .04 : court && !portrait ? .11 : .25;
     const room = dialogOpen ? clamp(panelTop / cssH + extraRoom, portrait ? .72 : .58, 1) : 1;
     const halfField = Math.tan(baseField * Math.PI / 360) / room;
     const walkingField = 2 * Math.atan(court
@@ -3734,7 +3728,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
   }
   const frustum = new T.Frustum(), viewProjection = new T.Matrix4();
-  let frames = 0;
+  let frames = 0, lastShadow = 0;
   const tsukiPos = new T.Vector3();
   function lightAt(x, z) {
     const texel = 38 / shadowPixels;
@@ -3810,12 +3804,39 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     placeButtons();
     updateWalkHover();
     frames++;
-    // Reuse the sun's depth map between idle poses. Every step, bark,
-    // lighting change and route change still updates the shadows immediately.
+    // Follow the action every frame. During idle poses keep the breathing
+    // and swaying shadows near 30 Hz even on a slower display.
+    const animated = !reducedMotion && (active || (greeting && (clock - arrival < 7 || clock < attentionUntil + .4)));
     sun.shadow.autoUpdate = false;
-    sun.shadow.needsUpdate = !dt || !!player.speed || !player.grounded || !!target ||
-      barkTime > 0 || moodState.active || (wakeTime >= 0 && wakeTime < 7) || frames % 3 === 0;
-    renderer.render(scene, camera);
+    sun.shadow.needsUpdate = !dt || !!player.speed || !player.grounded || !!target || !!animated ||
+      barkTime > 0 || moodState.active || (wakeTime >= 0 && wakeTime < 7) || clock - lastShadow >= .032;
+    if (sun.shadow.needsUpdate) lastShadow = clock;
+    if (loading.hidden) renderer.render(scene, camera);
+  }
+
+  // Three r149 waits for the driver to link shaders synchronously. On a
+  // cold GPU this can block even the HTML links for seconds. Prepare just
+  // the first view, yielding to input when linking exceeds a short slice.
+  async function prepareView() {
+    const pass = new T.Scene(), objects = [];
+    pass.fog = scene.fog;
+    scene.updateMatrixWorld();
+    scene.traverseVisible(o => {
+      if (o.isLight) pass.children.push(o);
+      if (o.material && (!o.frustumCulled ||
+        (o.isSprite ? frustum.intersectsSprite(o) : frustum.intersectsObject(o)))) objects.push(o);
+    });
+    const lights = pass.children.length;
+    let start = performance.now();
+    for (let i = 0; i < objects.length; i++) {
+      // Borrow references without reparenting anything in the real scene.
+      pass.children[lights] = objects[i];
+      renderer.compile(pass, camera);
+      if (performance.now() - start < 75) continue;
+      setLoadStage(44 + Math.floor(6 * i / objects.length));
+      await paintTick();
+      start = performance.now();
+    }
   }
   function applyDrawingBufferSize() {
     // Cap the drawing buffer on dense/large displays; all input stays in CSS pixels.
@@ -3838,7 +3859,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     camera.updateProjectionMatrix();
     draw(0);
   }
-  let sampleFrames = 0, sampleTime = 0, fastWindows = 0, nextAdjustment = 0;
+  let sampleFrames = 0, sampleTime = 0, fastWindows = 0, slowWindows = 0, nextAdjustment = 0;
   function measureFrame(now, rawMs) {
     if (rawMs <= 0 || frames < 4) return;
     // Simulation steps are capped for physics. Count actual elapsed time
@@ -3848,10 +3869,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (sampleTime < 750) return;
     state.fps = 1000 * sampleFrames / sampleTime;
     sampleFrames = sampleTime = 0;
+    // One shader compile or other isolated stall should not blur the gate.
+    slowWindows = state.fps < 40 ? slowWindows + 1 : 0;
     fastWindows = state.fps > 56 ? fastWindows + 1 : 0;
     if (now < nextAdjustment) return;
     const current = canvas.width / cssW;
-    if (state.fps < 40 && current > 1) {
+    if (slowWindows >= 2 && current > 1) {
       densityCap = Math.max(1, current - .25);
     } else if (fastWindows >= 4 && densityCap < maxDensity) {
       densityCap = Math.min(maxDensity, densityCap + .125);
@@ -3876,9 +3899,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     frameId = requestAnimationFrame(frame);
   }
   function begin() {
-    if (frameId !== null || document.hidden) return;
+    if (frameId !== null || document.hidden || !loading.hidden) return;
     last = performance.now();
-    sampleFrames = sampleTime = fastWindows = 0;
+    sampleFrames = sampleTime = fastWindows = slowWindows = 0;
     frameId = requestAnimationFrame(frame);
   }
 
@@ -3886,7 +3909,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   const MOVE_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'a', 'd', 'w', 's', 'Shift', 'c'];
   window.addEventListener('keydown', (event) => {
-    if (guide.open || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!loading.hidden || guide.open || event.metaKey || event.ctrlKey || event.altKey) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     const onControl = event.target.closest && event.target.closest('a, button, summary');
     if (MOVE_KEYS.includes(key)) {
@@ -4232,7 +4255,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       throwTime = 1;
       ball.scale.setScalar(1);
       ball.position.set(3.65, height(3.65, benchEnd) + ballRadius + .03, benchEnd);
-      showTalk(null);
+      if (loading.hidden) showTalk(null);
     }
     if (mill) {
       hideTalk();
@@ -4263,13 +4286,24 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   });
   setLoadStage(44, 'Lighting the streets…');
   await paintTick();
-  route(); // resize() draws the first frame.
+  route(); // Position the camera and actors under the loading picture.
+  await prepareView();
+  renderer.render(scene, camera);
   setLoadStage(51, 'Opening the gate…');
-  $('#loading').hidden = true;
+  if (greeting) showTalk(null);
+  loading.hidden = true;
   const poster = $('#gate-art');
   if (greeting && !reducedMotion && poster.querySelector('img').naturalWidth) {
     poster.animate([{opacity:1}, {opacity:0}], {duration:210, easing:'ease-out'}).onfinish = () => poster.remove();
   } else poster.remove();
+  const browse = $('#welcome a');
+  browse.setAttribute('aria-haspopup', 'dialog');
+  browse.addEventListener('click', event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    openGuide();
+  });
+
   const projectsFocused = document.activeElement === $('#quick-projects');
   $('#quick-projects').hidden = true;
   $('#guide-open').hidden = $('.controls').hidden = $('.hud-found').hidden = $('.bark-fab').hidden = false;
@@ -4280,10 +4314,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   window.__play = state; // for driving the page from tests
 }).catch(error => {
   console.error("Could not draw Tsuki's town", error);
-  for (const selector of ['#loading', '.controls', '.hud-found', '#scene', '#tour-cta', '#sound-toggle', '#tsuki-thought']) {
+  for (const selector of ['.loading-card', '.controls', '.hud-found', '#scene', '#tour-cta', '#sound-toggle', '#tsuki-thought']) {
     const node = document.querySelector(selector);
     if (node) node.hidden = true;
   }
-  document.querySelector('#nogl p').textContent = "Something went wrong while loading the town.";
+  document.querySelector('#nogl').textContent = "The town couldn’t load.";
   document.querySelector('#nogl').hidden = false;
 });

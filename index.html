@@ -8,8 +8,6 @@
   <meta name="description" content="TsukiLand — Mark Linsey's homepage: a hilltop town with explorable project grounds, explored as Tsuki the French bulldog.">
   <link rel="icon" href="assets/icon.svg">
   <script>if (location.hash === '#list') location.replace('list.html');</script>
-  <link rel="stylesheet" href="css/play.css">
-  <link rel="stylesheet" href="css/mark-portrait.css">
   <link rel="preload" href="assets/gate-phone.webp" as="image" fetchpriority="high" media="(aspect-ratio < 3/5)">
   <link rel="preload" href="assets/gate-tablet.webp" as="image" fetchpriority="high" media="(3/5 <= aspect-ratio < 1/1)">
   <link rel="preload" href="assets/gate-desktop.webp" as="image" fetchpriority="high" media="(1/1 <= aspect-ratio < 2/1)">
@@ -17,11 +15,6 @@
   <link rel="preload" href="css/fonts/Figtree.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="css/fonts/Spectral-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/mark-dialogue.webp" as="image" fetchpriority="high">
-  <script async src="js/pageview.js"></script>
-  <link rel="preload" href="js/vendor/three.min.js" as="script" fetchpriority="low">
-  <link rel="preload" href="js/vendor/tsuki-gltf.min.js" as="script" fetchpriority="low">
-  <link rel="preload" href="assets/tsuki-art.js" as="script" fetchpriority="low">
-  <link rel="preload" href="js/tsuki.js" as="script" fetchpriority="low">
   <script>
     if (location.hash !== '#list') {
       const preloads = window.__tsukiPreload = {};
@@ -58,6 +51,13 @@
       }
     }
   </script>
+  <link rel="stylesheet" href="css/play.css">
+  <link rel="stylesheet" href="css/mark-portrait.css">
+  <script async src="js/pageview.js"></script>
+  <link rel="preload" href="js/vendor/three.min.js" as="script" fetchpriority="low">
+  <link rel="preload" href="js/vendor/tsuki-gltf.min.js" as="script" fetchpriority="low">
+  <link rel="preload" href="assets/tsuki-art.js" as="script" fetchpriority="low">
+  <link rel="preload" href="js/tsuki.js" as="script" fetchpriority="low">
   <style>
     :root {
       --ink: #95bcb7; --panel: rgb(28 46 43 / 0.94); --line: rgb(235 220 178 / 0.42);
@@ -359,13 +359,11 @@
       height: 150%; top: -18%; object-fit: cover; object-position: 50% 35%;
     }
     #loading { position: absolute; inset: 0; z-index: 2; }
+    #loading:not([hidden]) ~ :is(#talk:not(.welcome), #world, .notes) { visibility: hidden; }
     .nogl {
-      position: absolute; z-index: 2; bottom: 3%; left: 50%; transform: translateX(-50%);
-      width: min(580px, calc(100% - 24px)); padding: 14px 18px; margin: 0; text-align: center;
-      color: #fff9ec; background: #173932; border: 2px solid #f4d797; border-radius: 16px;
-      font: 500 17px/1.42 var(--ui);
+      display: block; width: 118px; color: #fff9ec; text-align: center;
+      font: 600 15px/1.25 var(--ui); text-wrap: balance;
     }
-    .nogl p { margin: 0; }
     .talk.welcome {
       --portrait-size: 80px; width: min(720px, calc(100% - 32px)); bottom: clamp(12px, 3.2vh, 42px);
       pointer-events: none; box-shadow: 0 8px 26px #34251440;
@@ -415,9 +413,8 @@
       .hello h2 { font-size: 20px; }
       .hello p { font-size: 15px; }
     }
-    .nogl a { font-weight: 700; }
   </style>
-  <noscript><style>#scene, #loading { display: none; }</style></noscript>
+  <noscript><style>#scene, .loading-card { display: none; }</style></noscript>
 </head>
 <body>
   <a class="skip" href="list.html">Skip the game: plain list of everything</a>
@@ -452,12 +449,13 @@
                 <path d="M5 17 Q12 4 19 17 Q22 24 12 21 Q2 24 5 17"/>
               </svg>
             </button>
+            <span class="nogl" id="nogl" role="status" hidden>The tour needs WebGL.</span>
+            <noscript><span class="nogl">The tour needs JavaScript.</span></noscript>
             <a href="list.html">Browse projects</a>
           </div>
         </article>
       </div>
     </div>
-    <noscript><p class="nogl">Exploring TsukiLand takes JavaScript. <a href="list.html">Skip to the plain list</a></p></noscript>
     <canvas id="scene" aria-hidden="true"></canvas>
     <nav class="hud" aria-label="Site">
       <p id="hud-where" class="hud-where"></p>
@@ -518,10 +516,6 @@
       </button>
     </div>
     <button type="button" class="bark-fab" data-bark hidden>Bark</button>
-    <div id="nogl" class="nogl" hidden>
-      <p>TsukiLand needs WebGL, which this browser has switched off.</p>
-      <p><a href="list.html">Here is everything as a plain list.</a></p>
-    </div>
   </main>
   <dialog id="guide" aria-labelledby="guide-title">
     <form method="dialog"><h2 id="guide-title">Tsuki’s town guide</h2><button autofocus>Close</button></form>
