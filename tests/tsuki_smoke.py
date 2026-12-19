@@ -227,17 +227,15 @@ def check_welcome(browser, motion):
     card = page.locator("#talk.welcome")
     card.wait_for()
     assert page.locator("#mail-open, #flight").count() == 0
-    line = card.locator(".spoken")
-    speaker = card.locator(".speaker")
+    speaker = page.locator("#talk .speaker")
     mouth = speaker.locator(".mark-mouth")
-    full_text = card.locator(".speech-copy > .visually-hidden").text_content()
     assert page.title() == "Mark Linsey · TsukiLand"
-    intro = "Morning! I’m Mark."
-    town = "I built this town for my projects."
-    tour = "Tsuki wakes the neighbors."
-    assert full_text == f"{intro} {town} {tour}"
-    assert card.bounding_box()["width"] >= (viewport["width"] * .9 if portrait else 850)
-    assert line.evaluate("node => parseFloat(getComputedStyle(node).fontSize)") >= (20 if portrait else 24)
+    assert card.locator("h2").inner_text() == "Hi, I’m Mark Linsey."
+    assert card.locator(".hello p").inner_text() == "I build things. This is Tsuki. She’ll show you around."
+    assert card.get_by_role("link", name="Browse projects").get_attribute("href") == "list.html"
+    assert card.locator(".glyph-pop, .mark-mouth").count() == 0
+    assert card.bounding_box()["width"] >= (viewport["width"] * .9 if portrait else 650)
+    assert card.locator(".hello p").evaluate("node => parseFloat(getComputedStyle(node).fontSize)") >= (16 if portrait else 20)
     assert speaker.get_attribute("aria-hidden") == "true"
     assert card.get_by_role("button", name="Bark!").is_visible()
     page.evaluate("""() => {
@@ -256,9 +254,6 @@ def check_welcome(browser, motion):
             throw Error('Greeting out of frame');
     }""")
     if portrait:
-        assert line.text_content() == full_text
-        assert card.locator(".glyph-pop").count() == 0
-        assert mouth.evaluate("node => !node.getAnimations().length && getComputedStyle(node).opacity === '0'")
         # A held first touch should go to the path visible under the finger. Closing
         # the card early shifts the camera and can move a roof under the same pixel.
         x, y = page.evaluate("""() => {
@@ -287,12 +282,20 @@ def check_welcome(browser, motion):
             Object.assign(__play.player, {x: plot.sx, z: plot.sz, vx: 0, vz: 0});
         }""")
         page.wait_for_function("__play.active?.id === 'beanmap'")
-        assert card.evaluate("node => getComputedStyle(node).opacity === '1'")
-        page.wait_for_function("!document.querySelector('#talk').classList.contains('welcome')")
+        assert card.count() == 0
+        assert mouth.evaluate("node => !node.getAnimations().length && getComputedStyle(node).opacity === '0'")
         assert page.locator("#talk h2").inner_text() == "Espresso Map"
         assert page.evaluate("""document.querySelector('#town-announcement').textContent ===
             'Mark at ' + __play.active.area + '. Espresso Map. ' + __play.active.blurb""")
     else:
+        # No need to wait for speech before walking. Only project visits are narrated.
+        page.keyboard.down("ArrowUp")
+        page.wait_for_function("__play.player.speed > .5")
+        page.keyboard.up("ArrowUp")
+        assert card.is_visible()
+        page.locator("#talk").wait_for(state="hidden", timeout=4000)
+        page.evaluate("location.hash = 'beanmap'")
+        page.wait_for_function("__play.active?.id === 'beanmap'")
         # Letters within the same word arrive separately, in reading order.
         letters = page.wait_for_function("""() => {
             const nodes = Array.from(document.querySelectorAll('.glyph-pop'));
@@ -304,25 +307,19 @@ def check_welcome(browser, motion):
         assert all(name == "glyph-pop" for name, _ in letters)
         assert len(letters) >= 2 and .05 <= letters[1][1] - letters[0][1] <= .09
         page.wait_for_function("Number(getComputedStyle(document.querySelector('.mark-mouth')).opacity) > .3")
-        page.keyboard.down("ArrowUp")
-        page.wait_for_function("__play.player.speed > .5")
-        page.keyboard.up("ArrowUp")
-        assert card.is_visible() and card.locator(".speech-current").count() == 1
-        page.wait_for_function("""() => /[.!?]$/.test(document.querySelector('.speech-word')?.textContent ?? '')
-            && getComputedStyle(document.querySelector('.mark-mouth')).opacity === '0'""")
-        page.wait_for_function("text => document.querySelector('.speech-previous')?.textContent === text", arg=intro)
         # Compare what the visitor actually sees at rest and at peak articulation.
-        rest_style = ".mark-mouth {opacity: 0 !important;} .welcome .speech {background: #172b24;}"
+        rest_style = ".mark-mouth {opacity: 0 !important;}"
         resting = Image.open(BytesIO(speaker.screenshot(style=rest_style))).convert("RGB")
         talking = Image.open(BytesIO(speaker.screenshot(style=rest_style.replace("opacity: 0", "opacity: 1")))).convert("RGB")
         change = ImageChops.difference(resting, talking).convert("L").point(lambda value: 255 if value > 12 else 0)
         changed = change.getbbox()
         assert changed and changed[1] > resting.height * .48 and changed[3] < resting.height * .9, changed
         assert change.histogram()[255] > resting.width * resting.height * .003
-        page.wait_for_function("""text => document.querySelector('.speech-current')?.textContent === text
-            && !document.querySelector('.glyph-pop')""", arg=tour)
-        assert card.locator(".speech-previous").inner_text() == town
+        page.wait_for_function("""() => document.querySelector('.spoken').textContent === __play.active.blurb
+            && !document.querySelector('.glyph-pop')""")
         assert mouth.evaluate("node => !node.getAnimations().length && getComputedStyle(node).opacity === '0'")
+        page.evaluate("Object.assign(__play.player, {x: 0, z: 21, vx: 0, vz: 0})")
+        page.wait_for_function("!__play.active")
         finished = page.evaluate("performance.now()")
         page.locator("#talk").wait_for(state="hidden")
         assert 1700 < page.evaluate("performance.now()") - finished < 4000

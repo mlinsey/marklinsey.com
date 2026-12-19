@@ -26,6 +26,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const overlay = $('#world');
   const talk = $('#talk');
   const hudEl = $('.hud');
+  const welcome = $('#welcome');
   const tourCta = $('#tour-cta');
   const soundButton = $('#sound-toggle');
   const thoughtEl = $('#tsuki-thought');
@@ -2695,7 +2696,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const announcement = $('#town-announcement');
   function leaveGate() {
     greeting = false;
-    tourCta.hidden = true;
+    // Keep the portrait framing stable through a held tap, then clear the path.
+    if (talk.classList.contains('welcome')) holdUntil = speechTime() + 650;
+    tourCta.disabled = true;
     if (wakeTime < 0) wakeTime = Infinity;
     if (moodState.target === 'morning' && (wakeTime === Infinity || reducedMotion)) setMood('morning');
   }
@@ -2753,53 +2756,42 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (thoughtEl) thoughtEl.hidden = true;
   }
   function showTalk(mark) {
-    const mouth = el('span', {class: 'mark-mouth'});
-    const badge = el('div', {class: 'speaker mark-portrait', 'aria-hidden': 'true'}, [mouth]);
-    const line = el('span', {class: 'spoken'});
-    const cues = mark ? [mark.blurb] : [
-      'Morning! I’m Mark.',
-      'I built this town for my projects.',
-      'Tsuki wakes the neighbors.',
-    ];
-    const text = cues.join(' ');
-    const copy = el('div', {class: 'speech-copy'});
-    if (mark) {
-      copy.append(el('p', {class: 'speech-area', text: speakerName + ' · ' + mark.area + ' · ' + STATUS[mark.status]}),
-        el('h2', {text: mark.name}));
-    } else {
-      copy.append(el('h2', {class: 'welcome-speaker', text: speakerName}));
-    }
-    // Reserve the tallest pair of greeting lines so the camera stays steady as they roll.
-    const measure = el('span', {class: 'measure', text});
-    if (!mark && !reducedMotion) {
-      measure.classList.add('measure-cues');
-      measure.replaceChildren(...cues.map((cue, i) =>
-        el('span', {}, [el('b', {text: cues[i - 1] ?? ''}), cue])));
-    }
-    copy.append(el('p', {class: 'visually-hidden', text}),
-      el('p', {class: 'talk-text', 'aria-hidden': 'true'}, [measure, line]));
-    if (mark) copy.append(landmarkBody(mark));
-    talk.replaceChildren(el('article', {class: 'speech'}, [badge, copy]));
-    if (!mark) {
-      talk.firstChild.append(tourCta);
-      tourCta.hidden = false;
-    }
     talk.classList.remove('talk-leaving');
     talk.classList.toggle('welcome', !mark);
     talk.setAttribute('aria-label', mark ? 'Project dialogue' : 'Welcome from Mark');
     talk.scrollTop = 0;
     talk.hidden = false;
     panelTopDirty = true;
-    talk.style.setProperty('--plot-color', mark?.accent ?? '#4e8f84');
-    announcement.textContent = (mark ? speakerName + ' at ' + mark.area + '. ' + mark.name : speakerName) + '. ' + text;
+    typing = null;
+    holdUntil = Infinity;
+    if (!mark) {
+      const focused = welcome.contains(document.activeElement) && document.activeElement;
+      talk.replaceChildren(welcome);
+      tourCta.hidden = tourCta.disabled = false;
+      if (focused) focused.focus({preventScroll: true});
+      announcement.textContent = '';
+      return;
+    }
+
+    const mouth = el('span', {class: 'mark-mouth'});
+    const badge = el('div', {class: 'speaker mark-portrait', 'aria-hidden': 'true'}, [mouth]);
+    const line = el('span', {class: 'spoken'});
+    const text = mark.blurb;
+    const copy = el('div', {class: 'speech-copy'}, [
+      el('p', {class: 'speech-area', text: speakerName + ' · ' + mark.area + ' · ' + STATUS[mark.status]}),
+      el('h2', {text: mark.name}),
+      el('p', {class: 'visually-hidden', text}),
+      el('p', {class: 'talk-text', 'aria-hidden': 'true'}, [el('span', {class: 'measure', text}), line]),
+      landmarkBody(mark),
+    ]);
+    talk.replaceChildren(el('article', {class: 'speech'}, [badge, copy]));
+    talk.style.setProperty('--plot-color', mark.accent);
+    announcement.textContent = speakerName + ' at ' + mark.area + '. ' + mark.name + '. ' + text;
     if (reducedMotion) {
       line.textContent = text;
-      typing = null;
-      // Instant text still gets a reading interval before the overlay departs.
       holdUntil = speechTime() + text.split(/\s+/).length * 320 + dialogueHoldMs;
     } else {
-      holdUntil = Infinity;
-      typing = {line, mouth, cues, live: el('span', {class: 'speech-current'}), cueIndex: 0, start: 0, next: 0};
+      typing = {line, mouth, text, start: 0, next: 0};
     }
   }
   function hideTalk() {
@@ -2815,32 +2807,21 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (!typing) {
       // The project links stay available on their own doorstep. Out in town
       // let the last line linger, and keep framing steady through a held tap.
-      if (greeting || (active && !talk.classList.contains('welcome'))) return;
+      if (greeting || active) return;
       if (press) holdUntil = Math.max(holdUntil, now + 240);
       if (now >= holdUntil) {
         if (!reducedMotion && now < holdUntil + 180) talk.classList.add('talk-leaving');
-        else if (active) showTalk(active);
         else hideTalk();
       }
       return;
     }
     if (now < typing.next) return;
-    const {line, mouth, cues, cueIndex, start} = typing;
-    const text = cues[cueIndex];
+    const {line, mouth, text, start} = typing;
     if (start === text.length) {
-      typing.live.textContent = text;
-      if (++typing.cueIndex === cues.length) {
-        typing = null;
-        holdUntil = now + dialogueHoldMs;
-      } else {
-        typing.start = 0;
-      }
+      line.textContent = text;
+      typing = null;
+      holdUntil = now + dialogueHoldMs;
       return;
-    }
-    if (start === 0) {
-      line.replaceChildren();
-      if (cueIndex) line.append(el('span', {class: 'speech-previous', text: cues[cueIndex - 1]}));
-      line.append(typing.live);
     }
     const space = text.indexOf(' ', start);
     const end = space < 0 ? text.length : space;
@@ -2853,7 +2834,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       glyph.style.animationDelay = i * letterMs + 'ms';
       return glyph;
     }));
-    typing.live.replaceChildren(text.slice(0, start), liveWord);
+    line.replaceChildren(text.slice(0, start), liveWord);
     Sound?.speechPip(word, typing.start);
     panelTopDirty = true;
     typing.start = space < 0 ? end : end + 1;
@@ -2895,7 +2876,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     return bodyEl;
   }
   function focusProjectLink() {
-    if (active && talk.classList.contains('welcome')) showTalk(active);
     const first = talk.querySelector('a');
     if (first) {
       const details = first.closest('details');
@@ -2903,12 +2883,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       first.focus();
     }
   }
-  function setActive(mark, requested = false) {
-    if (mark === active) {
-      if (mark && requested && talk.classList.contains('welcome')) showTalk(mark);
-      return;
-    }
-    const welcoming = talk.classList.contains('welcome');
+  function setActive(mark) {
+    if (mark === active) return;
     if (active) {
       active.button.classList.remove('is-near');
       // Reset the previous visit even when its district drops out of view.
@@ -2922,19 +2898,16 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       // The exhibit moves on its own, without taking over the walk.
       mark.enteredAt = clock;
       if (reducedMotion) mark.exhibit.tick(6, 0);
-      // Walking through a courtyard doesn't cut off Mark's introduction.
-      if (requested || !welcoming) showTalk(mark);
-      if (!welcoming || requested) {
-        Sound?.arrive(mark.id);
-        if (!routing) {
-          excitedUntil = Math.max(excitedUntil, clock + 2.4);
-          const arrivalThought = COURTYARD_THOUGHTS[mark.id];
-          if (arrivalThought) showThought(arrivalThought, 2.8, 'arrive-' + mark.id, 12);
-        }
+      showTalk(mark);
+      Sound?.arrive(mark.id);
+      if (!routing) {
+        excitedUntil = Math.max(excitedUntil, clock + 2.4);
+        const arrivalThought = COURTYARD_THOUGHTS[mark.id];
+        if (arrivalThought) showThought(arrivalThought, 2.8, 'arrive-' + mark.id, 12);
       }
     } else {
       actor?.notice('', player.x, player.z);
-      if (!welcoming) holdUntil = Math.max(holdUntil, speechTime() + dialogueHoldMs);
+      holdUntil = Math.max(holdUntil, speechTime() + dialogueHoldMs);
     }
   }
   const updateHud = () => { $('#hud-found').textContent = found.size + '/' + FACTS.length; };
@@ -3434,7 +3407,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const visiting = m => !target?.guided || m.id === target.landmarkId;
     const nearest = active && visiting(active) && plots.contains(active, player.x, player.z, .18) ? active :
       marks.find(m => visiting(m) && plots.contains(m, player.x, player.z)) || null;
-    setActive(nearest, !!nearest && target?.landmarkId === nearest.id);
+    setActive(nearest);
     noticeBall(byHand);
     barkTime = Math.max(0, barkTime - dt);
     ballSqueakTime = Math.max(0, ballSqueakTime - dt);
@@ -3520,7 +3493,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       gazeYaw = clamp(angle(player.heading - bearing), -.95, .95);
     }
     // Once the visitor looks past the arch, lift the camera out of the
-    // flower beds and show the walking view. Keep Mark's greeting open.
+    // flower beds and show the walking view.
     if (greeting && (moved || !player.grounded || active ||
         (wakeTime < 0 && !talk.classList.contains('welcome')) ||
         Math.abs(angle(cam.yaw - entrance.heading)) >= .45)) leaveGate();
@@ -3722,7 +3695,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   compass.addEventListener('click', visitStop);
   let suggested;
   function pointToProject() {
-    const reading = active && !talk.classList.contains('welcome');
+    const reading = !!active;
     compass.hidden = reading || (!find.hidden && cssH <= 640) || greeting;
     if (compass.hidden) {
       suggested = null;
@@ -3996,8 +3969,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       focusProjectLink();
       event.preventDefault();
     } else if (key === 'Escape' && document.activeElement) {
-      if (talk.classList.contains('welcome') && active) showTalk(active);
-      else if (!active && !talk.hidden) hideTalk();
+      if (!active && !talk.hidden) hideTalk();
       document.activeElement.blur();
     }
   });
@@ -4292,7 +4264,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     findUntil = 0;
     find.hidden = true;
     routing = true;
-    setActive(from || null, true);
+    setActive(from || null);
     routing = false;
     hideThought();
     if (greeting) {
@@ -4340,6 +4312,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   route(); // resize() draws the first frame.
   setLoadStage(51, 'Opening the gate…');
   $('#loading').hidden = true;
+  $('#quick-projects').hidden = true;
   $('#guide-open').hidden = $('.controls').hidden = $('.hud-found').hidden = $('.bark-fab').hidden = false;
   if (moodButton) moodButton.hidden = false;
   if (soundButton) soundButton.hidden = false;
