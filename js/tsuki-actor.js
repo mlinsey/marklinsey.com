@@ -295,7 +295,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     facing.z = z;
   }
   function pose(player, dt, {
-    gazeYaw = 0, greeting, listening = 0, butterfly, normal, climb,
+    gazeYaw = 0, greeting, listening = 0, earPerk = 0, butterfly, normal, climb,
     watching = false, curious = false, excited = false, sniff = null,
     carryingBall = false, squeak = 0, onSniff = null, onScratch = null,
   } = {}) {
@@ -351,7 +351,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     } else {
       rig.jaw.rotateX(.5 * woof);
     }
-    for (const ear of rig.ears) ear.rotateX(.25 * lift - .18 * sq);
+    for (const ear of rig.ears) ear.rotateX(.25 * lift - .18 * sq + .32 * earPerk);
     if (sq > 0) {
       rig.eartipL?.rotateX(-.22 * sq);
       rig.eartipR?.rotateX(-.22 * sq);
@@ -398,7 +398,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     let walkSniffYaw = 0;
     if (!reducedMotion) {
       // 1. Idle seated behind-the-ear scratch + post-scratch ear flick + curious head tilt.
-      const canScratch = current === 'sit' && !busy && !greeting && !watching && !carryingBall && barking <= 0 && Math.abs(gazeYaw) < 0.05 && player.grounded && speed < 0.35;
+      const canScratch = !earPerk && current === 'sit' && !busy && !greeting && !watching && !carryingBall && barking <= 0 && Math.abs(gazeYaw) < 0.05 && player.grounded && speed < 0.35;
       if (canScratch) {
         sitQuiet += dt;
         if (!scratch && sitQuiet >= nextScratchAt) {

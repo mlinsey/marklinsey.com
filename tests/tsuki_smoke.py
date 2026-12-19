@@ -1194,6 +1194,31 @@ def check_courtyard_thoughts(browser, project, thoughts):
     page.close()
 
 
+def check_podcast_listening(browser, motion):
+    page = browser.new_page(reduced_motion=motion)
+    page.goto((ROOT / "index.html").as_uri() + "#lantern-podcasts")
+    page.wait_for_function("window.__play?.active?.id === 'lantern-podcasts'")
+    assert page.locator("#talk .measure").text_content() == (
+        "I make daily podcasts to follow any topic. Five top stories before your coffee gets cold."
+    )
+    bubble = page.locator(".tsuki-thought-text")
+    for line in ["Can you make one about snackies?", "Talky-podcasts BORING"]:
+        page.keyboard.press("b")
+        assert bubble.is_visible() and bubble.text_content() == line
+        page.wait_for_function("!__play.actor.barking")
+    # Each ear bone points along local Y. Both should turn toward world up.
+    page.evaluate("""() => {
+        window.earHeights = () => ['earL','earR'].map(name =>
+            new THREE.Vector3(0,1,0).transformDirection(__play.actor.hero.getObjectByName(name).matrixWorld).y);
+        window.before = earHeights();
+    }""")
+    page.keyboard.press("b")
+    assert bubble.is_hidden() and not page.evaluate("__play.actor.barking")
+    page.wait_for_function("earHeights().every((y,i) => y > before[i] + .03)", timeout=2000)
+    page.wait_for_function("earHeights().every((y,i) => y < before[i] + .03)", timeout=6000)
+    page.close()
+
+
 def check_courtyards(browser):
     page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     errors = []
@@ -1993,6 +2018,14 @@ if __name__ == "__main__":
                 "Don’t worry about the world, live in the moment like me. BALL!",
                 "What’s the gossip? *sniffs a lot*",
             ])
+        with launch() as browser:
+            check_courtyard_thoughts(browser, "ebb", [
+                "I’ll eat that for you, Dad!",
+                "Carrying me around is good exercise, Dad!",
+            ])
+        for motion in ("no-preference", "reduce"):
+            with launch() as browser:
+                check_podcast_listening(browser, motion)
         with launch() as browser:
             check_courtyards(browser)
         with launch() as browser:

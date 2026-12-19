@@ -410,9 +410,9 @@
     block(x,z,1.58,true);
     batch(p,[bird,wing,...horns,...tongues,...inlays,...bells,...waveRings]);
     const themes=[
-      {label:'Morning Briefing', thought:'10-min morning briefing!', order:[0,1,2,3,4], ringColor:'#ffe082'},
-      {label:'Tech Roundup', thought:'Love that brass riff!', order:[2,1,3,0,4], ringColor:'#8ef5d8'},
-      {label:'Neighborhood News', thought:'Top stories in 5 notes!', order:[4,3,2,1,0], ringColor:'#ffb578'},
+      {label:'Morning Briefing', thought:'Can you make one about snackies?', order:[0,1,2,3,4], ringColor:'#ffe082'},
+      {label:'Tech Roundup', thought:'Talky-podcasts BORING', order:[2,1,3,0,4], ringColor:'#8ef5d8'},
+      {label:'Neighborhood News', perkEars:true, order:[4,3,2,1,0], ringColor:'#ffb578'},
     ];
     let themeIdx=-1, playAt=-1, lastS=-1, lastT=0;
     function pose(s,t) {
@@ -476,6 +476,7 @@
       return {
         label:themes[themeIdx].label,
         thought:themes[themeIdx].thought,
+        perkEars:themes[themeIdx].perkEars,
         sound:'lantern-podcasts',
         step:themeIdx,
       };
@@ -726,7 +727,10 @@
         b.rotation.z=wave*.14;
       });
     }
-    return display(x,z,pose);
+    return display(x,z,pose,{
+      interactGroup:p,
+      interact:() => ({thought:'Carrying me around is good exercise, Dad!'}),
+    });
   }
 
   function launchmas(g,block) {

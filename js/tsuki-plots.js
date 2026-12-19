@@ -10,7 +10,7 @@ window.TsukiPlots = (() => {
     launchmas: ['Launchmas', 'Holly Lane', '#b74a3c', 'I call my series of project launches Launchmas. Here are three stops on the tour. Tsuki, you can pick the first one.'],
     github: ['The Source Well', 'Octopus Spring', '#79819f', 'Curious how I got a whole town into your browser? You can read the code for the windmill, the well and Tsuki.'],
     'lantern-reader': ['Lantern Reader', 'Lamplighter’s Walk', '#d09446', 'My news reader lets you write your algo in plain English. Tsuki gets all her news from sniffing the right spots on the sidewalk.'],
-    'lantern-podcasts': ['Lantern Podcasts', 'Listening Grove', '#6b91ab', 'I make daily podcasts for people who follow one subject closely. Five stories and five reactions before your coffee gets cold.'],
+    'lantern-podcasts': ['Lantern Podcasts', 'Listening Grove', '#6b91ab', 'I make daily podcasts to follow any topic. Five top stories before your coffee gets cold.'],
     lanternos: ['LanternOS', 'Quiet Garden', '#93a376', 'Ever unlock your phone to check the weather and forget why you picked it up? My Android launcher asks what you came to do.'],
     lens: ['Lens', 'Picture Palace', '#7b9c9f', 'I open YouTube to learn to sew a pocket. Ten dog videos later, I still have no pocket. I built Lens to hide clips that don’t help.'],
     crossboard: ['Crossboard', 'Dropstone Court', '#aa785b', 'The bear plays chess, the fox plays shogi, and the panda’s waiting to play xiangqi. A captured knight can switch sides, Tsuki.'],

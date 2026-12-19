@@ -2330,6 +2330,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   let stepSoundAccum = 0;
   let routing = false;
   let excitedUntil = 0;
+  let perkAt = -Infinity;
   let sniffCheckAt = -1;
   let activeSniff = null;
   let sniffWindowUntil = 0;
@@ -2422,9 +2423,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const COURTYARD_THOUGHTS = {
     ownthread: 'I hope those clothes aren’t for me',
     'lantern-reader': 'What’s the gossip? *sniffs a lot*',
-    'lantern-podcasts': '10-min morning briefing!',
+    'lantern-podcasts': 'Can you make one about snackies?',
     beanmap: 'Smells like espresso… breakfast?!',
-    ebb: 'Trying to lose weight? I’ll eat it!',
+    ebb: 'I’ll eat that for you, Dad!',
     crossboard: 'That knight switched sides!',
     tsukiland: 'I can see my house!',
     blog: 'Mark’s workshop notes!',
@@ -2879,6 +2880,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       active.button.classList.remove('is-near');
       if (reducedMotion) active.exhibit.tick(-1, 0);
     }
+    perkAt = -Infinity;
     active = mark;
     state.active = mark;
     if (mark) {
@@ -3057,23 +3059,27 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (res) {
       if (reducedMotion && typeof targetMark.exhibit.tick === 'function') targetMark.exhibit.tick(6, clock);
       Sound?.exhibit(res.sound || targetMark.id, res.step ?? 0);
-      excitedUntil = Math.max(excitedUntil, clock + 2.4);
-      if (res.thought) showThought(res.thought, 2.8);
+      perkAt = res.perkEars ? clock : -Infinity;
+      if (res.perkEars) {
+        hideThought();
+      } else {
+        excitedUntil = Math.max(excitedUntil, clock + 2.4);
+        if (res.thought) showThought(res.thought, 2.8);
+      }
       announcement.textContent = targetMark.name + ': ' + (res.label || res.thought || 'Exhibit updated');
     }
     return res;
   }
   function bark() {
     if (barkTime > 0.12) return;
+    if (interactActiveExhibit()?.perkEars) return;
     barkTime = 0.34;
     excitedUntil = Math.max(excitedUntil, clock + 2.4);
     if (carryingBall) {
       ballSqueakTime = 0.34;
       scatterDucks();
       Sound?.squeak();
-      if (active?.exhibit?.interact) {
-        interactActiveExhibit(active);
-      } else {
+      if (!active?.exhibit?.interact) {
         const lines = ['Squeak!!', 'Squeak squeak!!', 'My squeaky ball!'];
         showThought(lines[squeakCount++ % lines.length], 2.2);
         announcement.textContent = 'Tsuki squeaks her tennis ball!';
@@ -3083,7 +3089,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     actor?.bark();
     if (!target?.ballChase && Math.hypot(player.x - ball.position.x, player.z - ball.position.z) < 2.75) tossBall();
     scatterDucks();
-    if (active?.exhibit?.interact) interactActiveExhibit(active);
     playBark();
     if (greeting && wakeTime < 0 && !target) wakeTown();
   }
@@ -3504,7 +3509,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     const sniff = findSniffInterest(dt);
     const squeakPulse = ballSqueakTime > 0 ? Math.sin(Math.PI * Math.sqrt(1 - ballSqueakTime / 0.34)) : 0;
+    const elapsed = clock - perkAt;
+    const earPerk = reducedMotion ? Number(elapsed < 2.8)
+      : smooth(0, .22, elapsed) * (1 - smooth(2.35, 2.8, elapsed));
     if (actor) actor.pose(player, dt, {
+      earPerk,
       gazeYaw: greeting ? -.31 : gazeYaw, greeting, butterfly, normal, climb: player.climb,
       listening: greeting ? smooth(.68, .94, wakeTime) * (1 - smooth(1.15, 1.45, wakeTime)) : 0,
       watching: watchingPond || Math.abs(ballGazeYaw) > 0.05,
@@ -3551,7 +3560,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     head.scale.setScalar(1 + woof * 0.06);
     head.rotation.z = active && sit > 0.5 ? Math.sin(t * 0.8) * 0.3 : 0;
     head.rotation.y = watchingPond || ballGazeYaw ? gazeYaw : sit > 0.5 && !active ? Math.sin(t * 0.5) * 0.4 : 0;
-    ears.forEach((ear, i) => { ear.rotation.x = -0.25 * pace + Math.sin(stride * 2 + i) * 0.12 * pace + (air ? 0.4 : 0) + (Math.sin(t * 0.7 + i * 2) > 0.96 ? 0.3 : 0) - woof * 0.3; });
+    ears.forEach((ear, i) => { ear.rotation.x = -0.25 * pace + Math.sin(stride * 2 + i) * 0.12 * pace + (air ? 0.4 : 0) + (Math.sin(t * 0.7 + i * 2) > 0.96 ? 0.3 : 0) - woof * 0.3 + earPerk * .28; });
     tail.position.x = Math.sin(t * 16) * 0.035 * (sit > 0.5 || pace > 0.2 ? 1 : 0.3);
     tongue.visible = sit > 0.5 || pace > 0.7 || woof > 0.2;
     tongue.position.y = -0.2 + (reducedMotion ? 0 : Math.sin(t * 9) * 0.015);
@@ -4153,9 +4162,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         aimRay(event.clientX, event.clientY);
         if (pickActiveExhibit()) {
           suppressClick = true;
-          barkTime = Math.max(barkTime, 0.34);
-          actor?.bark();
-          interactActiveExhibit(active);
+          if (!interactActiveExhibit()?.perkEars) {
+            barkTime = Math.max(barkTime, 0.34);
+            actor?.bark();
+          }
           return;
         }
       }
