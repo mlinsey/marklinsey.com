@@ -234,7 +234,7 @@ def check_welcome(browser, motion):
     assert page.title() == "Mark Linsey · TsukiLand"
     intro = "Morning! I’m Mark."
     town = "I built this town for my projects."
-    tour = "Tsuki wakes the neighbors."
+    tour = "Tsuki is here to guide you and look for snackies!"
     assert full_text == f"{intro} {town} {tour}"
     assert card.bounding_box()["width"] >= (viewport["width"] * .9 if portrait else 850)
     assert line.evaluate("node => parseFloat(getComputedStyle(node).fontSize)") >= (20 if portrait else 24)

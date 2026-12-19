@@ -2725,7 +2725,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const cues = mark ? [mark.blurb] : [
       'Morning! I’m Mark.',
       'I built this town for my projects.',
-      'Tsuki wakes the neighbors.',
+      'Tsuki is here to guide you and look for snackies!',
     ];
     const text = cues.join(' ');
     const copy = el('div', {class: 'speech-copy'});
