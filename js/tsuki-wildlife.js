@@ -79,8 +79,9 @@ window.buildWildlife = function (scene, arch, flowers, height, workshopX) {
     const home = flowers[Math.floor(random() * flowers.length)];
     const {insect, beat} = butterfly(scene,i);
     const seed = random() * 10;
+    // Visibility follows travel even when the wings stay still.
+    Kit.showNearby(insect, 23, home);
     anim(t => {
-      insect.visible = (home.x - Kit.playerPos.x) ** 2 + (home.z - Kit.playerPos.z) ** 2 < 23 ** 2;
       if (!insect.visible) return;
       const k = t * .62 + seed;
       const lift = smooth(Math.sin(k), -.95, .4);
@@ -118,8 +119,8 @@ window.buildWildlife = function (scene, arch, flowers, height, workshopX) {
       return mesh;
     });
     const cx = [0, workshopX, -workshopX][i % 3], r = 22 + i*2;
+    Kit.visibleWhen(bird, () => Math.abs(cx - Kit.playerPos.x) < 56);
     anim(t => {
-      bird.visible = Math.abs(cx - Kit.playerPos.x) < 56;
       const a = t * (.24 + i * .009) + i * 1.7;
       const flap = smooth(Math.cos(t * 1.63 + i), -.2, .45);
       const bend = .15 + flap * Math.sin(t * 19 + i) * .78;

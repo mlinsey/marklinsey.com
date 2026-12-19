@@ -33,7 +33,7 @@ async function joinDetails(doc) {
     const first = nodes.find(n => n.getName() === 'Rib strap') || nodes[0];
     if (nodes.some(n => n.getSkin() !== first.getSkin() || n.getMesh().listPrimitives().length !== 1 ||
         n.getParentNode() !== first.getParentNode() || n.getMatrix().some((v,i) => v !== first.getMatrix()[i])) ||
-        parts.some(p => p.listTargets().length)) continue;
+        parts.some(p => p.listTargets().length || p.getMaterial() !== parts[0].getMaterial())) continue;
     first.getMesh().addPrimitive(joinPrimitives(parts));
     for (const part of parts) part.dispose();
     for (const node of nodes) if (node !== first) {
@@ -56,6 +56,7 @@ for (const model of process.argv.slice(2)) {
       // Preserve changes in pigment and surface direction on curved shapes.
       // The original joint weights, UVs and shape keys follow the kept vertices.
       const channels = ['NORMAL', 'COLOR_0'].map(key => prim.getAttribute(key)).filter(Boolean);
+      if (!channels.length) continue;
       const weights = channels.flatMap((a, i) => Array(a.getElementSize()).fill(i ? .015 : .008));
       const data = new Float32Array(weights.length * prim.getAttribute('POSITION').getCount());
       for (let i = 0; i < channels[0].getCount(); i++) {

@@ -536,6 +536,9 @@ window.Kit = (() => {
     const side = skin(kind, a, b, Math.max(1, Math.round(d / 2)), Math.max(1, Math.round(h / 2)), ao);
     const top = mat(dark(a, 0.15));
     const m = add(g, UNIT, [side, side, top, top, front, front], x, y + h / 2, z - d / 2);
+    // The wall textures and top use separate materials. The distant mesh
+    // can paint all six faces with the underlying masonry or plaster.
+    m.userData.wallTint = new T.Color(a);
     m.scale.set(w, h, d);
     return m;
   }
@@ -707,7 +710,10 @@ window.Kit = (() => {
     geo.setAttribute('position', new T.Float32BufferAttribute(vertices,3));
     geo.setAttribute('color', new T.Float32BufferAttribute(colors,3));
     geo.computeVertexNormals();
-    return add(g, geo, toon({vertexColors:true, side:T.DoubleSide}), x,y,z);
+    const canopy = add(g, geo, toon({vertexColors:true, side:T.DoubleSide}), x,y,z);
+    // Stripes are individually small, but together they mark the shop.
+    canopy.userData.keepInFacade = true;
+    return canopy;
   };
   function chimney(g, x, y, z, smokes = true) {
     B(g, '#b0715a', 0.5, 1.2, 0.5, x, y, z);
@@ -1075,7 +1081,8 @@ window.Kit = (() => {
     group.traverseVisible(node => {
       if (!node.isMesh || node.isInstancedMesh || node.material.transparent || node.material.alphaMap) return;
       const {attributes: {position, color}, index} = node.geometry;
-      if (!node.material.color || position.count > 5000) return;
+      const tint = node.userData.wallTint || node.material.color;
+      if (!tint || position.count > 5000) return;
       const count = index ? index.count : position.count;
       const at = i => index ? index.getX(i) : i;
       for (let i = 0; i < count; i += 3) {
@@ -1083,13 +1090,13 @@ window.Kit = (() => {
         triangle.a.fromBufferAttribute(position, a).applyMatrix4(node.matrixWorld);
         triangle.b.fromBufferAttribute(position, b).applyMatrix4(node.matrixWorld);
         triangle.c.fromBufferAttribute(position, c).applyMatrix4(node.matrixWorld);
-        if (triangle.getArea() < .075) continue;
+        if (!node.userData.keepInFacade && triangle.getArea() < .075) continue;
         triangle.a.toArray(pos, pos.length);
         triangle.b.toArray(pos, pos.length);
         triangle.c.toArray(pos, pos.length);
         for (const j of [a,b,c]) {
-          pigment.copy(node.material.color);
-          if (color) pigment.fromBufferAttribute(color,j).multiply(node.material.color);
+          pigment.copy(tint);
+          if (color) pigment.fromBufferAttribute(color,j).multiply(tint);
           pigment.toArray(rgb, rgb.length);
         }
       }

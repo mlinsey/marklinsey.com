@@ -376,7 +376,11 @@ window.MillBrook = (() => {
       for (let j = 0; j < 3; j++) S(foam, j ? '#ddf6e6' : '#9de2d3', .25 + random() * .3, x * 1.4, 0, random() * 1.2, 1, .85, 1.4);
     }
     batchScenery(banks);
-    for (const stones of banks.children) Kit.surfaceBatch(stones.geometry);
+    // Only the merged meshes own their geometry. A lone stem can still
+    // use a cached primitive shared with the other bank.
+    for (const stones of banks.children) {
+      if (stones.geometry?.attributes.color) Kit.surfaceBatch(stones.geometry);
+    }
     batchScenery(foam);
     Kit.showNearby(foam, 60);
     Kit.anim(t => { foam.scale.y = 1 + Math.sin(t * 6) * .18; });
