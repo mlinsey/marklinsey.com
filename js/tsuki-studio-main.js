@@ -344,7 +344,7 @@
         step:presetIdx,
       };
     }
-    return display(x,z,pose,{interact,interactLabel:'Cycle reading filter',interactGroup:p});
+    return display(x,z,pose,{interact,interactLabel:'change the news filter',interactGroup:p});
   }
   function orchestra(g,block) {
     clearCourt(g,-5.7,-.82,.4,6.1);
@@ -480,7 +480,7 @@
         step:themeIdx,
       };
     }
-    return display(x,z,pose,{interact,interactLabel:'Play brass briefing',interactGroup:p});
+    return display(x,z,pose,{interact,interactLabel:'play a tune',interactGroup:p});
   }
 
   function tailor(g,block) {
@@ -544,12 +544,12 @@
     // Dedicated uncached materials for cycling bespoke coat styles without mutating Kit.mat().
     const styles=[
       {
-        label:'Jade Wool', thought:'No coats—floor laundry is comfier!',
+        label:'Jade Wool', thought:'I’d sleep on that!',
         coat:'#2c6a61', trim:'#e0b356', lapel:'#e6c273', cuff:'#1e423d', btn:'#f0c45d',
         pocket:'#265c54', flap:'#317369', stitch:'#f0cb78',
       },
       {
-        label:'Coral Quilted', thought:'I hate clothes… drop it on the floor!',
+        label:'Coral Quilted', thought:'Better on the floor!',
         coat:'#d45c42', trim:'#fff1cf', lapel:'#fff4d8', cuff:'#8f3728', btn:'#fff4d8',
         pocket:'#bd4c36', flap:'#e06e54', stitch:'#fff0c9',
       },
@@ -670,7 +670,7 @@
         step:styleIdx,
       };
     }
-    return display(x+.4,z,pose,{wake,interact,interactLabel:'Switch coat style',interactGroup:p});
+    return display(x+.4,z,pose,{wake,interact,interactLabel:'switch coats',interactGroup:p});
   }
   function tideChart(g,block) {
     const x=-3.24, z=3.6, p=G(g,x,0,z,.29);
@@ -716,8 +716,15 @@
     S(hand,ink,.065,0,0,.02);
     for (const side of [-1,1]) block(x+side*.91,z-side*.27,1.04,true);
     Kit.batchScenery(p);
+    let daily=false;
+    function interact() {
+      daily=!daily;
+      return daily ? {label:'Daily readings', thought:'Look at those waves!', step:0}
+                   : {label:'Smoothed trend', thought:'The tide’s coming in!', step:1};
+    }
     function pose(s,t) {
-      const show=s>=0;
+      if (s<0) daily=false;
+      const show=s>=0 && !daily;
       curve.visible=show;
       hand.rotation.z=show ? .42 : .72*sin(t*1.8);
       buoys.forEach((b,i)=>{
@@ -726,7 +733,7 @@
         b.rotation.z=wave*.14;
       });
     }
-    return display(x,z,pose);
+    return display(x,z,pose,{interact,interactLabel:'toggle the trend',interactGroup:p});
   }
 
   function launchmas(g,block) {
@@ -778,7 +785,16 @@
     });
     for (const s of [-1,1]) block(x+s*.98,z-s*.29,1.13,true);
     Kit.batchScenery(p);
+    let choice=-1, chimed=0;
+    function interact(t) {
+      choice=(choice+1)%gifts.length;
+      chimed=t;
+      const name=window.SITE.landmarks.find(m=>m.id===gifts[choice].id)?.name || 'this one';
+      return {label:name, thought:'I pick '+name+'!', step:choice};
+    }
     function pose(s,t) {
+      if (s<0) choice=-1;
+      if (choice>=0) s=t-chimed;
       chime.rotation.z=s<0 ? .067*sin(t*2) : .15*sin(s*10)*(1-phase(s,0,1.8));
       stars.forEach((star,i)=>{
         const k=phase(s,i*.038,1.92+i*.038);
@@ -787,11 +803,12 @@
         star.rotation.z=i+k*9;
       });
       doors.forEach((door,i)=>{
-        door.scale.y=1-phase(s,i*.25,1+i*.25);
+        door.scale.y=choice<0 ? 1-phase(s,i*.25,1+i*.25) : Number(i!==choice);
         door.visible=door.scale.y>0;
       });
     }
-    return {...display(x,z,pose), destinations:gifts.map(gift=>gift.id)};
+    return display(x,z,pose,{interact,interactLabel:'pick a present',interactGroup:p,
+      destinations:gifts.map(gift=>gift.id)});
   }
 
   function bucketFerry(g,block) {
@@ -1124,7 +1141,7 @@
         step:cafeIdx,
       };
     }
-    return display(x,z,pose,{interact,interactLabel:'Pull fresh espresso shot',interactGroup:p});
+    return display(x,z,pose,{interact,interactLabel:'pull an espresso',interactGroup:p});
   }
 
   function townModel(g,block) {
@@ -1141,14 +1158,14 @@
     // Tiny entrance arch.
     for(const dx of [-.14,.14]) B(p,oak,.05,.24,.05,dx,1.36,.72);
     B(p,jade,.36,.08,.06,0,1.5,.72);
-    // Three miniature district beacons: Main Street, Lantern Quarter, and Workshop Row.
+    // Three miniature district beacons.
     const beacons=[];
     const lit=glow('#ffe28a'), dim=mat('#80948c');
     // Main Street mini tailor shop
     B(p,'#efe4c8',.3,.22,.24,.28,1.35,.22);
     B(p,coral,.34,.09,.28,.28,1.49,.22);
     beacons.push(S(p,dim,.08,.28,1.64,.22));
-    // Lantern Quarter mini lighthouse
+    // Brookside mini lighthouse
     C(p,'#d9d2c2',.1,.13,.42,-.74,1.44,-.06,8);
     beacons.push(S(p,dim,.09,-.74,1.72,-.06));
     // Workshop Row mini schoolhouse + windmill
@@ -1168,16 +1185,34 @@
     for(const dx of [-.035,.035]) B(miniDog,ink,.02,.05,.02,dx,.2,.08);
     block(x,z,1.42,true);
     batch(p,[sails,orbit,...beacons]);
+    let district=-1, started=0;
+    const from=new T.Vector3();
+    function interact(t) {
+      district=(district+1)%beacons.length;
+      started=t;
+      from.copy(orbit.position);
+      const name=['Main Street','Brookside','Workshop Row'][district];
+      return {label:name, thought:'Tiny '+name+'!', step:district};
+    }
     function pose(s,t) {
       sails.rotation.z=t*.55;
-      orbit.rotation.y=t*.4;
+      if (s<0) district=-1;
+      if (district<0) {
+        orbit.rotation.y=t*.4;
+        orbit.position.set(0,1.25,.05);
+      } else {
+        const dest=beacons[district].position, u=phase(t-started,0,.62);
+        orbit.position.set(dest.x-.28,1.25,dest.z+.28).lerp(from,1-u);
+        orbit.position.y+=.36*sin(PI*u);
+        orbit.rotation.y=0;
+      }
       for(let i=0;i<beacons.length;i++) {
-        const on=s>=0;
+        const on=s>=0 && (district<0 || i===district);
         beacons[i].material=on ? lit : dim;
-        beacons[i].scale.setScalar(on ? 1.35 : 1);
+        beacons[i].scale.setScalar(on ? (district<0 ? 1.35 : 2) : 1);
       }
     }
-    return display(x,z,pose);
+    return display(x,z,pose,{interact,interactLabel:'light up a district',interactGroup:p});
   }
 
   Object.assign(window.TsukiExhibits ||= {},{blog:gazette,'lantern-reader':reader,

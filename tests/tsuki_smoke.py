@@ -1048,9 +1048,10 @@ def check_town(browser, width, height, density, motion):
                 brindled = darkest < .70 && lightest - darkest > .10;
             }
             for (const attr of [position, normal, color].filter(Boolean)) {
-                const count = attr.isInstancedBufferAttribute ? geometry.instanceCount : position.count;
+                const perHair = attr.isInstancedBufferAttribute || attr.data?.isInstancedInterleavedBuffer;
+                const count = perHair ? geometry.instanceCount : position.count;
                 if (attr.count !== count || !attr.array.every(Number.isFinite)) {
-                    throw Error("Invalid Tsuki mesh attributes");
+                    throw Error("Invalid Tsuki mesh attributes on " + node.name + ": " + attr.count + "/" + count);
                 }
             }
             if (geometry.index && geometry.index.array.some(i => i >= position.count)) {
@@ -1281,6 +1282,55 @@ def check_courtyards(browser):
         assert page.locator("#talk a").count() == 3
         page.evaluate("location.hash = 'crossboard'")
         page.wait_for_function("__play.active?.id === 'crossboard' && parcel.visible")
+    assert not errors, errors
+
+
+def check_exhibit_actions(browser):
+    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True,
+                            has_touch=True, reduced_motion="reduce")
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto((ROOT / "index.html").as_uri() + "#ownthread")
+    button = page.locator("#exhibit-action")
+    button.wait_for()
+    # The camera is less than a metre from the Ownthread arrow here. The
+    # sightline through it should look the same as removing the sign.
+    def sightline(visible):
+        page.evaluate("""async visible => {
+            __play.actor.hero.parent.traverse(node => {
+                if (node.userData.project === 'ownthread') node.visible = visible;
+            });
+            await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        }""", visible)
+        return Image.open(BytesIO(page.screenshot(clip={"x": 195, "y": 440, "width": 136, "height": 100})))
+
+    diff = ImageChops.difference(sightline(False), sightline(True)).convert("L")
+    assert sum(diff.histogram()[24:]) < 400
+
+    for i, name in enumerate(PUBLIC_PROJECTS):
+        page.evaluate("id => location.hash = id", name)
+        page.wait_for_function("id => __play.active?.id === id && !__play.actor.barking", arg=name)
+        assert button.inner_text().startswith("Bark to ")
+        assert page.locator(".bark-fab").is_hidden()
+        if i % 2:
+            page.keyboard.press("b")
+        else:
+            button.tap()
+        assert page.locator("#town-announcement").inner_text().startswith(page.evaluate("__play.active.name") + ": ")
+        assert page.locator("#tsuki-thought").is_visible()
+        if name == "ebb":
+            assert page.evaluate("!__play.active.group.getObjectByName('EbbTrend').visible")
+        if name == "launchmas":
+            assert page.evaluate("""() => {
+                const m = __play.active;
+                return m.exhibit.destinations.every((id,i) =>
+                    m.group.getObjectByName('Wrapped-' + id).visible === (i !== 0));
+            }""")
+        if name == "tsukiland":
+            assert page.locator("#tsuki-thought").inner_text() == "Tiny Main Street!"
+    page.evaluate("location.hash = 'mill-bridge'")
+    button.wait_for(state="hidden")
+    assert page.locator(".bark-fab").is_visible()
     assert not errors, errors
 
 
@@ -2042,6 +2092,8 @@ if __name__ == "__main__":
             assert not errors, errors
         with launch() as browser:
             check_courtyards(browser)
+        with launch() as browser:
+            check_exhibit_actions(browser)
         with launch() as browser:
             check_bone_hunt(browser)
         for motion in ("no-preference", "reduce"):

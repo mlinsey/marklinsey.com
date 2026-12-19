@@ -305,7 +305,7 @@ window.TsukiStonework = (() => {
       const t = i / count, along = outline.getTangent(t);
       return outline.getPoint(t).addScaledVector(new T.Vector2(along.y, -along.x), 1.08);
     });
-    const timber = new T.InstancedMesh(new T.BoxGeometry(), K.cutaway(paint.clone()), count * 5);
+    const timber = new T.InstancedMesh(new T.BoxGeometry(), K.cutaway(K.toon()), count * 5);
     timber.name = 'Orchard fence';
     const piece = new T.Object3D();
     const col = new T.Color();

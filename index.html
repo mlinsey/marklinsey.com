@@ -176,6 +176,16 @@
       color: #fff3d0; text-decoration: none; font: 700 16px/1.2 var(--ui); pointer-events: auto;
     }
     #compass:is(:hover,:focus-visible) { background: #20594c; outline: 2px solid #ffe1a1; }
+    #exhibit-action {
+      min-height: 44px; padding: 9px 15px; border: 1px solid #ffe8b0; border-radius: 24px;
+      color: #17382e; background: #ffe1a1; font: 700 15px/1.2 var(--ui);
+      pointer-events: auto; cursor: pointer; box-shadow: 0 2px 6px #19271f54;
+    }
+    #exhibit-action:is(:hover,:focus-visible) { outline: 2px solid #204135; background: #fff5cd; }
+    .stage:has(#exhibit-action:not([hidden])) .bark-fab { display: none; }
+    @media (max-width: 610px), (max-height: 420px) {
+      #exhibit-action { min-height: 36px; font-size: 13px; padding: 7px 12px; }
+    }
     #compass svg { width: 32px; height: 32px; }
     #compass g { transform-origin: center; }
     #compass canvas { display: none; }
@@ -257,7 +267,7 @@
       transform-origin: 50% calc(100% + 14px);
       animation: thought-pop .22s cubic-bezier(.18,.9,.32,1.18) both;
     }
-    .tsuki-thought-text { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tsuki-thought-text { display: block; text-wrap: balance; }
     .tsuki-thought::before, .tsuki-thought::after {
       content: ""; position: absolute; left: 50%; transform: translateX(-50%);
       border-radius: 50%; background: #fff9eaf2; border: 1.5px solid #e2bc71;
@@ -314,6 +324,7 @@
       .speech .talk-text { font-size: 16px; line-height: 1.22; margin-top: 4px; }
       .speech-copy .talk-links .btn { padding: 7px 9px; font-size: 14px; }
       .tour-cta { min-height: 32px; padding: 5px 11px; font-size: 13px; }
+      .stage .notes:has(#exhibit-action:not([hidden])) { top: 52px; left: 8px; }
       .top-toggles { top: 52px; right: 8px; gap: 5px; }
       .mood-toggle { min-height: 30px; padding: 4px 9px; font-size: 12px; gap: 4px; }
       .sound-toggle { min-height: 30px; min-width: 30px; padding: 4px 7px; }
@@ -323,6 +334,7 @@
       .hud { padding: 5px; gap: 3px; }
       .hud-btn, .hud-found { padding: 6px; font-size: 13px; min-height: 34px; }
       .hud-btn svg { display: none; }
+      .stage .notes:has(#exhibit-action:not([hidden])) { top: 44px; left: 5px; }
       .top-toggles { top: 44px; right: 5px; gap: 4px; }
       .mood-toggle { min-height: 26px; padding: 3px 8px; font-size: 12px; }
       .sound-toggle { min-height: 26px; min-width: 26px; padding: 3px 6px; }
@@ -459,6 +471,7 @@
         <span></span>
         <canvas width="96" height="72" aria-hidden="true"></canvas>
       </a>
+      <button id="exhibit-action" type="button" data-bark aria-keyshortcuts="B" hidden></button>
       <aside id="find" class="find" role="status" hidden></aside>
     </div>
     <div class="top-toggles">

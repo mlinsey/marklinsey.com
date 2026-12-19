@@ -309,7 +309,7 @@
     };
     // Lift the backlit faces on the east-facing court.
     const material = K.toon({vertexColors:true, color:new T.Color(1.85,1.9,2)});
-    return {pose, material, interact, interactLabel:'Play board move'};
+    return {pose, material, interact, interactLabel:'play a move'};
   }
 
   // A parade drum carries the regiment. Its spiral helicon has a hollow bell.

@@ -995,7 +995,14 @@
       else if (id === 'lantern-podcasts') playLanternPodcasts(step);
       else if (id === 'beanmap') playBeanmap(step);
       else if (id === 'crossboard') playCrossboard(step);
-      else playFallbackExhibit();
+      else if (id === 'ebb') {
+        playTone({type:'sine', freq:step ? 420 : 700, freqEnd:step ? 700 : 420,
+          time:ctx.currentTime, attack:.035, duration:.35, gain:.08});
+      } else if (id === 'launchmas' || id === 'tsukiland') {
+        const bell = [523.25, 659.25, 783.99][step % 3];
+        playMarimba(bell, ctx.currentTime, .09, .38);
+        if (id === 'launchmas') playMarimba(bell * 2, ctx.currentTime + .14, .065, .5);
+      } else playFallbackExhibit();
     } catch (_) {}
   }
 

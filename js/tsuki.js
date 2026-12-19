@@ -1852,7 +1852,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const sign = site(x, z, rotY);
     const post = props.place(sign, 'Fingerpost');
     post.scale.setScalar(scale);
-    post.material = K.cutaway(post.material.clone()); // Light only the sign under the pointer.
+    // A sign needs its own highlight. Three's material.clone() carries
+    // userData but drops the shader that cuts a sightline through the post.
+    post.material = K.cutaway(K.toon({vertexColors:true}));
     Object.assign(post.userData, destination);
     signboards.push(post);
     const face = K.cutaway(new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
@@ -2820,9 +2822,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       first.focus();
     }
   }
+  const exhibitAction = $('#exhibit-action');
   function setActive(mark) {
     if (mark === active) return;
     if (active) {
+      exhibitAction.hidden = true;
       active.button.classList.remove('is-near');
       // Reset the previous visit even when its district drops out of view.
       active.exhibit.tick(-1, reducedMotion ? 0 : clock);
@@ -2831,6 +2835,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     state.active = mark;
     if (mark) {
       mark.prepare?.();
+      if (mark.exhibit.interactLabel) {
+        exhibitAction.textContent = 'Bark to ' + mark.exhibit.interactLabel;
+        exhibitAction.hidden = false;
+      }
       mark.button.classList.add('is-near');
       // The exhibit moves on its own, without taking over the walk.
       mark.enteredAt = clock;
@@ -3001,7 +3009,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (!targetMark?.exhibit || typeof targetMark.exhibit.interact !== 'function') return null;
     const res = targetMark.exhibit.interact(clock);
     if (res) {
-      if (reducedMotion && typeof targetMark.exhibit.tick === 'function') targetMark.exhibit.tick(6, clock);
+      // Seek the interaction to its resting pose when the player skips animation.
+      if (reducedMotion) targetMark.exhibit.tick(6, clock + 6);
       Sound?.exhibit(res.sound || targetMark.id, res.step ?? 0);
       excitedUntil = Math.max(excitedUntil, clock + 2.4);
       if (res.thought) showThought(res.thought, 2.8);
@@ -4194,6 +4203,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     justTeleported = true;
     window.TsukiGarden.trample(player, 0, reducedMotion);
     attentionUntil = 0;
+    barkTime = 0;
     actor?.reset(greeting);
     cam.hold = 0;
     cam.offset = 0;
