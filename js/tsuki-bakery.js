@@ -4,6 +4,7 @@ window.TsukiBakery = (scene, height, x, z, yaw) => {
   const {T, G, B, S, C, R, solids, batchScenery, cutaway, toon} = window.Kit;
   const stall = G(scene, x, height(x, z) + .2, z, yaw);
   stall.name = 'Morning bakery';
+  window.Kit.showNearby(stall, 50);
   const sides = [-1, 1];
   const oak = '#89442b', honey = '#de903e', green = '#236058', gold = '#ffcb65';
   const cream = '#fff6da', fur = '#ae5b32', ink = '#2f2026', scarf = '#c33729';

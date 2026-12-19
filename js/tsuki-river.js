@@ -142,6 +142,7 @@ window.MillBrook = (() => {
     const random = Play.kit.mulberry(482);
     const bridge = G(scene, -38, 0, crossing);
     bridge.name = 'Mill Bridge';
+    Kit.showNearby(bridge, 85);
     const oak = '#96502d', pine = '#22544c', brass = '#e7b14f';
     // Planks, rivets and curved stringers share the same crown as the walkway.
     const width = .35;
@@ -377,6 +378,7 @@ window.MillBrook = (() => {
     batchScenery(banks);
     for (const stones of banks.children) Kit.surfaceBatch(stones.geometry);
     batchScenery(foam);
+    Kit.showNearby(foam, 60);
     Kit.anim(t => { foam.scale.y = 1 + Math.sin(t * 6) * .18; });
     // Cut away the near railing if it crosses the sightline to Tsuki.
     function reveal(eye, dog) {

@@ -914,9 +914,7 @@ window.TsukiGarden = (() => {
     const pivot = new T.Object3D();
     const dayEmissive = new T.Color('#230e02');
     const duskEmissive = new T.Color('#d97822');
-    let hookCX = 0, hookCZ = 0;
-    for (let i = 0; i < hooks.length; i++) { hookCX += hooks[i].x; hookCZ += hooks[i].z; }
-    if (hooks.length) { hookCX /= hooks.length; hookCZ /= hooks.length; }
+    Kit.showNearby(lanterns, 72, geo.boundingSphere.center);
     let lastDusk = -1, lanternsInited = false;
     Kit.anim(t => {
       const dusk = (window.Kit.atmosphere && window.Kit.atmosphere.uDusk) ? window.Kit.atmosphere.uDusk.value : 0;
@@ -924,10 +922,7 @@ window.TsukiGarden = (() => {
         lastDusk = dusk;
         lanterns.material.emissive.copy(dayEmissive).lerp(duskEmissive, dusk * dusk * 0.85 + dusk * 0.15);
       }
-      if (lanternsInited && window.Kit.playerPos) {
-        const dx = window.Kit.playerPos.x - hookCX, dz = window.Kit.playerPos.z - hookCZ;
-        if (dx * dx + dz * dz > 72 * 72) return;
-      }
+      if (lanternsInited && !lanterns.visible) return;
       lanternsInited = true;
       hooks.forEach((p,i) => {
         pivot.position.copy(p);

@@ -435,6 +435,32 @@ def check_opening_budget(browser, mobile):
     page.wait_for_function("__play.active?.id === 'crossboard'")
     assert page.evaluate("""() => !__play.active.prepare && __play.active.group.visible &&
         !__play.active.facade.visible && !!__play.active.group.getObjectByName('Bear visor')""")
+    # Across town, leave the mill and paper lanterns out of this view.
+    # The back lamps must reappear when the player walks behind the shop.
+    page.evaluate("""() => {
+        const scene = __play.actor.hero.parent, pavilion = __play.active.group;
+        window.lamps = () => {
+            let count = 0;
+            pavilion.traverseVisible(node => { if (node.name === 'CrossboardLanternGlobe') count++; });
+            return count;
+        };
+        for (const name of ['Lantern Mill', 'Paper lanterns']) {
+            if (scene.getObjectByName(name).visible) throw Error('Drawing distant ' + name);
+        }
+    }""")
+    assert page.evaluate("lamps()") == 2
+    if mobile:
+        assert page.evaluate("__play.render.calls < 200 && __play.render.triangles < 280000")
+    page.evaluate("""() => {
+        const {player, cam, active: mark} = __play;
+        Object.assign(player, {x: mark.x - 12, z: mark.z, vx: 0, vz: 0});
+        Object.assign(cam, {yaw: Math.PI/2, hold: 10});
+    }""")
+    page.wait_for_function("lamps() === 4")
+    page.evaluate("location.hash='beanmap'")
+    page.wait_for_function("__play.active?.id === 'beanmap'")
+    assert page.evaluate("""['Lantern Mill', 'Paper lanterns'].every(name =>
+        __play.actor.hero.parent.getObjectByName(name).visible)""")
 
 
 def check_wake(browser, motion):
@@ -1398,7 +1424,10 @@ def check_bone_hunt(browser):
     assert page.locator("#hud-found").inner_text() == "8/8"
     assert page.evaluate("__play.facts.every(f => !f.node.visible)")
 
-    # Bark still works without a station game and returns to the resting pose.
+    # Leave Espresso Map so we exercise the roaming button and resting pose.
+    page.evaluate("location.hash='mill-bridge'")
+    page.wait_for_function("!__play.active && __play.player.x === -29")
+    assert page.locator("#exhibit-action").is_hidden()
     page.wait_for_function("__play.actor.current === 'sit'", timeout=8000)
     page.wait_for_timeout(300)
     jaw = "__play.actor.hero.getObjectByName('jaw').quaternion.toArray()"

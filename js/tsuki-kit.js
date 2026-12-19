@@ -18,10 +18,22 @@ window.Kit = (() => {
   // Town-wide terrain and plants are batched in world coordinates. Keep
   // their small draw count while submitting only the pieces in the camera.
   const batches = [], lastView = new T.Matrix4();
-  function frameBatches(frustum, view) {
+  function frameBatches(frustum, view, eye) {
     if (lastView.equals(view)) return;
     lastView.copy(view);
-    for (const update of batches) update(frustum);
+    for (const update of batches) update(frustum, eye);
+  }
+
+  // Fixed props can still be inside the frustum several streets away.
+  // Use their world-space centre, including for geometry baked at the origin.
+  function visibleWhen(node, test) {
+    batches.push((_, eye) => { node.visible = test(eye); });
+    return node;
+  }
+  const propRange = isMobile ? 31 : 42;
+  function showNearby(node, reach = propRange, centre = node.position) {
+    const limit = reach * reach;
+    return visibleWhen(node, () => (centre.x - playerPos.x) ** 2 + (centre.z - playerPos.z) ** 2 <= limit);
   }
 
   function instanceBatch(mesh, matrices = mesh.instanceMatrix.array.slice(), reach = Infinity) {
@@ -469,9 +481,10 @@ window.Kit = (() => {
   const C = (g, c, rt, rb, h, x, y, z, sides = 8) => add(g, geo(['c', rt, rb, h, sides].join(), () => new T.CylinderGeometry(rt, rb, h, sides)), asMat(c), x, y, z);
   const S = (g, c, r, x, y, z, sx = 1, sy = 1, sz = 1) => {
     // The flower centres, rivets and bird feathers are only a few pixels wide.
-    const tiny = r * Math.max(sx, sy, sz) < .2;
-    const m = add(g, geo('s' + r + tiny, () => tiny
-      ? new T.SphereGeometry(r, 8, 5) : new T.SphereGeometry(r, 16, 10)), asMat(c), x, y, z);
+    const size = r * Math.max(sx, sy, sz);
+    const sides = size < .2 ? 8 : isMobile && size < .5 ? 12 : 16;
+    const m = add(g, geo('s' + r + '/' + sides, () =>
+      new T.SphereGeometry(r, sides, Math.floor(sides * .625))), asMat(c), x, y, z);
     m.scale.set(sx, sy, sz);
     return m;
   };
@@ -776,7 +789,7 @@ window.Kit = (() => {
   };
   const shrubLeaf = new T.IcosahedronGeometry(1, 1);
   const bush = (g, x, z, s = .6, c = '#849968') => {
-    const count = 25;
+    const count = isMobile ? 16 : 25;
     const tuft = new T.InstancedMesh(shrubLeaf, mat('#ffffff'), count);
     const transform = new T.Object3D();
     const base = new T.Color(c), sunlit = new T.Color('#c3bb80');
@@ -1089,5 +1102,5 @@ window.Kit = (() => {
     group.parent.add(facade);
     return facade;
   }
-  return { T, isMobile, playerPos, instanceBatch, surfaceBatch, frameBatches, bulbs, batchScenery, distantBuilding, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
+  return { T, isMobile, playerPos, propRange, visibleWhen, showNearby, instanceBatch, surfaceBatch, frameBatches, bulbs, batchScenery, distantBuilding, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
 })();

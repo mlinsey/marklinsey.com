@@ -695,13 +695,13 @@ window.Town = (() => {
 
     // A lacquered tournament pavilion behind the board.
     crossboard(lot, mark, reserve) {
-      const g = G(lot, 0, 0, -1.45);
+      const pavilion = G(lot, 0, 0, -1.45);
       const jade = '#17454a', oxblood = '#983b2b', gilt = '#ffc359';
-      block(g, 7.7, 4.8, 2.4, 'plank', '#6c3931', DWOOD);
-      B(g, jade, 7.8, 4.65, .1, 0, 2.5, .05);
-      B(g, DWOOD, 8.2, .46, 2.9, 0, .26, -.96);
+      block(pavilion, 7.7, 4.8, 2.4, 'plank', '#6c3931', DWOOD);
+      B(pavilion, jade, 7.8, 4.65, .1, 0, 2.5, .05);
+      B(pavilion, DWOOD, 8.2, .46, 2.9, 0, .26, -.96);
       // A sunburst behind the referee, with the players' colours on each wing.
-      PL(g, art(512,512,c => {
+      PL(pavilion, art(512,512,c => {
         c.translate(256,256);
         for (let i=0; i<32; i++) {
           c.rotate(Math.PI/16);
@@ -717,15 +717,15 @@ window.Town = (() => {
         bush(lot,s*4.8,.05,1.21,'#49795b');
         bush(lot,s*5.66,.6,.76);
         planter(lot,s*4.76,1.5,1.88).rotation.y=-s*.17;
-        C(g, oxblood, .19,.24,4.92,x,2.5,0,12);
-        for (const y of [.32, .75, 4.28, 4.65]) C(g,gilt,.27,.27,.12,x,y,0,12);
-        B(g, '#c29c73',.76,.52,.8,x,.26,0);
+        C(pavilion, oxblood, .19,.24,4.92,x,2.5,0,12);
+        for (const y of [.32, .75, 4.28, 4.65]) C(pavilion,gilt,.27,.27,.12,x,y,0,12);
+        B(pavilion, '#c29c73',.76,.52,.8,x,.26,0);
         const silk = s < 0 ? '#23468a' : '#127568';
-        B(g, gilt, 1.45, 3.97, .08, s*2.72, 2.64, .17);
-        B(g, silk, 1.33, 3.91, .08, s*2.72, 2.66, .22);
-        PL(g, art(128,128,c => text(c, s < 0 ? '♞' : '歩',64,68,'#ffdc86',94),false),1.14,1.14,s*2.72,4.09,.27);
+        B(pavilion, gilt, 1.45, 3.97, .08, s*2.72, 2.64, .17);
+        B(pavilion, silk, 1.33, 3.91, .08, s*2.72, 2.66, .22);
+        PL(pavilion, art(128,128,c => text(c, s < 0 ? '♞' : '歩',64,68,'#ffdc86',94),false),1.14,1.14,s*2.72,4.09,.27);
         // Ribbed paper lanterns hanging beneath the swept tips of the roof.
-        const lamp = G(g, s*4.62,4.06,.32);
+        const lamp = G(pavilion, s*4.62,4.06,.32);
         C(lamp, DWOOD,.035,.035,1.28,0,.52,0);
         const frontGlobe = S(lamp, K.toon({ color: '#ff7a3e', emissive: '#8f300a' }), .35, 0, 0, 0, 1, 1.43, 1);
         frontGlobe.name = 'CrossboardLanternGlobe';
@@ -740,8 +740,8 @@ window.Town = (() => {
         lamp.add(frontHalo);
       }
       for (const [y,w,h,d,col] of [[4.67,8.9,.24,1.1,oxblood],[4.86,9.2,.11,1.32,gilt],[5.04,9.28,.26,1.36,jade]]) {
-        B(g,col,w,h,d,0,y,.14);
-        for (const s of [-1,1]) B(g,col,1.04,h,d,s*(w/2+.44),y+.18,.14).rotation.z=s*.35;
+        B(pavilion,col,w,h,d,0,y,.14);
+        for (const s of [-1,1]) B(pavilion,col,1.04,h,d,s*(w/2+.44),y+.18,.14).rotation.z=s*.35;
       }
       const roof = new T.BoxGeometry(9.2,1.15,4.25);
       const vertices = roof.attributes.position;
@@ -749,9 +749,15 @@ window.Town = (() => {
         if (vertices.getY(i)>0) vertices.setXYZ(i,vertices.getX(i)*.58,vertices.getY(i),vertices.getZ(i)*.05);
       }
       roof.computeVertexNormals();
-      add(g,roof,skin('shingle',jade,null,6,1),0,5.69,-1.04);
-      B(g, gilt, 5.5,.14,.22,0,6.27,-.94);
+      add(pavilion,roof,skin('shingle',jade,null,6,1),0,5.69,-1.04);
+      B(pavilion, gilt, 5.5,.14,.22,0,6.27,-.94);
 
+      // The shop itself hides its ivy, beams, lanterns and windows when
+      // facing the board. Keep them for oblique views and the road behind.
+      const g = K.visibleWhen(G(pavilion), eye => {
+        const dx = eye.x - mark.x, dz = eye.z - mark.z;
+        return dx * mark.nx + dz * mark.nz <= Math.abs(dx * mark.nz - dz * mark.nx) + 1;
+      });
       // Dressed back elevation (z = -2.40, facing -z toward Ownthread and the welcome arch):
       // limestone plinth, half-timbered plaster bays, pent eave, glowing lattice windows,
       // hanging eaves lanterns, and climbing painterly ivy with blossoms.
@@ -899,7 +905,7 @@ window.Town = (() => {
       ]);
 
       plaque(g, mark, 1.65, 0, 2.94, -2.50, Math.PI, gilt);
-      K.batchScenery(g);
+      K.batchScenery(pavilion);
       return 6.35;
     },
 

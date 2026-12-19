@@ -32,6 +32,12 @@
         } else node.children.slice().forEach(visit);
       }
       joint.children.slice().forEach(visit);
+      // On touch devices keep one draw per moving part. The trim shares
+      // its parent's shadow, and joints made entirely of trim still skip it.
+      if (K.isMobile && bins[1].length) {
+        bins[1].push(...bins[0]);
+        bins[0].length = 0;
+      }
       bins.forEach((pieces, shadow) => {
         if (!pieces.length) return;
         const length = pieces.reduce((n, [geo]) => n + geo.attributes.position.count * 3, 0);

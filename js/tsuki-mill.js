@@ -6,6 +6,7 @@ window.buildMill = function buildMill(scene, reducedMotion, sluice) {
   const random = window.Play.kit.mulberry(72);
   const mill = G(scene, -47, -1.3, 36, Math.PI / 2);
   mill.name = 'Lantern Mill';
+  window.Kit.showNearby(mill, 91);
   const cream = '#ffe5b2', oak = '#954e30', beam = '#60352b', gold = '#ffbb47', teal = '#278380';
   const sides = [-1, 1];
   const tau = Math.PI * 2;
@@ -197,7 +198,7 @@ window.buildMill = function buildMill(scene, reducedMotion, sluice) {
     wheelTime = speed ? wheelTime + speed * dt : 0;
     const t = wheelTime;
     cascadeWheel.rotation.z = wheel.rotation.z = -.42 * t;
-    if (!speed) return;
+    if (!speed || !mill.visible) return;
     for (let i = 0; i < foam.count; i++) {
       const u = (1.6 * t + i * .618) % 1;
       const size = .095 * Math.sin(u * Math.PI);

@@ -1296,7 +1296,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   {
     // The fountain, with the town lantern standing in it.
-    const g = site(0, 0);
+    const g = K.showNearby(site(0, 0), 55);
     props.place(g, 'HeronBasin');
     // Turn the bill and lantern into silhouette from the road in.
     props.place(g, 'LanternHeron', 0, 0, 0, -.92);
@@ -1518,7 +1518,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     solids.push({ x: 0, z: 0, r: 2.7, tall: true });
     for (let i = 0; i < 4; i++) {
       const a = i * 1.571 + 0.785;
-      squareBenches.push(bench(streets, Math.cos(a) * 7.2, Math.sin(a) * 7.2, Math.atan2(-Math.cos(a), -Math.sin(a))));
+      const seat = bench(streets, Math.cos(a) * 7.2, Math.sin(a) * 7.2, Math.atan2(-Math.cos(a), -Math.sin(a)));
+      squareBenches.push(K.showNearby(seat));
       solids.push({ x: Math.cos(a) * 7.2, z: Math.sin(a) * 7.2, r: 0.7 });
       if (i > 1) continue;
       const b = i * 1.92 + 0.61;
@@ -1554,7 +1555,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   let ducks, updateWater;
   {
     // The pond.
-    const g = site(POND.x, POND.z);
+    const g = K.showNearby(site(POND.x, POND.z), 50);
     const bank = G(g);
     const shore = mulberry(627);
     const rock = new T.DodecahedronGeometry(1);
@@ -1590,7 +1591,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     });
     updateWater = brook.pond(g,POND.r,ducks);
     solids.push({ x: POND.x, z: POND.z, r: POND.r + 0.2 });
-    bench(scene, POND.x + 4.4, POND.z - 2.6, -0.9).position.y = height(POND.x + 4.4, POND.z - 2.6);
+    K.showNearby(bench(scene, POND.x + 4.4, POND.z - 2.6, -0.9)).position.y = height(POND.x + 4.4, POND.z - 2.6);
     solids.push({ x: POND.x + 4.4, z: POND.z - 2.6, r: 0.75 });
   }
   let duckFlight = null;
@@ -1657,7 +1658,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     !marks.some(m => plots.contains(m, x, z, pad + 2.5)) && !rocks.covers(x, z, Math.max(0.8, pad + 1.2)) && toPath(x, z) > 3 + pad && !(z > 13 && Math.abs(x) < 9) &&
     !(x > 0 && x < WORK.x && Math.abs(z - (25.5 + x * (WORK.z - 25.5) / WORK.x)) < 4.5 + pad);
   const crowns = [];
-  const treeNodes = [], smallProps = [];
+  const treeNodes = [];
   function tree(x, z, s, amber) {
     const g = site(x, z, rand() * 6);
     // Seat roots slightly below the hillside surface so trunks never show gaps on slopes.
@@ -1686,7 +1687,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       // Keep the bench and its adjacent planter clear of house foundations.
       if (solids.some(s => Math.hypot(s.x - district.x - 15.1, s.z - z - 13.3) < s.r + 2)) continue;
       const green = site(district.x + 14, z + 13.3);
-      smallProps.push(green);
+      K.showNearby(green);
       bench(green, 0, 0, -0.6);
       const box = planter(green, 2.2, 0);
       box.position.y = height(green.position.x + 2.2, green.position.z) - green.position.y;
@@ -1920,11 +1921,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
                      z - (entrance.z + 11 * Math.cos(entrance.heading))) < 3.5) continue;
       const lg = site(x, z);
       lamp(lg, 0, 0, 2.8);
-      smallProps.push(lg);
+      K.showNearby(lg);
       solids.push({ x, z, r: 0.3 });
     }
   }
-  const arch = site(entrance.x, entrance.z, -entrance.heading);
+  const arch = K.showNearby(site(entrance.x, entrance.z, -entrance.heading), isMobile ? 54 : 61);
   {
     window.buildGate(arch);
     for (const side of [-1, 1]) {
@@ -3743,7 +3744,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     sun.target.position.set(shadowX, groundY, shadowZ);
   }
   const treeCullLim2 = (isMobile ? 56 : 69) ** 2;
-  const smallPropLimit2 = (isMobile ? 31 : 42) ** 2;
+  const smallPropLimit2 = K.propRange ** 2;
   let lastPropCullX = NaN, lastPropCullZ = NaN;
   function cullTownProps(px, pz) {
     if (Number.isFinite(lastPropCullX)) {
@@ -3754,16 +3755,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     lastPropCullZ = pz;
     for (const post of signboards) {
       const {x,z} = post.parent.position;
-      post.parent.visible = post.scale.x > 1 || (x - px) ** 2 + (z - pz) ** 2 < 46 ** 2;
+      post.parent.visible = (x - px) ** 2 + (z - pz) ** 2 < (post.scale.x > 1 ? 83 : 46) ** 2;
     }
     for (let i = 0; i < treeNodes.length; i++) {
       const t = treeNodes[i];
       const dx = t.x - px, dz = t.z - pz;
       t.node.visible = (dx * dx + dz * dz) <= treeCullLim2;
-    }
-    for (const node of smallProps) {
-      const {x,z} = node.position;
-      node.visible = (x - px) ** 2 + (z - pz) ** 2 <= smallPropLimit2;
     }
     for (const {x,z,node} of FACTS) {
       const near = (x - px) ** 2 + (z - pz) ** 2 <= smallPropLimit2;
@@ -3773,7 +3770,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   function draw(dt) {
     K.playerPos.set(player.x, player.y, player.z);
     cullTownProps(player.x, player.z);
-    arch.visible = player.x ** 2 + (player.z - entrance.z) ** 2 < 72 ** 2;
     updateMood(dt);
     walkFeedback.update(dt);
     pawPuffs.update(dt);
@@ -3809,7 +3805,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     stage.classList.toggle('at-gate', greeting || (!!target?.tour && wakePose < 5.5));
     frameCamera(dt);
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    K.frameBatches(frustum, viewProjection);
+    K.frameBatches(frustum, viewProjection, camera.position);
     updateThought();
     placeButtons();
     updateWalkHover();
