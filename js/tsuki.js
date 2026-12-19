@@ -3054,11 +3054,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     noise.start(now);
   }
   function interactActiveExhibit(targetMark = active) {
-    if (!targetMark?.exhibit || typeof targetMark.exhibit.interact !== 'function') return null;
-    const res = targetMark.exhibit.interact(clock);
+    return showExhibitReaction(targetMark, targetMark?.exhibit?.interact?.(clock));
+  }
+  function showExhibitReaction(targetMark, res) {
     if (res) {
       if (reducedMotion && typeof targetMark.exhibit.tick === 'function') targetMark.exhibit.tick(6, clock);
-      Sound?.exhibit(res.sound || targetMark.id, res.step ?? 0);
+      if (res.sound !== false) Sound?.exhibit(res.sound || targetMark.id, res.step ?? 0);
       perkAt = res.perkEars ? clock : -Infinity;
       if (res.perkEars) {
         hideThought();
@@ -3072,14 +3073,19 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
   function bark() {
     if (barkTime > 0.12) return;
-    if (interactActiveExhibit()?.perkEars) return;
     barkTime = 0.34;
+    const reaction = active?.exhibit?.interact?.(clock);
+    if (reaction?.perkEars) {
+      showExhibitReaction(active, reaction);
+      return;
+    }
     excitedUntil = Math.max(excitedUntil, clock + 2.4);
     if (carryingBall) {
       ballSqueakTime = 0.34;
       scatterDucks();
       Sound?.squeak();
-      if (!active?.exhibit?.interact) {
+      if (reaction) showExhibitReaction(active, reaction);
+      else {
         const lines = ['Squeak!!', 'Squeak squeak!!', 'My squeaky ball!'];
         showThought(lines[squeakCount++ % lines.length], 2.2);
         announcement.textContent = 'Tsuki squeaks her tennis ball!';
@@ -3089,6 +3095,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     actor?.bark();
     if (!target?.ballChase && Math.hypot(player.x - ball.position.x, player.z - ball.position.z) < 2.75) tossBall();
     scatterDucks();
+    showExhibitReaction(active, reaction);
     playBark();
     if (greeting && wakeTime < 0 && !target) wakeTown();
   }
@@ -3554,7 +3561,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     body.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
     body.position.y = Math.abs(Math.sin(stride)) * 0.06 * pace - 0.02 * sit;
     body.rotation.x = -0.34 * sit + (air ? -0.15 : 0);
-    const barkPose = Math.max(barkTime, .34 - (clock - spottedAt));
+    const barkPose = earPerk ? 0 : Math.max(barkTime, .34 - (clock - spottedAt));
     const woof = barkPose > 0 ? Math.sin(Math.PI * Math.sqrt(1 - barkPose / .34)) : 0;
     head.rotation.x = 0.3 * sit + Math.sin(stride * 2) * 0.05 * pace + (sit > 0.5 ? Math.sin(t * 9) * 0.03 : 0) - woof * (reducedMotion ? 0.06 : 0.38);
     head.scale.setScalar(1 + woof * 0.06);
@@ -4162,10 +4169,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         aimRay(event.clientX, event.clientY);
         if (pickActiveExhibit()) {
           suppressClick = true;
-          if (!interactActiveExhibit()?.perkEars) {
-            barkTime = Math.max(barkTime, 0.34);
-            actor?.bark();
-          }
+          if (clock - perkAt < .22) return;
+          barkTime = .34;
+          if (!interactActiveExhibit()?.perkEars) actor?.bark();
           return;
         }
       }

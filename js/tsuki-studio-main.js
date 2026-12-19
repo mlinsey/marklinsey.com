@@ -729,7 +729,7 @@
     }
     return display(x,z,pose,{
       interactGroup:p,
-      interact:() => ({thought:'Carrying me around is good exercise, Dad!'}),
+      interact:() => ({sound:false, thought:'Carrying me around is good exercise, Dad!'}),
     });
   }
 

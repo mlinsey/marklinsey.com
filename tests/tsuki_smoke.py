@@ -690,7 +690,7 @@ def check_guide(browser):
                             reduced_motion="reduce")
     page.goto((ROOT / "index.html").as_uri())
     guide = page.locator("#guide")
-    book = page.get_by_role("button", name="Projects", exact=True)
+    book = page.get_by_role("button", name="Neighborhood Map", exact=True)
     book.tap()
     assert guide.is_visible()
     assert guide.locator("a canvas").count() == len(PUBLIC_PROJECTS) == page.locator(".mark").count()
@@ -1213,9 +1213,19 @@ def check_podcast_listening(browser, motion):
         window.before = earHeights();
     }""")
     page.keyboard.press("b")
+    page.keyboard.press("b")  # An immediate repeat must not skip the listening pose.
     assert bubble.is_hidden() and not page.evaluate("__play.actor.barking")
     page.wait_for_function("earHeights().every((y,i) => y > before[i] + .03)", timeout=2000)
     page.wait_for_function("earHeights().every((y,i) => y < before[i] + .03)", timeout=6000)
+    # The next selection still wins over the ball chase message.
+    page.evaluate("""() => {
+        const {actor, player} = __play;
+        actor.hero.parent.getObjectByName('TennisBall').position.set(player.x + 2, player.y, player.z);
+        document.querySelector('.bark-fab').click();
+        if (document.querySelector('#town-announcement').textContent !== 'Lantern Podcasts: Morning Briefing')
+            throw Error('Missing podcast announcement');
+    }""")
+    assert bubble.inner_text() == "Can you make one about snackies?"
     page.close()
 
 

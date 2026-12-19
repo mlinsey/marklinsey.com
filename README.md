@@ -10,13 +10,13 @@ Mark Linsey’s homepage. You are Tsuki the French bulldog, exploring a hilltop 
 
 Additional projects in `data/projects.json` can be hidden from public pages and the town with `"hidden": true` while keeping their source and scenery intact.
 
-At sunrise, tap **Bark!** or press **B** to wake the neighbors. Watch the pigeons take off and follow Tsuki down the hill to Ownthread. Walk or pick a destination at any time to take over. Direct links open in an awake town. With reduced motion, the shops open instantly and the camera skips the sweeping view.
+At sunrise, tap **Bark!** or press **B** to start the tour. Watch the pigeons take off and follow Tsuki down the hill to Ownthread. Walk or pick a destination at any time to take over. Direct links open in an awake town. With reduced motion, the shops open instantly and the camera skips the sweeping view.
 
 Follow the stone path under the arch to Ownthread. Tap a wooden arrow or the picture hanging from it to follow the sign. The gear clock marks the turn into Workshop Row. The three hanging lanterns mark the turn into Brookside.
 
 The compass under the district name points toward a nearby project. Face the fence and it turns gold and shows you the project’s picture. Tap **Visit** to go straight to its doorstep.
 
-Choose **Projects** for a map of the town. Click a picture on the map or choose the project’s name below.
+Choose **Neighborhood Map** to explore the town. Click a picture on the map or choose the project’s name below.
 
 Take the bridge west to Brookside, passing the mill and waterfall. The northern road loops back through Main Street and Workshop Row. Open `index.html#mill-bridge` to start by the brook.
 
