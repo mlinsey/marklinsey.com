@@ -169,8 +169,11 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     const geo = new T.InstancedBufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute([-1,0,0, 1,0,0, 0,1,0], 3));
     for (const [key, attr] of Object.entries(skin.geometry.attributes)) {
-      geo.setAttribute(key === 'position' ? 'root' : key,
-        new T.InstancedBufferAttribute(attr.array, attr.itemSize, attr.normalized));
+      const instance = attr.isInterleavedBufferAttribute
+        ? new T.InterleavedBufferAttribute(new T.InstancedInterleavedBuffer(attr.array, attr.data.stride),
+          attr.itemSize, attr.offset, attr.normalized)
+        : new T.InstancedBufferAttribute(attr.array, attr.itemSize, attr.normalized);
+      geo.setAttribute(key === 'position' ? 'root' : key, instance);
     }
     geo.instanceCount = geo.attributes.root.count;
     const material = skin.material.clone();

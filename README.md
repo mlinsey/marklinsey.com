@@ -105,6 +105,14 @@ blender -b -P art/make_tsuki.py
 uv run build.py
 ```
 
+For a lighter export, run the optional mesh reduction before `uv run build.py`. It uses the GLBs as input, keeps the original textures and rig, and writes the smaller meshes back to `assets/`. Pass just `town` or `tsuki` if you exported one model.
+
+```sh
+npm install --prefix art --no-save --no-package-lock --ignore-scripts @gltf-transform/core@4.5.1 @gltf-transform/extensions@4.5.1 @gltf-transform/functions@4.5.1 meshoptimizer@1.3.0
+node art/optimize.mjs town tsuki
+uv run build.py
+```
+
 The browser adds short guard hairs to the rig’s body, skull and ears. Each tapered tuft shares the underlying vertex’s pigment, UV and joint weights. These details, the enamel moon pin and the brass leash ring appear in the game only. The drawing buffer scales to 2× with a 4.2 megapixel cap.
 
 Add `-- --render DIR` to the Blender command to write a turnaround and key frames of every clip. `tests/test_tsuki_model.py` checks the exported poses: paws on the ground, a shared contact height, planted paws keeping pace with the stride, and a real sit.

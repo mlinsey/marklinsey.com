@@ -156,14 +156,13 @@ window.TownModels = (() => {
         let attr = cached && cached.sx === sx && cached.sy === sy && cached.sz === sz &&
           cached.tx === tx && cached.ty === ty && cached.tz === tz ? cached.attr : null;
         if (!attr) {
-          const src = pos.array;
-          const inv = src instanceof Int16Array ? 1 / 32767 : src instanceof Int8Array ? 1 / 127 : 1;
-          const out = new Float32Array(src.length);
-          const mx = sx * inv, my = sy * inv, mz = sz * inv;
-          for (let i = 0; i < src.length; i += 3) {
-            out[i] = src[i] * mx + tx;
-            out[i + 1] = src[i + 1] * my + ty;
-            out[i + 2] = src[i + 2] * mz + tz;
+          // Quantized VEC3s can have alignment padding between vertices.
+          // The attribute accessors handle both the stride and normalization.
+          const out = new Float32Array(pos.count * 3);
+          for (let i = 0; i < pos.count; i++) {
+            out[3*i] = pos.getX(i) * sx + tx;
+            out[3*i+1] = pos.getY(i) * sy + ty;
+            out[3*i+2] = pos.getZ(i) * sz + tz;
           }
           attr = new T.BufferAttribute(out, 3);
           if (!cached) baked.set(pos, {attr, sx, sy, sz, tx, ty, tz});

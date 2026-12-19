@@ -243,11 +243,22 @@ def check_welcome(browser, motion):
         if (Math.cos(player.heading - cam.yaw) > -.8) throw Error('Tsuki should greet the visitor');
         for (const name of ['Tsuki', 'Cranium,_stop_and_cheek_folds', 'Pinna_L_1', 'Pinna_R_1']) {
             const skin = actor.hero.getObjectByName(name), fur = skin.getObjectByName(name + ' fur');
+            const attr = skin.geometry.attributes;
+            for (const key of ['normal', 'color']) {
+                if (!attr[key]) continue;
+                const hair = fur.geometry.attributes[key];
+                if (hair.count !== attr[key].count || hair.getX(73) !== attr[key].getX(73))
+                    throw Error('Incorrect fur attribute stride at ' + name);
+            }
             if (!fur.isSkinnedMesh || fur.skeleton !== skin.skeleton ||
                 fur.geometry.instanceCount !== skin.geometry.attributes.position.count ||
                 fur.geometry.attributes.skinWeight.array !== skin.geometry.attributes.skinWeight.array)
                 throw Error('Detached coat at ' + name);
         }
+        const arch = actor.hero.parent.getObjectByName('TownGateway');
+        const positions = arch.geometry.attributes.position;
+        const size = new THREE.Box3().setFromBufferAttribute(positions).getSize(new THREE.Vector3());
+        if (size.z > size.x * .5 || size.x < 6) throw Error('Broken gate geometry ' + size.toArray());
         const gate = new THREE.Vector3(0, __play.height(0,21)+5.42, 21).project(camera);
         const paw = new THREE.Vector3(player.x, player.y, player.z).project(camera);
         if (gate.y > 1 || (.5 - paw.y * .5) * innerHeight >= document.querySelector('#talk').offsetTop)
