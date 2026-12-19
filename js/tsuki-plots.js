@@ -175,7 +175,7 @@ window.TsukiPlots = (() => {
   let featherScratch = null;
   // Paint a bounded lawn, two side courts and a worn path to the doorstep.
   // The survey line and the paired gate flags make the threshold visible.
-  function ground(group, mark, block, rocks) {
+  function paintGround(group, mark) {
     const K = window.Kit, T = window.THREE;
     const {canvasOf, mulberry} = window.Play.kit;
     const [canvas, ctx] = canvasOf(512, 512);
@@ -308,6 +308,10 @@ window.TsukiPlots = (() => {
     paved.rotation.copy(tile.rotation); paved.receiveShadow = true;
     paved.renderOrder = 2;
     group.add(paved);
+    return roll;
+  }
+  function ground(group, mark, block, rocks) {
+    const K = window.Kit, T = window.THREE;
     for (const side of [-1, 1]) {
       const x = side * 3.2, z = front - 0.4;
       const gate = K.G(group, x, 0, z);
@@ -351,6 +355,8 @@ window.TsukiPlots = (() => {
       block(x, z, 0.19);
     }
     surrounds(group, mark, block);
+    // Preserve the surveyed angles of Main Street's stepping stones.
+    const roll = mark.zone === 'lawn' ? paintGround(group, mark) : Play.kit.mulberry(mark.x * 101 + mark.z);
     window.TsukiStonework.court(group, mark, roll, rocks);
   }
   // The same miniature hangs at the junction, on the shop and in the guide.
@@ -377,5 +383,5 @@ window.TsukiPlots = (() => {
       frame.rotation.x = .09 * Math.sin(wind) + .041 * Math.cos(wind * 2.6);
     });
   }
-  return { entries, contains, ground, front, back, halfWidth, shingle };
+  return { entries, contains, ground, paintGround, front, back, halfWidth, shingle };
 })();

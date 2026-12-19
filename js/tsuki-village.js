@@ -13,6 +13,7 @@ window.TsukiVillage = function (scene, terrain, reserved) {
   const tiles = ['#b44b3a', '#803e37', '#cb6241', '#9c3732'];
   const shutters = [], chimneys = [];
   const sides = [-1, 1];
+  const rows = new Map();
   function house(x, z, yaw, floors, style, terrace = 0) {
     if (reserved(x,z)) return;
     const water = x < -30, workshop = x > 43;
@@ -99,7 +100,11 @@ window.TsukiVillage = function (scene, terrain, reserved) {
       B(g,trim,.82,.23,.85,1.24,h+r+.78,-.85);
       if (style%3!==1) chimneys.push(g.localToWorld(new T.Vector3(1.24,h+r+.92,-.85)));
     }
-    batchScenery(g);
+    // Batch the street in short runs. The shutters keep their original
+    // house pivots so the morning wave travels from window to window.
+    const key = Math.round(x / 18) + '/' + Math.round(z / 28);
+    if (!rows.has(key)) rows.set(key, G(root));
+    for (const piece of g.children.slice()) rows.get(key).attach(piece);
   }
 
   // Houses in the narrow gaps between yards and on the far side of each
@@ -114,6 +119,8 @@ window.TsukiVillage = function (scene, terrain, reserved) {
     house(81+1.2*sin(i),z,-1.23+.2*cos(i),3+i%2,i+2,2+2*sin(i));
   for (const [i,z] of [-26,-20,-14,-8,-2,4,10,16].entries())
     house(-93+.55*sin(i),z,1.41+.18*sin(i),1+i%2,i);
+
+  for (const row of rows.values()) batchScenery(row, undefined, true);
 
   // The clock sits on the sightline from the crest, above the seamstress.
   const tower = G(root,39.2,-1.3,8.7,-1.26);
@@ -176,6 +183,8 @@ window.TsukiVillage = function (scene, terrain, reserved) {
     [36, -8],[33.75,-11],[34.5,-15],[33.4,-20],[34.8,-23.7]
   ].map(([x,z])=>new T.Vector3(x,0,z)));
   const points = [], faces = [], glints = [];
+  const gleam = new T.InstancedMesh(new T.BoxGeometry(1,.025,.09), K.glow(foam), 17);
+  stream.add(gleam);
   for(let i=0;i<=48;i++) {
     const p = path.getPoint(i/48), n = path.getTangent(i/48);
     const width = 1.18+.22*sin(i*.25);
@@ -189,9 +198,9 @@ window.TsukiVillage = function (scene, terrain, reserved) {
     if(i%3===0) {
       solids.push({x:p.x,z:p.z,r:width+.16});
       const j = points.length - 6;
-      const sparkle = B(stream,K.glow(foam),.52,.025,.09,p.x,(points[j+1]+points[j+4])/2+.04,p.z);
+      const sparkle = new T.Object3D();
+      sparkle.position.set(p.x,(points[j+1]+points[j+4])/2+.04,p.z);
       sparkle.rotation.z = Math.atan2(points[j+1]-points[j+4],width*2);
-      sparkle.castShadow = false;
       glints.push(sparkle);
     }
     const j = i*2;
@@ -240,7 +249,10 @@ window.TsukiVillage = function (scene, terrain, reserved) {
     }
     for (let i=0;i<glints.length;i++) {
       glints[i].scale.x = .04+.42*Math.pow(Math.sin(time*2.5+i*7.3),6);
+      glints[i].updateMatrix();
+      gleam.setMatrixAt(i,glints[i].matrix);
     }
+    gleam.instanceMatrix.needsUpdate = true;
     for (let j=0;j<spray.count;j++) {
       const u = (.618*j+time*.58)%1;
       m.position.set(1.28*sin(j*9),13.53-12.64*u*u,2.15+1.2*u*u+.09*sin(j));

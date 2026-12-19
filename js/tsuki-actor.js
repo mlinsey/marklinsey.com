@@ -127,7 +127,9 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     }
     if (!node.isMesh) return;
     if (node.isSkinnedMesh && /^(Tsuki$|Cranium|Pinna_[LR]_1)/.test(node.name)) coat.push(node);
-    node.castShadow = node.receiveShadow = true;
+    node.receiveShadow = true;
+    // The head already shadows eyes, gums, teeth and metal fittings.
+    node.castShadow = coat.includes(node) || /muzzle|jowl|jaw|paw/i.test(node.name);
     const attr = node.geometry.attributes.color;
     if (attr && !colors.has(attr)) {
       if (attr.normalized && attr.array instanceof Uint8Array) {

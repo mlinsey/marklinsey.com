@@ -197,6 +197,7 @@ window.TsukiGarden = (() => {
     if (sharedPlantMaterial) return sharedPlantMaterial;
     const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
     window.Kit.composeShader(material, 'tsuki-plant', shader => {
+      fadePlants(shader);
       shader.uniforms.breeze = breeze;
       bindAtmosphere(shader.uniforms);
       shader.uniforms.trampleBody = { value: trampleBody };
@@ -487,106 +488,47 @@ window.TsukiGarden = (() => {
     });
   }
 
-  // Give each patch its own origin. Three r149 can then cull it using a
-  // shared local bounding sphere, including from the atlas.
-  function plantPatches(scene, geometry, material, matrices, name) {
-    const cells = new Map(), size = 32;
-    const local = new T.Vector3();
-    for (const matrix of matrices) {
-      local.setFromMatrixPosition(matrix);
-      const key = Math.floor(local.x / size) + ',' + Math.floor(local.z / size);
-      if (!cells.has(key)) cells.set(key, {bounds:new T.Box3(), plants:[]});
-      const {bounds,plants} = cells.get(key);
-      bounds.expandByPoint(local);
-      plants.push(matrix);
-    }
-    const sphere = geometry.boundingSphere = new T.Sphere();
-    for (const {bounds,plants} of cells.values()) {
-      const mesh = new T.InstancedMesh(geometry, material, plants.length);
-      bounds.getCenter(mesh.position);
-      // Leave room for tall stems, flower heads and motion in the wind.
-      sphere.radius = Math.max(sphere.radius, mesh.position.distanceTo(bounds.max) + 2);
-      plants.forEach((matrix,i) => {
-        local.setFromMatrixPosition(matrix).sub(mesh.position);
-        mesh.setMatrixAt(i, matrix.setPosition(local));
-      });
-      mesh.name = name;
-      mesh.frustumCulled = mesh.receiveShadow = true;
-      scene.add(mesh);
-    }
-  }
-
-  const foliagePatches = [];
-  let lastCullX = NaN, lastCullZ = NaN, lastCullDist = -1;
-
-  function cullFoliage(px, pz, maxDist) {
-    if (!foliagePatches.length) return;
-    if (Number.isFinite(lastCullX) && maxDist === lastCullDist) {
-      const mx = px - lastCullX, mz = pz - lastCullZ;
-      if (mx * mx + mz * mz < 2.25) return;
-    }
-    lastCullX = px;
-    lastCullZ = pz;
-    lastCullDist = maxDist;
-    for (let i = 0; i < foliagePatches.length; i++) {
-      const p = foliagePatches[i];
-      const dx = p.cx - px, dz = p.cz - pz;
-      const lim = maxDist + p.r;
-      p.mesh.visible = (dx * dx + dz * dz) <= lim * lim;
-    }
-  }
-
-  function setAllFoliageVisible(visible) {
-    for (let i = 0; i < foliagePatches.length; i++) foliagePatches[i].mesh.visible = visible;
-    lastCullX = NaN;
-  }
-
-  function plantPatchesFlat(scene, geometry, material, matArray, count, name, noRaycast = false, cellSize = 32) {
+  // Keep one draw per species. Fade to the painted turf before dropping a
+  // plant from the batch so a whole flower bed never pops out as Tsuki moves.
+  const reach = window.Kit.isMobile ? 14 : 20;
+  const beds = [];
+  let lastX = Infinity, lastZ = Infinity;
+  function plantBed(scene, geometry, material, matrices, count, name) {
     if (!count) return;
-    const cells = new Map(), size = cellSize;
-    for (let i = 0; i < count; i++) {
-      const off = i * 16;
-      const x = matArray[off + 12], y = matArray[off + 13], z = matArray[off + 14];
-      const key = (Math.floor(x / size) + 512) * 1024 + (Math.floor(z / size) + 512);
-      let cell = cells.get(key);
-      if (!cell) {
-        cell = { minX: x, maxX: x, minY: y, maxY: y, minZ: z, maxZ: z, indices: [] };
-        cells.set(key, cell);
-      } else {
-        if (x < cell.minX) cell.minX = x; else if (x > cell.maxX) cell.maxX = x;
-        if (y < cell.minY) cell.minY = y; else if (y > cell.maxY) cell.maxY = y;
-        if (z < cell.minZ) cell.minZ = z; else if (z > cell.maxZ) cell.maxZ = z;
+    const mesh = new T.InstancedMesh(geometry, material, count);
+    mesh.name = name;
+    mesh.receiveShadow = true;
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.raycast = () => {};
+    scene.add(mesh);
+    beds.push({mesh, matrices, count});
+  }
+  function fadePlants(shader) {
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
+      transformed *= 1. - smoothstep(${reach - 7}.0, ${reach}.0, distance(instanceMatrix[3].xz, trampleBody.xz));
+      #include <project_vertex>
+    `);
+  }
+  function cullFoliage(x, z) {
+    if ((x - lastX) ** 2 + (z - lastZ) ** 2 < 4) return;
+    lastX = x;
+    lastZ = z;
+    // Two extra metres cover the travel between updates.
+    const limit = (reach + 2) ** 2;
+    for (const {mesh, matrices, count} of beds) {
+      const buffer = mesh.instanceMatrix;
+      let end = 0;
+      for (let i = 0; i < count * 16; i += 16) {
+        const dx = matrices[i + 12] - x, dz = matrices[i + 14] - z;
+        if (dx * dx + dz * dz > limit) continue;
+        for (let k = 0; k < 16; k++) buffer.array[end++] = matrices[i + k];
       }
-      cell.indices.push(i);
-    }
-    const sphere = geometry.boundingSphere || (geometry.boundingSphere = new T.Sphere());
-    for (const cell of cells.values()) {
-      const n = cell.indices.length;
-      const mesh = new T.InstancedMesh(geometry, material, n);
-      const cx = (cell.minX + cell.maxX) * 0.5;
-      const cy = (cell.minY + cell.maxY) * 0.5;
-      const cz = (cell.minZ + cell.maxZ) * 0.5;
-      mesh.position.set(cx, cy, cz);
-      const hx = cell.maxX - cx, hy = cell.maxY - cy, hz = cell.maxZ - cz;
-      const r = Math.sqrt(hx * hx + hy * hy + hz * hz) + 2;
-      if (r > sphere.radius) sphere.radius = r;
-      const dst = mesh.instanceMatrix.array;
-      const indices = cell.indices;
-      for (let i = 0; i < n; i++) {
-        const srcOff = indices[i] * 16, dstOff = i * 16;
-        for (let k = 0; k < 12; k++) dst[dstOff + k] = matArray[srcOff + k];
-        dst[dstOff + 12] = matArray[srcOff + 12] - cx;
-        dst[dstOff + 13] = matArray[srcOff + 13] - cy;
-        dst[dstOff + 14] = matArray[srcOff + 14] - cz;
-        dst[dstOff + 15] = matArray[srcOff + 15];
+      mesh.count = end / 16;
+      mesh.visible = end > 0;
+      if (end) {
+        buffer.updateRange.count = end;
+        buffer.needsUpdate = true;
       }
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.name = name;
-      mesh.castShadow = false;
-      mesh.frustumCulled = mesh.receiveShadow = true;
-      if (noRaycast) mesh.raycast = () => {};
-      scene.add(mesh);
-      foliagePatches.push({ mesh, cx, cz, r: Math.hypot(hx, hz) + 2 });
     }
   }
 
@@ -769,9 +711,8 @@ window.TsukiGarden = (() => {
       }
     }
     const material = plantMaterial();
-    const borderCell = mobile ? 44 : 32;
     for (const [kind, flat] of Object.entries(beds)) {
-      plantPatchesFlat(scene, borderPlant(kind), material, flat, flat.length / 16, 'Roadside ' + kind, false, borderCell);
+      plantBed(scene, borderPlant(kind), material, new Float32Array(flat), flat.length / 16, 'Roadside ' + kind);
     }
   }
 
@@ -1337,6 +1278,7 @@ window.TsukiGarden = (() => {
     const uTsukiPos = { value: new T.Vector4(0, -100, 0, 0) };
     const stalkMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
     window.Kit.composeShader(stalkMat, 'tsuki-meadow-stalks', shader => {
+      fadePlants(shader);
       shader.uniforms.uStalkTime = uStalkTime;
       shader.uniforms.uTsukiPos = uTsukiPos;
       shader.uniforms.trampleBody = { value: trampleBody };
@@ -1512,7 +1454,7 @@ window.TsukiGarden = (() => {
         count++;
       }
       if (!count) return null;
-      plantPatchesFlat(scene, geo, stalkMat, mats, count, name, true, 56);
+      plantBed(scene, geo, stalkMat, mats, count, name);
       return count;
     };
 
@@ -1706,5 +1648,5 @@ window.TsukiGarden = (() => {
     };
   }
 
-  return { plantGeometry, plantMaterial, bindFoliageTrample, plantPatches, plantPatchesFlat, cullFoliage, setAllFoliageVisible, crown, borders, paperLantern, festival, drift, meadowStalks, fireflies, trample, trampleBurst, trampleState };
+  return { plantGeometry, plantMaterial, bindFoliageTrample, plantBed, cullFoliage, crown, borders, paperLantern, festival, drift, meadowStalks, fireflies, trample, trampleBurst, trampleState };
 })();

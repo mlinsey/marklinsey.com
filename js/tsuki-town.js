@@ -431,7 +431,7 @@ window.Town = (() => {
       if (blockScenery) blockScenery(-2.2, 2.5, 0.85);
       // Button stepping stones.
       [[-0.8, 2.6, RED], [0.75, 1.9, BLUE], [-0.7, 1.2, GOLD]].forEach(([x, z, c]) => C(g, c, 0.3, 0.3, 0.05, x, 0.03, z, 10));
-      K.batchScenery(g);
+      K.batchScenery(g, undefined, true);
       return 4.9;
     },
 

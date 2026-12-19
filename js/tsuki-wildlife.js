@@ -80,6 +80,8 @@ window.buildWildlife = function (scene, arch, flowers, height, workshopX) {
     const {insect, beat} = butterfly(scene,i);
     const seed = random() * 10;
     anim(t => {
+      insect.visible = (home.x - Kit.playerPos.x) ** 2 + (home.z - Kit.playerPos.z) ** 2 < 23 ** 2;
+      if (!insect.visible) return;
       const k = t * .62 + seed;
       const lift = smooth(Math.sin(k), -.95, .4);
       const x = home.x + lift * (Math.sin(k) * 1.55 + Math.cos(k * 3) * .34);
@@ -117,6 +119,7 @@ window.buildWildlife = function (scene, arch, flowers, height, workshopX) {
     });
     const cx = [0, workshopX, -workshopX][i % 3], r = 22 + i*2;
     anim(t => {
+      bird.visible = Math.abs(cx - Kit.playerPos.x) < 56;
       const a = t * (.24 + i * .009) + i * 1.7;
       const flap = smooth(Math.cos(t * 1.63 + i), -.2, .45);
       const bend = .15 + flap * Math.sin(t * 19 + i) * .78;

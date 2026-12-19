@@ -92,17 +92,21 @@
   function exhibit(build, side, look, z = 3.45) {
     return (g,block) => {
       const x = side*3.15;
-      const root = G(g,x,0,z,side*-.34);
-      const built = build(root);
-      const pose = built.pose || built;
+      // The pathfinder needs the footprint immediately. Build the articulated
+      // pieces only when the district prepares its first pose.
       block(x,z,1.94,true);
-      batch(root, built.material);
-      const out = {focus:{x,z,y:look}, tick:pose};
-      if (built.interact) {
-        out.interact = built.interact;
-        out.interactLabel = built.interactLabel;
-        out.interactGroup = root;
-      }
+      const out = {focus:{x,z,y:look}, tick(elapsed,time) {
+        const root = G(g,x,0,z,side*-.34);
+        const built = build(root);
+        batch(root, built.material);
+        if (built.interact) {
+          out.interact = built.interact;
+          out.interactLabel = built.interactLabel;
+          out.interactGroup = root;
+        }
+        out.tick = built.pose || built;
+        out.tick(elapsed,time);
+      }};
       return out;
     };
   }

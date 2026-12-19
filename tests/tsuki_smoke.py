@@ -349,6 +349,33 @@ def check_welcome(browser, motion):
     assert page.locator("#talk h2").inner_text() == "Crossboard"
 
 
+def check_opening_budget(browser, mobile):
+    viewport = {"width": 390, "height": 844} if mobile else {"width": 1280, "height": 800}
+    page = browser.new_page(viewport=viewport, device_scale_factor=2, is_mobile=mobile, has_touch=mobile)
+    # Feed the game a steady 10 FPS without throttling the browser running the test.
+    page.add_init_script("""const raf = requestAnimationFrame.bind(window);
+        let clock = 0;
+        window.requestAnimationFrame = cb => cb.name !== 'frame' ? raf(cb) : raf(t => {
+            clock = clock ? clock + 100 : t;
+            cb(clock);
+        });""")
+    page.goto((ROOT / "index.html").as_uri())
+    page.wait_for_function("window.__play?.fps > 0")
+    fps, calls, triangles, density = page.evaluate("""() => [__play.fps, __play.render.calls,
+        __play.render.triangles, document.querySelector('#scene').width / innerWidth]""")
+    assert 9.9 < fps < 10.1
+    assert 1 <= density < (1.5 if mobile else 2)
+    assert calls < (325 if mobile else 460), calls
+    assert triangles < (580_000 if mobile else 750_000), triangles
+    assert page.evaluate("""() => __play.marks.every(m => m.zone === 'lawn' || (
+        m.prepare && m.facade.visible && !m.group.visible && m.facade.geometry.attributes.position.count > 0
+    ))""")
+    page.evaluate("location.hash = 'crossboard'")
+    page.wait_for_function("__play.active?.id === 'crossboard'")
+    assert page.evaluate("""() => !__play.active.prepare && __play.active.group.visible &&
+        !__play.active.facade.visible && !!__play.active.group.getObjectByName('Bear visor')""")
+
+
 def check_wake(browser, motion):
     mobile = motion == "reduce"
     page = browser.new_page(viewport={"width": 390 if mobile else 1100, "height": 780},
@@ -1915,6 +1942,9 @@ if __name__ == "__main__":
             # Playwright turns Chrome's sandbox off unless asked; these pages run in Mark's own Chrome.
             return playwright.chromium.launch(channel="chrome", chromium_sandbox=True, **options)
 
+        for mobile in (False, True):
+            with launch() as browser:
+                check_opening_budget(browser, mobile)
         for motion in ("no-preference", "reduce"):
             with launch() as browser:
                 check_welcome(browser, motion)

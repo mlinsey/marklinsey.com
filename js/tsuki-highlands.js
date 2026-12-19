@@ -278,4 +278,25 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
   trees.castShadow = false;
   trees.receiveShadow = !window.Kit.isMobile;
   group.add(trees);
+
+  // The forest wraps all the way around the map. Only submit the side in
+  // view. A bounding sphere includes the crown even when the foot is hidden.
+  const instances = trees.instanceMatrix.array.slice(), tints = trees.instanceColor.array.slice();
+  const boundsList = pines.map(([x,y,z,h]) => new T.Sphere(new T.Vector3(x,y+h*.5,z),h*.58));
+  const selected = new Int32Array(pines.length);
+  return frustum => {
+    let count = 0, changed = false;
+    for (let i = 0; i < pines.length; i++) {
+      if (!frustum.intersectsSphere(boundsList[i])) continue;
+      if (selected[count] !== i) {
+        selected[count] = i;
+        trees.instanceMatrix.array.set(instances.subarray(i*16,i*16+16), count*16);
+        trees.instanceColor.array.set(tints.subarray(i*3,i*3+3), count*3);
+        changed = true;
+      }
+      count++;
+    }
+    trees.count = count;
+    if (changed) trees.instanceColor.needsUpdate = trees.instanceMatrix.needsUpdate = true;
+  };
 };

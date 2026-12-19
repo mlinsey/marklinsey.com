@@ -371,7 +371,10 @@ window.Kit = (() => {
   };
   const C = (g, c, rt, rb, h, x, y, z, sides = 8) => add(g, geo(['c', rt, rb, h, sides].join(), () => new T.CylinderGeometry(rt, rb, h, sides)), asMat(c), x, y, z);
   const S = (g, c, r, x, y, z, sx = 1, sy = 1, sz = 1) => {
-    const m = add(g, geo('s' + r, () => new T.SphereGeometry(r, 16, 10)), asMat(c), x, y, z);
+    // The flower centres, rivets and bird feathers are only a few pixels wide.
+    const tiny = r * Math.max(sx, sy, sz) < .2;
+    const m = add(g, geo('s' + r + tiny, () => tiny
+      ? new T.SphereGeometry(r, 8, 5) : new T.SphereGeometry(r, 16, 10)), asMat(c), x, y, z);
     m.scale.set(sx, sy, sz);
     return m;
   };
@@ -873,7 +876,7 @@ window.Kit = (() => {
   // Bake direct, solid-colour siblings into their pivot's local coordinates.
   // Named GLB instances retain their shared geometry and original vertex paint.
   const batchPaint = cutaway(toon({vertexColors: true}));
-  function batchScenery(group, paint = batchPaint) {
+  function batchScenery(group, paint = batchPaint, walls = false) {
     const buckets = new Map();
     for (const m of group.children.slice()) {
       if (m.isGroup) { batchScenery(m, paint); continue; }
@@ -882,13 +885,16 @@ window.Kit = (() => {
       if (!geo.boundingBox) geo.computeBoundingBox();
       const extent = geo.boundingBox.getSize(new T.Vector3()).multiply(m.scale);
       if (Math.max(extent.x, extent.y, extent.z) < .3) m.castShadow = false;
-      if (!m.material.isMeshToonMaterial || m.material.map || m.material.vertexColors ||
-          m.material.transparent || m.material.userData.groundAO || m.scale.x * m.scale.y * m.scale.z <= 0) continue;
-      const key = m.castShadow;
+      const textured = !!m.material.map;
+      if (!m.material.isMeshToonMaterial || m.material.vertexColors ||
+          (textured && !(walls && geo === UNIT)) || m.material.transparent ||
+          m.material.userData.groundAO || m.scale.x * m.scale.y * m.scale.z <= 0) continue;
+      const key = textured ? m.material.id + '/' + m.castShadow : m.castShadow;
       if (!buckets.has(key)) buckets.set(key, []);
       buckets.get(key).push(m);
     }
-    for (const [shadow, parts] of buckets) {
+    for (const parts of buckets.values()) {
+      const {material, castShadow} = parts[0];
       if (parts.length < 2) continue;
       let totalVerts = 0, totalIndices = 0;
       for (let p = 0; p < parts.length; p++) {
@@ -899,9 +905,10 @@ window.Kit = (() => {
       }
       const positions = new Float32Array(totalVerts * 3);
       const normals = new Float32Array(totalVerts * 3);
-      const colors = new Float32Array(totalVerts * 3);
+      const uvs = material.map && new Float32Array(totalVerts * 2);
+      const colors = !uvs && new Float32Array(totalVerts * 3);
       const indices = totalVerts > 65535 ? new Uint32Array(totalIndices) : new Uint16Array(totalIndices);
-      const v = new T.Vector3(), normal = new T.Matrix3();
+      const normal = new T.Matrix3();
       let vOff = 0, iOff = 0;
       for (let p = 0; p < parts.length; p++) {
         const m = parts[p];
@@ -909,7 +916,7 @@ window.Kit = (() => {
         normal.getNormalMatrix(m.matrix);
         const {position, normal: n} = m.geometry.attributes;
         const base = vOff, tint = m.material.color;
-        const tr = tint.r, tg = tint.g, tb = tint.b;
+        if (uvs) uvs.set(m.geometry.attributes.uv.array, base * 2);
         const pArr = position.array, nArr = n.array;
         const me = m.matrix.elements, ne = normal.elements;
         for (let i = 0, vc = position.count; i < vc; i++) {
@@ -926,9 +933,7 @@ window.Kit = (() => {
           normals[di] = rnx * invLen;
           normals[di + 1] = rny * invLen;
           normals[di + 2] = rnz * invLen;
-          colors[di] = tr;
-          colors[di + 1] = tg;
-          colors[di + 2] = tb;
+          if (colors) tint.toArray(colors, di);
         }
         vOff += position.count;
         const ix = m.geometry.index;
@@ -943,10 +948,49 @@ window.Kit = (() => {
       const geo = new T.BufferGeometry();
       geo.setAttribute('position', new T.BufferAttribute(positions, 3));
       geo.setAttribute('normal', new T.BufferAttribute(normals, 3));
-      geo.setAttribute('color', new T.BufferAttribute(colors, 3));
+      if (uvs) geo.setAttribute('uv', new T.BufferAttribute(uvs, 2));
+      else geo.setAttribute('color', new T.BufferAttribute(colors, 3));
       geo.setIndex(new T.BufferAttribute(indices, 1));
-      add(group, geo, paint).castShadow = shadow;
+      add(group, geo, uvs ? material : paint).castShadow = castShadow;
     }
   }
-  return { T, isMobile, playerPos, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
+  // Across a district, keep the silhouette and painted faces in one draw.
+  // Leave out the moving exhibits, small trim, transparency and paving.
+  const distantPaint = toon({vertexColors: true, rim: .25});
+  function distantBuilding(group) {
+    const pos = [], rgb = [];
+    const triangle = new T.Triangle();
+    const pigment = new T.Color();
+    group.updateWorldMatrix(true, true);
+    group.traverseVisible(node => {
+      if (!node.isMesh || node.isInstancedMesh || node.material.transparent || node.material.alphaMap) return;
+      const {attributes: {position, color}, index} = node.geometry;
+      if (!node.material.color || position.count > 5000) return;
+      const count = index ? index.count : position.count;
+      const at = i => index ? index.getX(i) : i;
+      for (let i = 0; i < count; i += 3) {
+        const a = at(i), b = at(i+1), c = at(i+2);
+        triangle.a.fromBufferAttribute(position, a).applyMatrix4(node.matrixWorld);
+        triangle.b.fromBufferAttribute(position, b).applyMatrix4(node.matrixWorld);
+        triangle.c.fromBufferAttribute(position, c).applyMatrix4(node.matrixWorld);
+        if (triangle.getArea() < .075) continue;
+        triangle.a.toArray(pos, pos.length);
+        triangle.b.toArray(pos, pos.length);
+        triangle.c.toArray(pos, pos.length);
+        for (const j of [a,b,c]) {
+          pigment.copy(node.material.color);
+          if (color) pigment.fromBufferAttribute(color,j).multiply(node.material.color);
+          pigment.toArray(rgb, rgb.length);
+        }
+      }
+    });
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos,3));
+    geo.setAttribute('color', new T.Float32BufferAttribute(rgb,3));
+    geo.computeVertexNormals();
+    const facade = new T.Mesh(geo, distantPaint);
+    group.parent.add(facade);
+    return facade;
+  }
+  return { T, isMobile, playerPos, bulbs, batchScenery, distantBuilding, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
 })();

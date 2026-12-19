@@ -801,7 +801,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     return Math.sqrt(bestSq);
   };
-  let pickTerrain;
+  let pickTerrain, showTerrain;
   let terrainGridHeight = terrain;
   let terrainGridNormal = (x, z, out) => out.set(
     terrain(x - 0.35, z) - terrain(x + 0.35, z), 0.7,
@@ -1048,8 +1048,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     ground.receiveShadow = true;
     scene.add(ground);
 
-    // Keep the rendered terrain as one mesh. A box around each small patch
-    // lets pointer rays skip most of its triangles, including the cliff slopes.
+    // Share the tile bounds between the pointer and the camera. Keep a
+    // complete index for raycasts even when the visible triangle list changes.
     const {widthSegments: columns, heightSegments: rows} = geo.parameters;
     const tiles = [];
     const tileSize = 12;
@@ -1067,6 +1067,36 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       }
     }
     const indices = geo.index.array, hit = new T.Vector3(), nearest = new T.Vector3();
+    const visible = new T.BufferAttribute(new indices.constructor(indices.length), 1).setUsage(T.DynamicDrawUsage);
+    geo.setIndex(visible);
+    for (const tile of tiles) {
+      const width = (tile.endX - tile.x) * 6;
+      tile.indices = new indices.constructor(width * (tile.endZ - tile.z));
+      for (let row = tile.z; row < tile.endZ; row++) {
+        const start = (row * columns + tile.x) * 6;
+        tile.indices.set(indices.subarray(start, start + width), (row - tile.z) * width);
+      }
+    }
+    showTerrain = frustum => {
+      let changed = false;
+      for (const tile of tiles) {
+        const inView = frustum.intersectsBox(tile.bounds);
+        if (tile.inView !== inView) changed = true;
+        tile.inView = inView;
+      }
+      if (!changed) return;
+      let end = 0;
+      for (const tile of tiles) {
+        if (!tile.inView) continue;
+        visible.array.set(tile.indices, end);
+        end += tile.indices.length;
+      }
+      geo.setDrawRange(0, end);
+      if (end) {
+        visible.updateRange.count = end;
+        visible.needsUpdate = true;
+      }
+    };
     pickTerrain = raycaster => {
       const {ray, near, far} = raycaster;
       let best = Infinity;
@@ -1248,9 +1278,17 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     // registers its own footprint farther forward.
     if (!['lens', 'lanternos', 'bench', 'ebb', 'launchmas'].includes(mark.id)) block(-2.5, 1.7, 0.9);
     if (mark.id !== 'ownthread') block(2.5, 1.7, 0.9);
+    mark.facade = K.distantBuilding(g);
     mark.exhibit = Object.hasOwn(window.TsukiExhibits, mark.id)
       ? window.TsukiExhibits[mark.id](g, block) : {tick() {}};
-    mark.exhibit.tick(-1, 0);
+    // Reserve every collision and doorway up front. Paint the yard and
+    // assemble its first pose on approach, including direct hash visits.
+    if (mark.zone === 'lawn') mark.exhibit.tick(-1, 0);
+    else mark.prepare = () => {
+      plots.paintGround(g, mark);
+      mark.exhibit.tick(-1, 0);
+      mark.prepare = null;
+    };
     const focus = mark.exhibit.focus;
     if (focus) {
       const dx = x + nz * focus.x + nx * focus.z - mark.sx;
@@ -1777,7 +1815,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         n++;
         if (keep) keep.push({ x, z });
       }
-      if (n > 500) return window.TsukiGarden.plantPatchesFlat(scene, geo, material, mats, n, 'Meadow');
+      if (material === plants) return window.TsukiGarden.plantBed(scene, geo, plants, mats, n, 'Meadow');
       const mesh = new T.InstancedMesh(geo, material, n);
       mesh.instanceMatrix.array.set(mats.subarray(0, n * 16));
       mesh.instanceMatrix.needsUpdate = true;
@@ -2433,14 +2471,16 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const player = {...startPose};
   const cam = { yaw: entrance.heading, hold: 0, face: null, lift: 0, dist: 9, look: 1.5 };
   const keys = new Set();
-  let mobileDprCap = 1.5;
+  const maxDensity = isMobile ? 1.5 : 2;
+  let densityCap = maxDensity;
   const state = {
     player, cam, camera, actor, marks, facts: FACTS, found, active: null, target: null,
     solids, height, terrain, rocks, trample: window.TsukiGarden.trampleState,
     setMood, isMobile, showThought, interactExhibit: interactActiveExhibit, sound: Sound,
   };
   Object.defineProperty(state, 'mood', { get: () => moodState.target, enumerable: true });
-  Object.defineProperty(state, 'mobileDprCap', { get: () => mobileDprCap, enumerable: true });
+  Object.defineProperty(state, 'densityCap', { get: () => densityCap });
+  state.render = renderer.info.render;
   Object.defineProperty(state, 'carryingBall', { get: () => carryingBall, enumerable: true });
   Object.defineProperty(state, 'squeaking', { get: () => ballSqueakTime > 0, enumerable: true });
   let target = null;
@@ -2551,9 +2591,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       bridge.reveal(player, player);
       for (const {node} of crowns) node.visible = true;
       setAllTownPropsVisible(true);
-      if (window.TsukiGarden && typeof window.TsukiGarden.setAllFoliageVisible === 'function') {
-        window.TsukiGarden.setAllFoliageVisible(true);
-      }
       scene.fog.far = 850;
       hero.visible = false;
       for (const mark of marks) mark.group.visible = true;
@@ -2566,9 +2603,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       scene.fog.far = far;
       hero.visible = true;
       cullTownProps(player.x, player.z);
-      if (window.TsukiGarden && typeof window.TsukiGarden.cullFoliage === 'function') {
-        window.TsukiGarden.cullFoliage(player.x, player.z, foliageCullDist);
-      }
       const ink = atlas.getContext('2d');
       ink.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), atlas.width, atlas.height), 0, 0);
       // Hang the junction paintings over the same projected footprints
@@ -2877,11 +2911,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const welcoming = talk.classList.contains('welcome');
     if (active) {
       active.button.classList.remove('is-near');
-      if (reducedMotion) active.exhibit.tick(-1, 0);
+      // Reset the previous visit even when its district drops out of view.
+      active.exhibit.tick(-1, reducedMotion ? 0 : clock);
     }
     active = mark;
     state.active = mark;
     if (mark) {
+      mark.prepare?.();
       mark.button.classList.add('is-near');
       // The exhibit moves on its own, without taking over the walk.
       mark.enteredAt = clock;
@@ -2919,7 +2955,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   // ---------- getting about ----------
 
-  window.buildHighlands(scene, fastHeight, edge, EDGE,
+  const showSpruces = window.buildHighlands(scene, fastHeight, edge, EDGE,
     (x,z) => toPath(x,z) < 2.5 || Math.abs(townEdge(x,z) - 1) < .04);
   const MAX_WALK_STEP = 0.14;
   const MAX_CLIMB_STEP = 0.72;
@@ -3767,6 +3803,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       style.height = h + 'px';
     }
   }
+  const frustum = new T.Frustum(), viewProjection = new T.Matrix4();
   let frames = 0;
   const tsukiPos = new T.Vector3();
   function lightAt(x, z) {
@@ -3776,9 +3813,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     sun.position.set(shadowX + sunOffset.x, groundY + sunOffset.y, shadowZ + sunOffset.z);
     sun.target.position.set(shadowX, groundY, shadowZ);
   }
-  const foliageCullDist = isMobile ? 48 : 112;
-  const treeCullLim2 = (isMobile ? 94 : 175) ** 2;
-  const lampCullLim2 = (isMobile ? 80 : 155) ** 2;
+  const treeCullLim2 = (isMobile ? 56 : 69) ** 2;
+  const lampCullLim2 = (isMobile ? 31 : 42) ** 2;
   let lastPropCullX = NaN, lastPropCullZ = NaN;
   function setAllTownPropsVisible(visible) {
     for (let i = 0; i < treeNodes.length; i++) treeNodes[i].node.visible = visible;
@@ -3792,6 +3828,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     lastPropCullX = px;
     lastPropCullZ = pz;
+    for (const post of signboards) {
+      const {x,z} = post.parent.position;
+      post.parent.visible = post.scale.x > 1 || (x - px) ** 2 + (z - pz) ** 2 < 46 ** 2;
+    }
     for (let i = 0; i < treeNodes.length; i++) {
       const t = treeNodes[i];
       const dx = t.x - px, dz = t.z - pz;
@@ -3806,20 +3846,21 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   function draw(dt) {
     K.playerPos.set(player.x, player.y, player.z);
     cullTownProps(player.x, player.z);
-    if (window.TsukiGarden && typeof window.TsukiGarden.cullFoliage === 'function') {
-      window.TsukiGarden.cullFoliage(player.x, player.z, foliageCullDist);
-    }
+    arch.visible = player.x ** 2 + (player.z - entrance.z) ** 2 < 72 ** 2;
+    window.TsukiGarden.cullFoliage(player.x, player.z);
     updateMood(dt);
     walkFeedback.update(dt);
     pawPuffs.update(dt);
     // Reduced motion skips visual transitions but still hears the answering dog.
     const wakePose = reducedMotion && wakeTime >= 0 ? Infinity : wakeTime;
-    const markCullPad = isMobile ? 8 : 17;
+    const detailRange = isMobile ? 28 : 32;
     for (const mark of marks) {
       const distance = Math.hypot(mark.x - player.x, mark.z - player.z);
+      if (distance < detailRange + 6) mark.prepare?.();
       mark.exhibit.wake?.(wakePose);
-      mark.group.visible = distance < scene.fog.far + markCullPad;
-      if (!reducedMotion && distance < 72) {
+      mark.group.visible = distance < detailRange;
+      mark.facade.visible = !mark.group.visible && distance < scene.fog.far + 15;
+      if (!reducedMotion && mark.group.visible) {
         const elapsed = mark === active ? Math.min(6, clock - mark.enteredAt) : -1;
         mark.exhibit.tick(elapsed, clock);
       }
@@ -3841,18 +3882,24 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     // the guided walk immediately and brings back the normal controls.
     stage.classList.toggle('at-gate', greeting || (!!target?.tour && wakePose < 5.5));
     frameCamera(dt);
+    frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    showTerrain(frustum);
+    showSpruces(frustum);
     updateThought();
     placeButtons();
     updateWalkHover();
     frames++;
+    // Reuse the sun's depth map between idle poses. Every step, bark,
+    // lighting change and route change still updates the shadows immediately.
+    sun.shadow.autoUpdate = false;
+    sun.shadow.needsUpdate = !dt || !!player.speed || !player.grounded || !!target ||
+      barkTime > 0 || moodState.active || (wakeTime >= 0 && wakeTime < 7) || frames % 3 === 0;
     renderer.render(scene, camera);
   }
   function applyDrawingBufferSize() {
     // Cap the drawing buffer on dense/large displays; all input stays in CSS pixels.
     displayDensity = window.devicePixelRatio;
-    const density = isMobile
-      ? Math.min(displayDensity || 1, mobileDprCap, Math.sqrt(2600000 / (cssW * cssH)))
-      : Math.min(displayDensity || 1, 2, Math.sqrt(4200000 / (cssW * cssH)));
+    const density = Math.min(displayDensity || 1, densityCap, Math.sqrt((isMobile ? 2600000 : 4200000) / (cssW * cssH)));
     starPixelRatio.value = density;
     renderer.setDrawingBufferSize(cssW, cssH, density);
   }
@@ -3870,9 +3917,28 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     camera.updateProjectionMatrix();
     draw(0);
   }
-  let perfFrames = 0, perfTimeSum = 0, perfFastFrames = 0, perfCooldown = 0;
+  let sampleFrames = 0, sampleTime = 0, fastWindows = 0, nextAdjustment = 0;
+  function measureFrame(now, rawMs) {
+    if (rawMs <= 0 || frames < 4) return;
+    // Simulation steps are capped for physics. Count actual elapsed time
+    // here, including frames that took longer than 50 ms.
+    sampleTime += rawMs;
+    sampleFrames++;
+    if (sampleTime < 750) return;
+    state.fps = 1000 * sampleFrames / sampleTime;
+    sampleFrames = sampleTime = 0;
+    fastWindows = state.fps > 56 ? fastWindows + 1 : 0;
+    if (now < nextAdjustment) return;
+    const current = canvas.width / cssW;
+    if (state.fps < 40 && current > 1) {
+      densityCap = Math.max(1, current - .25);
+    } else if (fastWindows >= 4 && densityCap < maxDensity) {
+      densityCap = Math.min(maxDensity, densityCap + .125);
+    } else return;
+    nextAdjustment = now + 4000;
+    applyDrawingBufferSize();
+  }
   function frame(now) {
-    // The first frame's timestamp can precede the performance.now() taken in begin().
     const rawMs = now - last;
     const dt = clamp(rawMs / 1000 || 0, 0, 0.05);
     last = now;
@@ -3880,45 +3946,18 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       frameId = requestAnimationFrame(frame);
       return;
     }
-    if (isMobile && !reducedMotion && frames > 60) {
-      if (perfCooldown > 0) perfCooldown -= dt;
-      if (!moodState.active && !greeting && rawMs > 0) {
-        perfTimeSum += clamp(rawMs, 4, 100);
-        perfFrames++;
-        if (perfFrames >= 45) {
-          const avgMs = perfTimeSum / perfFrames;
-          perfTimeSum = 0;
-          perfFrames = 0;
-          if (avgMs > 25 && mobileDprCap > 1.15 && perfCooldown <= 0) {
-            mobileDprCap = Math.max(1.15, Math.round((mobileDprCap - 0.15) * 100) / 100);
-            perfFastFrames = 0;
-            perfCooldown = 4;
-            applyDrawingBufferSize();
-          } else if (avgMs < 17.5) {
-            perfFastFrames += 45;
-            if (perfFastFrames >= 135 && mobileDprCap < 1.5 && perfCooldown <= 0) {
-              mobileDprCap = Math.min(1.5, Math.round((mobileDprCap + 0.10) * 100) / 100);
-              perfFastFrames = 0;
-              perfCooldown = 6;
-              applyDrawingBufferSize();
-            }
-          } else {
-            perfFastFrames = 0;
-          }
-        }
-      }
-    }
+    measureFrame(now, rawMs);
     clock += dt;
     update(dt);
     // Chrome can update the device scale without delivering a media query event.
     if (displayDensity !== window.devicePixelRatio) resize();
     else draw(dt);
-    state.fps = state.fps ? state.fps * 0.95 + (1 / Math.max(dt, 0.001)) * 0.05 : 60;
     frameId = requestAnimationFrame(frame);
   }
   function begin() {
     if (frameId !== null || document.hidden) return;
     last = performance.now();
+    sampleFrames = sampleTime = fastWindows = 0;
     frameId = requestAnimationFrame(frame);
   }
 
@@ -4240,6 +4279,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     player.climb = null;
     lastPos = { x: player.x, z: player.z };
     justTeleported = true;
+    window.TsukiGarden.trample(player, 0, reducedMotion);
     actor?.reset(greeting);
     cam.hold = 0;
     cam.offset = 0;
