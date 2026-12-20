@@ -659,11 +659,17 @@
     playTone({ type: 'triangle', freq: 720 * shift, freqEnd: 310, time: now, attack: 0.002, duration: 0.036, gain: 0.095 });
     playTone({ type: 'sine', freq: 1480 * shift, freqEnd: 920, time: now, attack: 0.002, duration: 0.028, gain: 0.055 });
 
-    // Authoritative wooden board drop snap ~115ms later.
+    // Authoritative wooden board drop snap ~115ms later (plus a crisp double-jump king chime on step 2).
     const dropT = now + 0.115;
     playNoiseBurst({ time: dropT, duration: 0.03, freq: 1450 * shift, freqEnd: 780, Q: 2.0, gain: 0.11 });
     playTone({ type: 'triangle', freq: 320 * shift, freqEnd: 145, time: dropT, attack: 0.002, duration: 0.065, gain: 0.14 });
     playTone({ type: 'sine', freq: 1220 * shift, freqEnd: 640, time: dropT, attack: 0.002, duration: 0.042, gain: 0.07 });
+    if (step % 4 === 2) {
+      const hop2 = now + 0.225;
+      playNoiseBurst({ time: hop2, duration: 0.025, freq: 1620, freqEnd: 860, Q: 2.2, gain: 0.10 });
+      playTone({ type: 'triangle', freq: 410, freqEnd: 210, time: hop2, attack: 0.002, duration: 0.055, gain: 0.12 });
+      playMarimba(1046.5, hop2 + 0.055, 0.09, 0.28);
+    }
   }
 
   function playMockfinch(step) {
@@ -1175,6 +1181,71 @@
     } catch (_) {}
   }
 
+  function cameo(kind) {
+    if (!isRunning() || isHidden) return;
+    try {
+      const now = ctx.currentTime;
+      if (kind === 'robot') {
+        // Cheerful Brightside helper three-note chirp.
+        const notes = [880, 1174.66, 1567.98];
+        notes.forEach((freq, i) => {
+          const t = now + i * 0.068;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, t);
+          osc.frequency.exponentialRampToValueAtTime(freq * 1.09, t + 0.052);
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(0.055, t + 0.009);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.064);
+          osc.connect(g);
+          g.connect(sfxBus);
+          osc.start(t);
+          osc.stop(t + 0.07);
+        });
+      } else if (kind === 'sushi') {
+        // Warm wooden hyoshigi double clack from the sushi yatai cart.
+        [0, 0.115].forEach((offset, i) => {
+          const t = now + offset;
+          const osc = ctx.createOscillator();
+          const bp = ctx.createBiquadFilter();
+          const g = ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(i ? 1180 : 960, t);
+          osc.frequency.exponentialRampToValueAtTime(i ? 740 : 620, t + 0.045);
+          bp.type = 'bandpass';
+          bp.frequency.value = i ? 1420 : 1140;
+          bp.Q.value = 3.2;
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(0.062, t + 0.005);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+          osc.connect(bp);
+          bp.connect(g);
+          g.connect(sfxBus);
+          osc.start(t);
+          osc.stop(t + 0.06);
+        });
+      } else if (kind === 'llama') {
+        // Warm inquisitive two-note hum from Llama Zorco.
+        [392, 493.88].forEach((freq, i) => {
+          const t = now + i * 0.095;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t);
+          osc.frequency.linearRampToValueAtTime(freq * 1.06, t + 0.08);
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(0.048, t + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+          osc.connect(g);
+          g.connect(sfxBus);
+          osc.start(t);
+          osc.stop(t + 0.12);
+        });
+      }
+    } catch (_) {}
+  }
+
   window.TsukiSound = {
     unlock,
     isRunning,
@@ -1196,5 +1267,6 @@
     scratch,
     squeak,
     ballGrab,
+    cameo,
   };
 })();

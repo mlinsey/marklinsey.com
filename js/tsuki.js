@@ -167,7 +167,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     [5, -30, 'Good nose, Tsuki. Espresso Map started with over a thousand Manhattan coffee permits, checking the house bean and espresso machine one counter at a time.'],
     [-50, 25.5, 'Hear that hum, you two? My Mac mini runs the checks for every project in town. Good ears, Tsuki.'],
     [-74, -5, 'Good ears, Tsuki. Lantern Podcasts grew out of Lantern Reader after beta testers asked to listen to their morning briefing — five stories and five reactions in ten minutes.'],
-    [74, 13.6, 'Good digging, Tsuki. Crossboard runs on a custom Fairy-Stockfish fork so chess, shogi and xiangqi armies can play by each other’s rules on one board.'],
+    [74, 13.6, 'Good digging, Tsuki. Crossboard runs on a custom Fairy-Stockfish fork so chess, checkers, shogi and xiangqi armies can play by each other’s rules on one board.'],
     [85, -15, 'You found a Launchmas shipping list. I built this series of launches to ship playable tools one after another instead of leaving them half-built on a shelf.'],
     [60, 25.5, 'Here’s my house rule for you both. Two different models review each change. By round five, Tsuki, I figure the review itself has a bug.'],
   ].map(([x, z, fact]) => ({ x, z, fact }));
@@ -1661,6 +1661,20 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   const wakeMill = window.buildMill(streets, reducedMotion, village.sluice);
   const wakeBakery = window.TsukiBakery(streets, height, 6.55, 12.35, -.58);
+  const cameos = {};
+  if (window.TsukiCameos) {
+    cameos.sushi = window.TsukiCameos.sushiCart(streets, height, -48.8, 21.2, 0.28);
+    cameos.helper = window.TsukiCameos.commanderHelper(streets, height, 68.5, 23.6);
+    const beanMark = marks.find(m => m.id === 'beanmap');
+    if (beanMark?.group) {
+      cameos.zorco = window.TsukiCameos.llamaZorco(beanMark, 2.25, 4.75, -1.76);
+      beanMark.exhibit?.onShot?.(t => cameos.zorco.onShotPulled(t));
+    }
+    const ownMark = marks.find(m => m.id === 'ownthread');
+    if (ownMark?.group) {
+      cameos.laundry = window.TsukiCameos.laundryNest(ownMark, -3.25, 5.35, 0.62);
+    }
+  }
   window.TsukiGarden.festival(streets, height);
   const clear = (x, z, pad = 0) =>
     edge(x, z) < 0.93 && brook.shore(x,z) > 2 && !(x > -33 && x < -18 && z > 25 && z < 37) &&
@@ -2474,7 +2488,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const keys = new Set();
   let mobileDprCap = 1.5;
   const state = {
-    player, cam, camera, actor, marks, preview: marks.filter(m => m.hidden).map(m => m.id), facts: FACTS, found, active: null, target: null,
+    player, cam, camera, actor, marks, cameos, preview: marks.filter(m => m.hidden).map(m => m.id), facts: FACTS, found, active: null, target: null,
     solids, height, terrain, rocks, trample: window.TsukiGarden.trampleState,
     setMood, isMobile, showThought, interactExhibit: interactActiveExhibit, sound: Sound,
   };
@@ -2558,7 +2572,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     ebb: 'Track your weight trend', launchmas: 'A series of project launches', github: 'Read the town’s code',
     'lantern-reader': 'Set your own news rules', 'lantern-podcasts': 'Listen to a daily briefing',
     lanternos: 'A quieter Android home', lens: 'Stay on topic on YouTube',
-    crossboard: 'Play chess against shogi', commander: 'Lead a squad by voice',
+    crossboard: 'Play chess, checkers & shogi', commander: 'Lead a squad by voice',
     crash: 'See my AI-graded homework', bench: 'Test an AI’s judgment',
   };
   const atlas = $('#atlas');
@@ -3110,6 +3124,39 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     return res;
   }
+  function isOnLaundry() {
+    return Boolean(
+      cameos.laundry && !target && !greeting && !carryingBall &&
+      player.grounded && player.speed < 0.45 && barkTime <= 0 &&
+      cameos.laundry.contains(player.x, player.z)
+    );
+  }
+  function showCameoThought(cue) {
+    if (!cue || !cue.thought) return;
+    if (cue.onlyIfIdle && clock < thoughtUntil) return;
+    showThought(cue.thought, 2.6, cue.key || null, cue.cooldown || 0);
+  }
+  function updateCameos(dt) {
+    const dusk = ATMO.uDusk.value;
+    showCameoThought(cameos.sushi?.update(clock, dt, player, dusk, reducedMotion));
+    showCameoThought(cameos.helper?.update(clock, dt, player, dusk, reducedMotion));
+    showCameoThought(cameos.zorco?.update(clock, dt, player, dusk, reducedMotion));
+    showCameoThought(cameos.laundry?.update(clock, dt, player, isOnLaundry(), reducedMotion));
+  }
+  function reactCameosOnBark(handledByExhibit) {
+    const cues = [
+      cameos.sushi?.onBark(clock, player),
+      cameos.helper?.onBark(clock, player),
+      cameos.zorco?.onBark(clock, player, handledByExhibit),
+    ];
+    for (const cue of cues) {
+      if (!cue) continue;
+      if (!handledByExhibit && cue.thought) showThought(cue.thought, 2.8);
+      if (cue.sound) Sound?.cameo?.(cue.sound);
+      return cue;
+    }
+    return null;
+  }
   function bark() {
     if (barkTime > 0.12) return;
     barkTime = 0.34;
@@ -3123,8 +3170,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       ballSqueakTime = 0.34;
       scatterDucks();
       Sound?.squeak();
+      const cameoCue = reactCameosOnBark(Boolean(reaction));
       if (reaction) showExhibitReaction(active, reaction);
-      else {
+      else if (!cameoCue) {
         const lines = ['Squeak!!', 'Squeak squeak!!', 'My squeaky ball!'];
         showThought(lines[squeakCount++ % lines.length], 2.2);
         announcement.textContent = 'Tsuki squeaks her tennis ball!';
@@ -3136,6 +3184,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     scatterDucks();
     showExhibitReaction(active, reaction);
     playBark();
+    reactCameosOnBark(Boolean(reaction));
     if (greeting && wakeTime < 0 && !target) wakeTown();
   }
   for (const button of document.querySelectorAll('[data-bark]')) {
@@ -3566,6 +3615,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       curious: !!(active && !greeting),
       excited: excitedUntil > clock,
       sniff,
+      napping: isOnLaundry(),
       carryingBall,
       squeak: reducedMotion ? 0 : squeakPulse,
       onSniff: () => Sound?.sniff(),
@@ -3890,6 +3940,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     wakeWildlife(wakePose);
     village.update(wakePose, animTime);
     wakeBakery(wakePose);
+    updateCameos(dt);
     swimDucks(dt);
     pose(dt);
     // Keep controls off the skyline until the shops open. Steering cancels

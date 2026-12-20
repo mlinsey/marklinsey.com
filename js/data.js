@@ -76,8 +76,8 @@ window.SITE = {
       "name": "Crossboard",
       "district": "workshop",
       "status": "live",
-      "summary": "Play chess, shogi and xiangqi armies against each other.",
-      "blurb": "What happens when a shogi player captures a chess knight? They can drop it back on the board for their own side. Pair any two armies from chess, shogi and xiangqi. Play side by side or send a match link.",
+      "summary": "Play chess, checkers, shogi and xiangqi armies against each other.",
+      "blurb": "What happens when a shogi player captures a chess knight, or a checker jumps the king? Pair any two armies from chess, checkers, shogi and xiangqi. Play side by side, against the AI, or send a match link.",
       "links": [
         {
           "label": "Play Crossboard",

@@ -71,7 +71,8 @@ A honeypot and in-memory limits (5 attempts per IP and 20 sends total per minute
 | Butterflies, swallows, gate pigeons and cat | `js/tsuki-wildlife.js` | nothing |
 | Mill, brook, bridge and mountains | `js/tsuki-mill.js`, `js/tsuki-river.js`, `js/tsuki-highlands.js` | nothing |
 | Town buildings | `js/tsuki-town.js` | nothing |
-| Crossboard’s bear, fox and panda | `js/tsuki-captains.js` | nothing |
+| Crossboard’s bear, fox, panda and rabbit | `js/tsuki-captains.js` | nothing |
+| Cameos (sushi cart, Llama Zorco, Helper, laundry) | `js/tsuki-cameos.js` | nothing |
 | Courtyard exhibits | `js/tsuki-studio-*.js` | nothing |
 | Directory and blog styling | `css/site.css` | nothing |
 

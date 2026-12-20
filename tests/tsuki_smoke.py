@@ -1238,8 +1238,11 @@ def check_courtyards(browser):
     page.evaluate("""() => {
         const group = __play.active.group;
         window.visor = group.getObjectByName('Bear visor');
-        window.inFrame = () => ['Bear', 'Fox', 'Panda'].every(name => {
+        if (!group.getObjectByName('CheckersStack')) throw Error('Missing CheckersStack');
+        if (!group.getObjectByName('CrownedChecker')) throw Error('Missing CrownedChecker');
+        window.inFrame = () => ['Bear', 'Fox', 'Panda', 'Rabbit'].every(name => {
             const head = group.getObjectByName(name + ' head');
+            if (!head) throw Error('Missing ' + name + ' head');
             const p = head.getWorldPosition(new THREE.Vector3()).project(__play.camera);
             return Math.abs(p.x) < .8 && Math.abs(p.y) < .8 && p.z < 1;
         });
@@ -1248,6 +1251,17 @@ def check_courtyards(browser):
     page.wait_for_function("visor.rotation.x > -.05")
     assert page.evaluate("inFrame()")
     page.wait_for_function("visor.rotation.x < -.35")
+    # Cycle through Crossboard moves until the Checkers Crowned Double-Jump plays.
+    bubble = page.locator(".tsuki-thought-text")
+    for expected in [
+        "That knight switched sides!",
+        "Shogi drop — sneaky!",
+        "Double-jump! Crown that rabbit!",
+    ]:
+        page.evaluate("__play.interactExhibit()")
+        assert bubble.is_visible() and bubble.text_content() == expected
+        assert bubble.evaluate("el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight")
+    assert page.evaluate("__play.active.group.getObjectByName('CrownedChecker').visible")
     # Launchmas opens its display on each visit, without a prompt or player input.
     page.evaluate("window.parcel = __play.marks.find(m => m.id === 'launchmas').group.getObjectByName('Wrapped-beanmap')")
     for _ in range(2):
@@ -1258,6 +1272,99 @@ def check_courtyards(browser):
         page.evaluate("location.hash = 'crossboard'")
         page.wait_for_function("__play.active?.id === 'crossboard' && parcel.visible")
     assert not errors, errors
+
+
+def check_cameos(browser):
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto((ROOT / "index.html").as_uri() + "#ownthread")
+    page.wait_for_function("window.__play?.active?.id === 'ownthread'")
+    bubble = page.locator(".tsuki-thought-text")
+
+    # 1. Ownthread sunlit laundry pile: Tsuki curls up for a cozy nap and wakes when moving.
+    page.evaluate("""() => {
+        const own = __play.marks.find(m => m.id === 'ownthread').group;
+        for (const name of ['LaundryNest', 'LaundryBasket']) {
+            if (!own.getObjectByName(name)) throw Error('Missing ' + name);
+        }
+        const {x, z} = __play.cameos.laundry.worldPos;
+        Object.assign(__play.player, {x, z, vx: 0, vz: 0, speed: 0, grounded: true});
+    }""")
+    page.wait_for_function("__play.actor.current === 'sit' && __play.actor.behavior.napping > 0.5", timeout=4000)
+    page.wait_for_function(
+        "document.querySelector('.tsuki-thought-text')?.textContent === 'Warm laundry… best bed in town!'",
+        timeout=4000,
+    )
+    assert bubble.evaluate("el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight")
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("__play.actor.behavior.napping < 0.15", timeout=3000)
+    page.keyboard.up("ArrowUp")
+
+    # 2. Llama Zorco outside Espresso Map: reacts to pulled espresso shots without clobbering exhibit copy.
+    page.evaluate("location.hash = 'beanmap'")
+    page.wait_for_function("__play.active?.id === 'beanmap'")
+    page.evaluate("""() => {
+        const bean = __play.marks.find(m => m.id === 'beanmap').group;
+        for (const name of ['LlamaZorco', 'ZorcoGlasses', 'ZorcoClipboard', 'ZorcoStar']) {
+            if (!bean.getObjectByName(name)) throw Error('Missing ' + name);
+        }
+    }""")
+    page.evaluate("__play.interactExhibit()")
+    page.wait_for_function("__play.cameos.zorco.state.starVisible === true", timeout=3000)
+    assert bubble.text_content() == "Espresso?! Where’s my breakfast?"
+
+    # 3. Edomae sushi lantern cart near Mill Bridge: approach bow + bark greeting + dusk lantern.
+    page.evaluate("""() => {
+        const scene = __play.actor.hero.parent;
+        for (const name of ['SushiCart', 'SushiChef', 'SushiLantern', 'SushiPlate']) {
+            if (!scene.getObjectByName(name)) throw Error('Missing ' + name);
+        }
+        const {x, z} = __play.cameos.sushi.worldPos;
+        Object.assign(__play.player, {x: x + 0.5, z: z + 2.8, vx: 0, vz: 0, speed: 0});
+    }""")
+    page.wait_for_function("__play.cameos.sushi.state.approachBlend > 0.5", timeout=3000)
+    page.wait_for_function(
+        "document.querySelector('.tsuki-thought-text')?.textContent === 'Smells like fresh salmon!!'",
+        timeout=3000,
+    )
+    page.keyboard.press("b")
+    page.wait_for_function(
+        "__play.cameos.sushi.state.cheering && document.querySelector('.tsuki-thought-text')?.textContent === 'Salmon roll, hold the wasabi!'",
+        timeout=3000,
+    )
+    assert bubble.evaluate("el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight")
+    page.evaluate("__play.setMood('dusk', true)")
+
+    # 4. Stray Commander Brightside Helper on Workshop Row: salutes and fetches its pinecone on bark.
+    page.evaluate("""() => {
+        const scene = __play.actor.hero.parent;
+        for (const name of ['CommanderHelper', 'HelperWheel', 'HelperVisor', 'HelperTray', 'HelperPinecone']) {
+            if (!scene.getObjectByName(name)) throw Error('Missing ' + name);
+        }
+        const {x, z} = __play.cameos.helper.worldPos;
+        Object.assign(__play.player, {x: x, z: z + 2.6, vx: 0, vz: 0, speed: 0});
+    }""")
+    page.wait_for_function("!__play.actor.barking", timeout=2000)
+    page.keyboard.press("b")
+    page.wait_for_function(
+        "document.querySelector('.tsuki-thought-text')?.textContent === 'Squad, go get that pinecone!'",
+        timeout=3000,
+    )
+    page.wait_for_function("__play.cameos.helper.state.fetchedCount >= 1", timeout=6000)
+    # Confirm every cameo root and child keeps finite transforms.
+    page.evaluate("""() => {
+        for (const cameo of Object.values(__play.cameos)) {
+            cameo.root.updateMatrixWorld(true);
+            cameo.root.traverse(node => {
+                if (!node.matrixWorld.elements.every(Number.isFinite)) {
+                    throw Error('Non-finite transform in cameo ' + cameo.id);
+                }
+            });
+        }
+    }""")
+    assert not errors, errors
+    page.close()
 
 
 def check_bone_hunt(browser):
@@ -2206,6 +2313,8 @@ if __name__ == "__main__":
                 check_podcast_listening(browser, motion)
         with launch() as browser:
             check_courtyards(browser)
+        with launch() as browser:
+            check_cameos(browser)
         with launch() as browser:
             check_bone_hunt(browser)
         for motion in ("no-preference", "reduce"):

@@ -143,6 +143,21 @@
       const label=sign(piece,glyph,0,.143,.087,.198,.219,face,hue);
       label.material.emissive.set(face).multiplyScalar(.22);
     }
+    function checker(p,x,y,hue=red,crowned=false) {
+      const piece=G(p,x,y,.185);
+      const disc=C(piece,hue,.112,.112,.048,0,0,0,18);
+      disc.rotation.x=Math.PI/2;
+      R(piece,gold,.108,.014,0,0,.022);
+      R(piece,ivory,.062,.009,0,0,.025);
+      if (crowned) {
+        const top=C(piece,hue,.104,.104,.044,0,0,.042,18);
+        top.rotation.x=Math.PI/2;
+        R(piece,gold,.10,.015,0,0,.064);
+        S(piece,gold,.026,0,0,.068);
+        for (const dx of [-.042,0,.042]) B(piece,gold,.018,.046,.016,dx,.018,.066);
+      }
+      return piece;
+    }
     for(const i of [-4,-2,0,2,4]) {
       if (Math.abs(i)===4) {
         const rook=G(g,i*cell,.836,.19);
@@ -151,10 +166,18 @@
       } else knight(g,i*cell,.836,.73);
       tile(g,i*cell,2.429,.78);
     }
+    for (const i of [-3, 3]) {
+      checker(g, i * cell, .955, red, false);
+      checker(g, i * cell, 2.548, ivory, false);
+    }
     const pawn=pivot(g,0,0,0), captive=pivot(g,0,0,0), goldGeneral=pivot(g,1.54,1.72,0);
+    const crownedChecker=pivot(g,-2*cell,1.75-cell,0);
+    crownedChecker.name='CrownedChecker';
     tile(pawn,0,0,.78); knight(captive,0,0,.96);
     tile(goldGeneral,0,0,.86,'金','#b83227','#ffcf66');
+    checker(crownedChecker,0,0,red,true);
     goldGeneral.visible=false;
+    crownedChecker.visible=false;
     // Golden tile highlight ring pulsing under the active square during interactive play.
     const highlight=pivot(g,0,1.75,.158);
     const ringMat=new T.MeshBasicMaterial({color:'#ffe066',transparent:true,opacity:.94,depthWrite:false});
@@ -175,7 +198,8 @@
     const moves = [
       {label:'Chess Knight Strike & Flip', thought:'That knight switched sides!'},
       {label:'Shogi Gold General Drop', thought:'Shogi drop — sneaky!'},
-      {label:'Bear & Fox Rematch Rally', thought:'Go bear! Go fox!'},
+      {label:'Checkers Crowned Double-Jump', thought:'Double-jump! Crown that rabbit!'},
+      {label:'All-Captains Rematch Rally', thought:'Go bear! Go fox! Go rabbit!'},
     ];
     let moveIdx = -1, playAt = -1, lastT = -1, lastTime = 0;
     // On approach the bear plays an L, the fox takes the knight and the
@@ -185,6 +209,7 @@
       if (moveIdx < 0) {
         highlight.visible = false;
         goldGeneral.visible = false;
+        crownedChecker.visible = false;
         captive.rotation.y = 0;
         const idle = t < 0, beat = time % 8;
         const advance = idle ? stage(beat,.45,1.15)-stage(beat,6.3,7.12) : 1;
@@ -201,7 +226,7 @@
         captains({
           time, settled:t >= 3.5,
           move:idle ? stage(beat,.1,.55)-stage(beat,1.15,1.7) : 0,
-          take:hand, check:drop, file:captive.position.x/1.54,
+          take:hand, check:drop, jump:0, file:captive.position.x/1.54,
         });
         return;
       }
@@ -215,6 +240,7 @@
       if (moveIdx === 0) {
         // Chess Knight strike & side-switching flip across the board.
         goldGeneral.visible = false;
+        crownedChecker.visible = false;
         const leap = stage(u, 0, 1.15);
         const flip = stage(u, .22, 1.05);
         const knock = stage(u, .65, 1.55);
@@ -235,11 +261,13 @@
           move: .82 + .18*Math.sin(time*7),
           take: .65 + .30*Math.sin(time*6),
           check: .35 + .25*Math.cos(time*5),
+          jump: .18,
           file: captive.position.x / 1.54,
         });
       } else if (moveIdx === 1) {
         // Shogi Gold General dramatic drop from IN HAND onto center check square.
         goldGeneral.visible = true;
+        crownedChecker.visible = false;
         const drop = stage(u, 0, 1.10);
         const impact = stage(u, .85, 1.45);
         const arc = Math.sin(Math.PI * drop);
@@ -261,11 +289,38 @@
           move: .2,
           take: .92,
           check: .82 + .18*Math.sin(time*8),
+          jump: .22,
           file: goldGeneral.position.x / 1.54,
         });
+      } else if (moveIdx === 2) {
+        // Checkers double diagonal jump across the center to king row.
+        goldGeneral.visible = false;
+        crownedChecker.visible = true;
+        const hop1 = stage(u, 0, .68);
+        const hop2 = stage(u, .68, 1.36);
+        const arc1 = Math.sin(Math.PI * hop1);
+        const arc2 = Math.sin(Math.PI * hop2);
+        const cx = (-2 + 2 * hop1 + 2 * hop2) * cell;
+        const cy = 1.75 + (-1 + 2 * hop1 + 2 * hop2) * cell;
+        crownedChecker.position.set(cx, cy, .46 * (arc1 + arc2));
+        crownedChecker.rotation.z = -.24 * arc1 + .24 * arc2;
+        captive.position.set(-cell * (1 - hop1 * .5) + 1.54 * hop1, 1.629 + .1 * hop1 + .38 * arc1, .2 * arc1);
+        captive.rotation.y = Math.PI * hop1;
+        captive.rotation.z = .2 * arc1;
+        pawn.position.set(cell * (1 - hop2) + 1.54 * hop2, 1.629 + cell * (2 - 1.5 * hop2) + .4 * arc2, .2 * arc2);
+        highlight.position.set(2 * cell, 1.75 + 3 * cell, .158);
+        captains({
+          time, settled: false,
+          move: .35,
+          take: .88,
+          check: .45,
+          jump: .84 + .16 * Math.sin(time * 9),
+          file: crownedChecker.position.x / 1.54,
+        });
       } else {
-        // Bear & Fox rematch rally across the center squares.
+        // All-Captains rematch rally across the center squares.
         goldGeneral.visible = true;
+        crownedChecker.visible = true;
         const rally = .5 + .5 * Math.sin(u * 3.1);
         const hopK = Math.abs(Math.sin(u * 3.1));
         const hopG = Math.abs(Math.cos(u * 3.1));
@@ -280,6 +335,11 @@
           1.629 + cell*(1.5 - rally) + .34*hopG,
           .26*hopG);
         goldGeneral.rotation.z = .18 * Math.sin(u * 3.1);
+        crownedChecker.position.set(
+          (-2 + 4*(1 - rally))*cell,
+          1.75 + cell*(2.2*rally - .8),
+          .34*hopG);
+        crownedChecker.rotation.z = .22 * Math.sin(u * 3.1);
         pawn.position.set(0, 1.629 + cell*hopK, .18*hopK);
         highlight.position.set((rally - .5)*2*cell, 1.75 + cell*(.5*rally), .158);
         captains({
@@ -287,6 +347,7 @@
           move: .5 + .5*Math.sin(time*7),
           take: .65 + .35*Math.sin(time*5.5),
           check: .65 + .35*Math.cos(time*5.5),
+          jump: .65 + .35*Math.sin(time*6.2),
           file: captive.position.x / 1.54,
         });
       }

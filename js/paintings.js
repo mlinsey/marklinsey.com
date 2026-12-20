@@ -155,6 +155,7 @@ window.Paintings = (() => {
       const knight = (x, y, c, d) => { rect(g, c, x, y + 4, 5, 2); rect(g, c, x + 1, y, 3, 4); rect(g, c, x + (d > 0 ? 3 : -1), y + 1, 2, 2); };
       knight(27, 51, '#2a2440', 1); knight(39, 51, '#2a2440', 1); knight(57, 45, '#2a2440', -1);
       for (const [x, y] of [[33, 9], [51, 9], [63, 15], [45, 21]]) { rect(g, '#e2433f', 22 + x - 21, y + 1, 4, 4); rect(g, '#fffaf0', 23 + x - 21, y + 2, 2, 2); }
+      for (const [x, y] of [[36, 36], [48, 30]]) { disc(g, '#c83422', x, y, 2.5); disc(g, '#ffd15c', x, y, 1.2); }
     },
     commander(g) {
       bands(g, ['#85c4e3', '#bae1e2', '#91ac66']);

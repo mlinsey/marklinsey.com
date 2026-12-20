@@ -1033,7 +1033,7 @@
       {label:'East Village Gesha', thought:'You’re awake—breakfast time!'},
       {label:'Brooklyn Roaster', thought:'Coffee’s up… feed me!'},
     ];
-    let cafeIdx=-1, playAt=-1, lastS=-1, lastT=0;
+    let cafeIdx=-1, playAt=-1, lastS=-1, lastT=0, onShotPulled=null;
     function pose(s,t) {
       lastS=s; lastT=t;
       const dtPlay=playAt>=0?t-playAt:-1;
@@ -1121,6 +1121,7 @@
       cafeIdx=(cafeIdx+1)%cafes.length;
       playAt=now;
       pose(lastS,now);
+      if (onShotPulled) onShotPulled(now);
       return {
         label:cafes[cafeIdx].label,
         thought:cafes[cafeIdx].thought,
@@ -1128,7 +1129,7 @@
         step:cafeIdx,
       };
     }
-    return display(x,z,pose,{interact,interactLabel:'Pull fresh espresso shot',interactGroup:p});
+    return display(x,z,pose,{interact,interactLabel:'Pull fresh espresso shot',interactGroup:p,onShot(fn){onShotPulled=fn;}});
   }
 
   function townModel(g,block) {

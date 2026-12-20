@@ -432,3 +432,15 @@ def test_outbound_project_links_carry_referrer_and_policy(site):
     pages = [*ROOT.glob("*.html"), *(ROOT / "blog").glob("*.html")]
     for page_path in pages:
         assert '<meta name="referrer" content="strict-origin-when-cross-origin">' in page_path.read_text(), page_path.name
+
+
+def test_crossboard_copy_includes_checkers(site):
+    crossboard = next(mark for mark in site["landmarks"] if mark["id"] == "crossboard")
+    assert "checkers" in crossboard["summary"].lower()
+    assert "checkers" in crossboard["blurb"].lower()
+    assert "checkers" in (ROOT / "js" / "data.js").read_text().lower()
+    assert "checkers" in (ROOT / "list.html").read_text().lower()
+    assert "checkers" in (ROOT / "cv.html").read_text().lower()
+    plots_script = "global.window = {}; require('./js/tsuki-plots.js'); console.log(JSON.stringify(window.TsukiPlots.entries.crossboard))"
+    entry = json.loads(subprocess.check_output(["node", "-e", plots_script], cwd=ROOT))
+    assert "rabbit" in entry[3].lower() and "checkers" in entry[3].lower()

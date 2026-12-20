@@ -245,6 +245,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
   let sniffKind = '';
   let wasSniffing = false;
   let sitTilt = 0;
+  let napMix = 0;
   const gesture = new T.Vector3();
   const wanted = new T.Vector3();
   const blinks = [2.04,6.74,7.09,10.8];
@@ -296,7 +297,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
   }
   function pose(player, dt, {
     gazeYaw = 0, greeting, listening = 0, earPerk = 0, butterfly, normal, climb,
-    watching = false, curious = false, excited = false, sniff = null,
+    watching = false, curious = false, excited = false, sniff = null, napping = false,
     carryingBall = false, squeak = 0, onSniff = null, onScratch = null,
   } = {}) {
     if (dt <= 0) return;
@@ -305,6 +306,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     remaining = Math.max(0, remaining - dt);
     const busy = remaining > 0;
     if (reaction && Math.hypot(player.x - facing.x, player.z - facing.z) > 3.3) reaction = '';
+    const wantNap = Boolean(napping && player.grounded && speed < .45 && !greeting && !carryingBall && barking <= 0);
     let next = 'idle';
     if (!player.grounded) next = 'jump';
     else if (climb) next = climb.up ? 'run' : 'trot';
@@ -318,7 +320,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     } else if (current === 'sniff' && !busy) next = 'discover';
     else if (busy) next = current;
     else if (lastSpeed > .45) next = 'brake';
-    else if (greeting || player.idle > 3) next = 'sit';
+    else if (wantNap || greeting || player.idle > 3) next = 'sit';
     play(next, reducedMotion ? 0 : .12);
     const playing = actions.get(current);
     if (playing) {
@@ -396,9 +398,28 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
 
     // ---------- expressive dog behaviors (disabled under reducedMotion) ----------
     let walkSniffYaw = 0;
+    const isNappingNow = Boolean(wantNap && current === 'sit' && !busy);
+    napMix += ((isNappingNow ? 1 : 0) - napMix) * (reducedMotion ? 1 : 1 - Math.exp(-(isNappingNow ? 4.2 : 10) * dt));
+    if (napMix < 0.002) napMix = 0;
+    if (napMix > 0.002) {
+      if (rig.body) rig.body.position.y -= 0.055 * napMix;
+      rig.chest?.rotateX(0.14 * napMix);
+      rig.neck?.rotateX(0.46 * napMix);
+      rig.head?.rotateX(0.28 * napMix);
+      rig.head?.rotateZ(0.24 * napMix);
+      rig.earL?.rotateX(-0.34 * napMix);
+      rig.earR?.rotateX(-0.34 * napMix);
+      rig.eartipL?.rotateX(-0.22 * napMix);
+      rig.eartipR?.rotateX(-0.22 * napMix);
+      if (!reducedMotion) {
+        const snooze = Math.sin(t * 1.45);
+        rig.chest?.rotateX(0.032 * snooze * napMix);
+        rig.neck?.rotateX(0.024 * snooze * napMix);
+      }
+    }
     if (!reducedMotion) {
       // 1. Idle seated behind-the-ear scratch + post-scratch ear flick + curious head tilt.
-      const canScratch = !earPerk && current === 'sit' && !busy && !greeting && !watching && !carryingBall && barking <= 0 && Math.abs(gazeYaw) < 0.05 && player.grounded && speed < 0.35;
+      const canScratch = !wantNap && napMix < 0.05 && !earPerk && current === 'sit' && !busy && !greeting && !watching && !carryingBall && barking <= 0 && Math.abs(gazeYaw) < 0.05 && player.grounded && speed < 0.35;
       if (canScratch) {
         sitQuiet += dt;
         if (!scratch && sitQuiet >= nextScratchAt) {
@@ -479,8 +500,8 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
       }
 
       // Gentle breathing, ear swivels, and curious Frenchie head-tilt while sitting.
-      if (current === 'sit' && !busy) {
-        const calm = 1 - scratchWeight;
+      if (current === 'sit' && !busy && napMix < 0.15) {
+        const calm = (1 - scratchWeight) * (1 - napMix);
         const breath = Math.sin(t * 2.7);
         rig.neck.rotateX(.026 * breath * calm);
         rig.head.rotateX(-.016 * Math.sin(t * 2.7 - .62) * calm);
@@ -573,7 +594,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
       else if (pranceMix > 0.1) { wagAmp = 0.34 * pranceMix; wagFreq = 18; }
       else if (sniffMix > 0.1) { wagAmp = (sniffKind === 'biscuit' ? 0.38 : 0.22) * sniffMix; wagFreq = sniffKind === 'biscuit' ? 19 : 14; }
       else if (greeting) { wagAmp = 0.24; wagFreq = 14; }
-      else if (current === 'sit' && !busy && scratchWeight < 0.1) { wagAmp = 0.12 * (0.5 + 0.5 * Math.sin(t * 0.9)); wagFreq = 11; }
+      else if (current === 'sit' && !busy && scratchWeight < 0.1 && napMix < 0.1) { wagAmp = 0.12 * (0.5 + 0.5 * Math.sin(t * 0.9)); wagFreq = 11; }
       if (wagAmp > 0.005) {
         const wag = Math.sin(t * wagFreq);
         rig.tail?.rotateZ(wag * wagAmp);
@@ -623,6 +644,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     if (!reducedMotion) for (const at of blinks) {
       blink += smooth(phase-at,-.084,-.015) * (1 - smooth(phase-at,.025,.145));
     }
+    blink = Math.min(1, Math.max(blink, napMix));
     const look = current === 'discover' || current === 'sniff';
     const effort = current === 'run' ? .86 : current === 'trot' ? .46 : 0;
     exertion += (effort - exertion) * (reducedMotion ? 1 : 1 - Math.exp(-(effort > exertion ? 6 : .93)*dt));
@@ -634,9 +656,10 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
       pant *= 1 - 0.65 * sniffMix;
     }
     if (carryingBall) pant *= 0.25;
-    const jowlVal = Math.max(smile, pant * .72, carryingBall ? .45 : 0, reducedMotion ? 0 : scratchWeight * .38, reducedMotion ? 0 : pranceMix * .52);
-    const attentiveVal = Math.max(look ? .81 : climb?.up ? .85 : interest * .9, reducedMotion ? 0 : sniffMix * .78);
-    const squintVal = Math.max(current === 'land' ? .56 : smile * .18, reducedMotion ? 0 : scratchWeight * .68);
+    pant *= 1 - napMix * 0.9;
+    const jowlVal = Math.max(smile, pant * .72, carryingBall ? .45 : 0, reducedMotion ? 0 : scratchWeight * .38, reducedMotion ? 0 : pranceMix * .52) * (1 - napMix * 0.85);
+    const attentiveVal = Math.max(look ? .81 : climb?.up ? .85 : interest * .9, reducedMotion ? 0 : sniffMix * .78) * (1 - napMix);
+    const squintVal = Math.max(current === 'land' ? .56 : smile * .18, reducedMotion ? 0 : scratchWeight * .68, napMix * .35);
     for (const face of faces) {
       const morphs = face.morphTargetDictionary, weights = face.morphTargetInfluences;
       const blend = reducedMotion ? 1 : 1 - Math.exp(-12*dt);
@@ -679,7 +702,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     sitQuiet = 0;
     nextScratchAt = 3.8;
     scratch = null;
-    scratchWeight = scratchPump = afterFlick = pranceMix = sniffMix = sniffYaw = sitTilt = 0;
+    scratchWeight = scratchPump = afterFlick = pranceMix = sniffMix = sniffYaw = sitTilt = napMix = 0;
     sniffKind = '';
     wasSniffing = false;
     lastScratchBeat = -1;
@@ -707,5 +730,5 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
   return {hero, mixer, actions, pose, notice, reset, bark, plantForDirection, triggerScratch, mouthPose,
     get current() { return current; },
     get barking() { return barking > 0; },
-    get behavior() { return { scratch: scratchWeight, scratchSide: activeScratchSide, prance: pranceMix, walkSniff: sniffMix, sniffKind }; }};
+    get behavior() { return { scratch: scratchWeight, scratchSide: activeScratchSide, prance: pranceMix, walkSniff: sniffMix, sniffKind, napping: napMix }; }};
 };
