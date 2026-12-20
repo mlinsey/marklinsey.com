@@ -34,6 +34,38 @@
       ]
     },
     {
+      "id": "mockfinch",
+      "name": "Mockfinch",
+      "district": "main",
+      "status": "active",
+      "hidden": true,
+      "summary": "Spoken AI interview practice tailored to a real résumé and job posting.",
+      "blurb": "Practicing for a specific role out loud shouldn’t wait for a real screen. Paste your résumé and a job posting, talk through realistic follow-ups and review a scored panel debrief with coaching notes.",
+      "town": {
+        "area": "Songbird Stage",
+        "accent": "#c47746",
+        "blurb": "Practicing out loud for a specific job beats rehearsing in your head. Paste a résumé and a posting, talk through realistic follow-ups, and read a panel debrief. Tsuki, try not to interrupt the interviewer.",
+        "thought": "Can I interview for Chief Snack Officer?",
+        "activity": "Practice spoken job interviews"
+      }
+    },
+    {
+      "id": "likeso",
+      "name": "LikeSo",
+      "district": "main",
+      "status": "active",
+      "hidden": true,
+      "summary": "Let customers try feature ideas as working prototypes right inside support chat.",
+      "blurb": "Turn a customer’s support message into a working prototype before you build it. Visitors try the new control right inside chat, ask for changes and send a working replay to your team’s inbox.",
+      "town": {
+        "area": "Preview Court",
+        "accent": "#4c8696",
+        "blurb": "Why guess what a customer meant when they can try it first? LikeSo turns a support message into a live prototype right in chat—then mails the working replay to your inbox. Tsuki, no circling the biscuit jar.",
+        "thought": "Did you mean like so? *tilts head*",
+        "activity": "Try feature prototypes in chat"
+      }
+    },
+    {
       "id": "blog",
       "name": "The Gazette",
       "district": "main",

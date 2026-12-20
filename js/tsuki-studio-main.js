@@ -1184,6 +1184,207 @@
     return display(x,z,pose);
   }
 
+  // Mockfinch's songbird audition desk: studio mic, articulated clockwork finch,
+  // and a three-paddle panel debrief rubric that flips through practice rounds.
+  function audition(g, block) {
+    const x = 3.15, z = 3.55, p = G(g, x, 0, z, -.28);
+    B(p, stone, 2.72, .24, 1.46, 0, .12, 0);
+    B(p, oak, 2.46, .88, 1.16, 0, .68, 0);
+    B(p, brass, 2.56, .09, 1.26, 0, 1.16, 0);
+    print(p, 'MOCKFINCH', 'AUDITION · DEBRIEF', 1.86, .46, 0, .68, .59);
+    // Studio condenser mic on the left of the desk.
+    const micBase = G(p, -.72, 1.21, .12);
+    C(micBase, ink, .24, .28, .08, 0, .04, 0, 14);
+    C(micBase, brass, .04, .045, .86, 0, .48, 0, 10);
+    R(micBase, brass, .24, .025, 0, .94, 0);
+    S(micBase, ivory, .18, 0, .94, 0, .88, 1.32, .88);
+    for (let i = -1; i <= 1; i++) R(micBase, ink, .185, .016, 0, .94 + i * .1, 0).rotation.x = PI / 2;
+    const tallyLight = G(micBase, 0, 1.28, 0);
+    S(tallyLight, gold, .095, 0, 0, 0);
+    const pulseRing = add(micBase, new T.TorusGeometry(.22, .022, 6, 18), glass('#ffd98a', .85), 0, .94, .26);
+    pulseRing.castShadow = false;
+    // Clockwork finch perched beside the mic.
+    const finch = G(p, .56, 1.24, .16);
+    C(finch, oak, .28, .34, .08, 0, .04, 0, 14);
+    C(finch, brass, .035, .035, .22, 0, .18, 0, 8);
+    B(finch, oak, .52, .055, .06, 0, .28, 0);
+    S(finch, '#c47746', .25, 0, .5, 0, .95, 1.05, 1.25);
+    S(finch, ivory, .17, 0, .47, .14, .82, .95, .6);
+    B(finch, '#486073', .14, .055, .36, 0, .42, -.34).rotation.x = .32;
+    const finchHead = G(finch, 0, .74, .16);
+    S(finchHead, '#486073', .185, 0, .06, 0);
+    for (const s of [-1, 1]) S(finchHead, ivory, .038, s * .11, .09, .13);
+    cut(finchHead, brass, [[-.055, .055], [.055, .055], [0, -.06]], .16, 0, .04, .2);
+    const wings = [-1, 1].map((s) => {
+      const w = G(finch, s * .22, .56, -.02);
+      S(w, '#486073', .16, s * .08, -.02, 0, .55, 1.25, 1.35);
+      return w;
+    });
+    // Panel debrief rubric board with three flipping score paddles.
+    B(p, ink, 2.32, 1.15, .14, 0, 1.82, -.42);
+    for (const dx of [-1.18, 1.18]) {
+      B(p, oak, .14, 1.32, .22, dx, 1.82, -.42);
+      S(p, brass, .1, dx, 2.52, -.42);
+    }
+    print(p, 'PANEL RUBRIC', 'DEBRIEF', 1.66, .34, 0, 2.24, -.34);
+    const paddles = ['CLEAR', 'PROOF', 'CALM'].map((tag, i) => {
+      const pad = G(p, (i - 1) * .72, 1.48, -.34);
+      B(pad, oak, .58, .54, .06, 0, .27, 0);
+      print(pad, tag, '5 / 5', .52, .44, 0, .27, .04, true);
+      return pad;
+    });
+    const badgeCard = G(p, 0, 2.48, -.34);
+    badgeCard.name = 'MockfinchDebrief';
+    print(badgeCard, 'STRONG HIRE', 'PANEL DEBRIEF', 1.44, .4, 0, .22, 0);
+    block(x, z, 1.48, true);
+    batch(p, [tallyLight, pulseRing, finch, finchHead, ...wings, ...paddles, badgeCard]);
+    const rounds = [
+      { label: 'Product Round · Clear Answer', thought: 'Cut squirrel latency 40%!', count: 1 },
+      { label: 'Research Round · Blind Evidence', thought: 'Two blind sniff tests, Dad!', count: 2 },
+      { label: 'Panel Debrief · Strong Hire', thought: 'Strong hire! Where’s my snackie?', count: 3 },
+    ];
+    let roundIdx = -1, playAt = -1, lastS = -1, lastT = 0;
+    function pose(s, t) {
+      lastS = s; lastT = t;
+      const dtPlay = roundIdx >= 0 ? Math.max(0, t - playAt) : -1;
+      const active = s >= 0 || roundIdx >= 0;
+      const hop = roundIdx >= 0 ? phase(dtPlay, 0, .85) : phase(s, .05, .85);
+      const rise = roundIdx >= 0 ? phase(dtPlay, .15, 1.0) : phase(s, 1.9, 3.1);
+      tallyLight.visible = active;
+      pulseRing.visible = active;
+      const ringK = ((active ? (roundIdx >= 0 ? dtPlay : s) : t) * .9) % 1;
+      pulseRing.position.z = .24 + ringK * .42;
+      pulseRing.scale.setScalar(.7 + ringK * .9);
+      pulseRing.material.opacity = active ? (1 - ringK) * .85 : 0;
+      finch.position.y = 1.24 + (active ? .22 * sin(PI * hop) : 0);
+      finchHead.rotation.y = !active ? .24 * sin(t * 1.4) : -.26 * (1 - hop) + .12 * sin(t * 2.2);
+      finchHead.rotation.z = !active ? .08 * sin(t * 2.1) : .14 * sin(PI * hop);
+      const flap = !active ? 0 : .22 + .72 * sin(PI * (roundIdx >= 0 ? phase(dtPlay, 0, 1.35) : phase(s, .15, 2.2)));
+      wings[0].rotation.z = flap;
+      wings[1].rotation.z = -flap;
+      for (let i = 0; i < paddles.length; i++) {
+        const up = roundIdx >= 0
+          ? (i < rounds[roundIdx].count ? 1 : 0)
+          : phase(s, .45 + i * .42, 1.15 + i * .42);
+        paddles[i].rotation.x = -(1 - up) * 1.42;
+      }
+      const showBadge = roundIdx >= 0 ? rounds[roundIdx].count >= 3 : s >= 1.9;
+      badgeCard.visible = showBadge;
+      badgeCard.position.y = 2.44 + .26 * (roundIdx >= 0 ? 1 : rise);
+    }
+    function interact(clock) {
+      const now = Number.isFinite(clock) ? clock : lastT;
+      roundIdx = (roundIdx + 1) % rounds.length;
+      playAt = now;
+      pose(lastS, now);
+      return {
+        label: rounds[roundIdx].label,
+        thought: rounds[roundIdx].thought,
+        sound: 'mockfinch',
+        step: roundIdx,
+      };
+    }
+    return display(x, z, pose, { interact, interactLabel: 'Practice interview round', interactGroup: p });
+  }
+
+  // LikeSo's live-preview drafting cabinet: dual-tone storefront mockup, gliding
+  // before/after seam, swinging brass loupe, swappable 3D prototypes, and Team Inbox chute.
+  function sketchbox(g, block) {
+    const x = -3.15, z = 3.55, p = G(g, x, 0, z, .28);
+    B(p, stone, 2.72, .24, 1.46, 0, .12, 0);
+    B(p, oak, 2.46, .92, 1.16, 0, .7, 0);
+    B(p, brass, 2.56, .085, 1.26, 0, 1.2, 0);
+    print(p, 'LIKESO', 'LIVE PREVIEW · INBOX', 1.92, .44, 0, .72, .59);
+    // Upright storefront display frame.
+    B(p, ink, 2.04, 1.48, .22, -.2, 1.98, -.16);
+    B(p, brass, 2.12, .08, .26, -.2, 2.74, -.16);
+    B(p, '#294952', .92, 1.24, .04, -.66, 1.98, -.03);
+    B(p, ivory, .92, 1.24, .04, .26, 1.98, -.03);
+    // Three miniature 3D prototype controls that swap live onto the storefront.
+    const pSlider = G(p, -.2, 1.98, .02);
+    pSlider.name = 'LikeSoProtoSlider';
+    B(pSlider, jade, .7, .24, .04, -.36, .34, 0);
+    B(pSlider, '#c47746', .7, .24, .04, .36, .34, 0);
+    B(pSlider, brass, 1.42, .06, .04, 0, -.32, 0);
+    S(pSlider, coral, .11, .2, -.32, .03);
+    const pFav = G(p, -.2, 1.98, .02);
+    pFav.name = 'LikeSoProtoFavorites';
+    for (let i = -1; i <= 1; i++) {
+      B(pFav, ivory, .48, .66, .04, i * .56, .04, 0);
+      S(pFav, i === 0 ? coral : brass, .12, i * .56, .2, .04);
+      B(pFav, ink, .34, .05, .03, i * .56, -.12, .03);
+    }
+    const pStars = G(p, -.2, 1.98, .02);
+    pStars.name = 'LikeSoProtoStarVote';
+    B(pStars, ink, 1.56, .42, .04, 0, .18, 0);
+    for (let i = 0; i < 7; i++) S(pStars, brass, .085, -.66 + i * .22, .18, .04);
+    print(pStars, '7 STARS', 'VOTE PROTOTYPE', 1.12, .34, 0, -.26, .03);
+    const protos = [pSlider, pFav, pStars];
+    // Gliding before/after brass comparison bar.
+    const seam = G(p, -.2, 1.98, .08);
+    B(seam, brass, .055, 1.32, .055, 0, 0, 0);
+    S(seam, brass, .11, 0, 0, .03);
+    // Swinging brass magnifier loupe mounted on the left upright.
+    const loupe = G(p, -1.24, 1.52, .16);
+    pipe(loupe, brass, [[0, 0, 0], [.22, .24, .06], [.44, .46, .1]], .032, 8);
+    R(loupe, brass, .24, .035, .56, .58, .12);
+    const lensPane = add(loupe, new T.CircleGeometry(.22, 18), glass('#bfe6ff', .42), .56, .58, .12);
+    lensPane.castShadow = false;
+    // Team Inbox chute on the right with a hinged red flag and rising SENT replay slip.
+    const chute = G(p, 1.04, 1.24, .02);
+    B(chute, jade, .54, .56, .62, 0, .28, 0);
+    print(chute, 'INBOX', 'REPLAY', .48, .24, 0, .28, .32);
+    const inboxFlag = G(chute, .29, .38, .06);
+    B(inboxFlag, brass, .04, .44, .06, 0, .22, 0);
+    B(inboxFlag, coral, .045, .15, .2, 0, .38, .08);
+    const inboxSlip = G(chute, 0, .62, .06);
+    inboxSlip.name = 'LikeSoInboxSent';
+    print(inboxSlip, 'SENT!', 'LIKE SO', .58, .26, 0, .24, 0, true);
+    block(x, z, 1.48, true);
+    batch(p, [...protos, seam, loupe, inboxFlag, inboxSlip]);
+    const steps = [
+      { label: 'Compare Slider Prototype', thought: 'Slide it left! More biscuit!', seamX: -.58, loupeZ: .02, sent: false },
+      { label: 'Favorites List Prototype', thought: 'Heart that one! And that one!', seamX: .02, loupeZ: -.14, sent: false },
+      { label: 'Seven-Star Vote · Sent to Inbox', thought: 'Seven stars for snacks! Sent!', seamX: .34, loupeZ: .18, sent: true },
+    ];
+    let protoIdx = -1, playAt = -1, lastS = -1, lastT = 0;
+    function pose(s, t) {
+      lastS = s; lastT = t;
+      const activeProto = protoIdx >= 0 ? protoIdx : 0;
+      for (let i = 0; i < protos.length; i++) protos[i].visible = i === activeProto;
+      if (protoIdx >= 0) {
+        const st = steps[protoIdx];
+        const dtPlay = Math.max(0, t - playAt);
+        const pop = phase(dtPlay, 0, .65);
+        seam.position.x = st.seamX + .12 * sin(dtPlay * 3.5);
+        loupe.rotation.z = st.loupeZ + .05 * sin(t * 2.2);
+        inboxFlag.rotation.x = st.sent ? 0 : -1.35;
+        inboxSlip.visible = st.sent;
+        inboxSlip.position.y = .56 + .28 * (st.sent ? pop : 0);
+        return;
+      }
+      const sweep = phase(s, .1, 1.5), mail = phase(s, 1.5, 2.75);
+      seam.position.x = s < 0 ? -.2 + .38 * sin(t * 1.3) : -.62 + .84 * sweep;
+      loupe.rotation.z = s < 0 ? -.32 + .09 * sin(t * 1.1) : -.08 * (1 - sweep) + .18 * sweep;
+      inboxFlag.rotation.x = -(1 - mail) * 1.35;
+      inboxSlip.visible = s >= 0;
+      inboxSlip.position.y = .56 + .28 * mail;
+    }
+    function interact(clock) {
+      const now = Number.isFinite(clock) ? clock : lastT;
+      protoIdx = (protoIdx + 1) % steps.length;
+      playAt = now;
+      pose(lastS, now);
+      return {
+        label: steps[protoIdx].label,
+        thought: steps[protoIdx].thought,
+        sound: 'likeso',
+        step: protoIdx,
+      };
+    }
+    return display(x, z, pose, { interact, interactLabel: 'Try next prototype', interactGroup: p });
+  }
+
   Object.assign(window.TsukiExhibits ||= {},{blog:gazette,'lantern-reader':reader,
-    'lantern-podcasts':orchestra,ownthread:tailor,beanmap:espressoBar,tsukiland:townModel,ebb:tideChart,launchmas,github:bucketFerry});
+    'lantern-podcasts':orchestra,ownthread:tailor,mockfinch:audition,likeso:sketchbox,beanmap:espressoBar,tsukiland:townModel,ebb:tideChart,launchmas,github:bucketFerry});
 })();

@@ -83,7 +83,7 @@ def check_list(browser):
         "Espresso Map", "Ebb",
         "Crossboard", "TsukiLand", "Launchmas",
     ], names
-    for hidden in ("The Gazette", "The Source Well", "LanternOS", "Lens", "Commander", "Crash School", "Ownbench", "Superfast Jellyfish"):
+    for hidden in ("The Gazette", "The Source Well", "Mockfinch", "LikeSo", "LanternOS", "Lens", "Commander", "Crash School", "Ownbench", "Superfast Jellyfish"):
         assert hidden not in names, (hidden, names)
     # Legacy #list links redirect cleanly to list.html.
     page.goto((ROOT / "index.html").as_uri() + "#list")
@@ -1944,6 +1944,174 @@ def check_terrain_grass_rocks(browser):
     page.close()
 
 
+def check_preview_areas(browser):
+    base = (ROOT / "index.html").as_uri()
+    # 1. Public site without ?preview= does not load js/preview-data.js and keeps hidden areas disabled even by hash.
+    page = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion="reduce")
+    errors = []
+    preview_requests = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("request", lambda req: preview_requests.append(req.url) if "preview-data.js" in req.url else None)
+    page.route("https://**/*", lambda route: route.abort())
+    page.goto(base + "#likeso")
+    page.wait_for_function("window.__play && __play.fps > 0")
+    assert preview_requests == [], preview_requests
+    assert page.evaluate("__play.preview") == []
+    assert page.evaluate("__play.active === null")
+    assert page.evaluate("!__play.marks.some(m => m.id === 'mockfinch' || m.id === 'likeso' || m.id === 'commander')")
+    assert not errors, errors
+
+    # 2. ?preview=likeso works on both hosted /?preview=likeso and /index.html?preview=likeso,
+    # unlocks only LikeSo, lands at Preview Court, appears on Neighborhood Map, and swaps 3D prototypes on bark.
+    page = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion="reduce")
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    def serve_hosted(route):
+        parts = urlsplit(route.request.url)
+        if parts.hostname != "marklinsey.com":
+            route.abort()
+            return
+        path = parts.path.lstrip("/") or "index.html"
+        file = ROOT / path
+        if file.is_file():
+            route.fulfill(path=file)
+        else:
+            route.fulfill(status=404, body="")
+    page.route("https://**/*", serve_hosted)
+    page.goto("https://marklinsey.com/?preview=likeso")
+    page.wait_for_function("window.__play?.active?.id === 'likeso' && __play.fps > 0")
+    assert page.evaluate("__play.preview") == ["likeso"]
+    assert page.locator("#talk h2").inner_text() == "LikeSo"
+    assert page.locator("#talk .speech-area").text_content() == "Mark · Preview Court · Active · Preview"
+    assert page.evaluate("__play.active.group.getObjectByName('LikeSoProtoSlider').visible")
+    page.evaluate("""() => {
+        const mark = __play.active;
+        let instanced = 0;
+        mark.group.traverse(n => { if (n.isInstancedMesh) instanced++; });
+        if (instanced < 1) throw Error('LikeSo bush InstancedMesh missing');
+        const mx = mark.x + mark.nz * 1.65 + mark.nx * 2.75;
+        const mz = mark.z - mark.nx * 1.65 + mark.nz * 2.75;
+        if (!__play.solids.some(s => Math.hypot(s.x - mx, s.z - mz) <= s.r)) {
+            throw Error('LikeSo mailbox lacks collision coverage');
+        }
+    }""")
+    page.keyboard.press("b")
+    assert page.locator(".tsuki-thought-text").text_content() == "Slide it left! More biscuit!"
+    page.wait_for_function("!__play.actor.barking")
+    page.keyboard.press("b")
+    assert page.locator(".tsuki-thought-text").text_content() == "Heart that one! And that one!"
+    assert page.evaluate("__play.active.group.getObjectByName('LikeSoProtoFavorites').visible")
+    assert page.evaluate("!__play.active.group.getObjectByName('LikeSoProtoSlider').visible")
+    page.wait_for_function("!__play.actor.barking")
+    page.keyboard.press("b")
+    assert page.locator(".tsuki-thought-text").text_content() == "Seven stars for snacks! Sent!"
+    assert page.evaluate("__play.active.group.getObjectByName('LikeSoProtoStarVote').visible")
+    assert page.evaluate("__play.active.group.getObjectByName('LikeSoInboxSent').visible")
+    page.locator("#guide-open").click()
+    assert page.locator('#guide a[data-stop="likeso"]').is_visible()
+    assert "Try feature prototypes in chat" in page.locator('#guide a[data-stop="likeso"]').text_content()
+    assert page.locator('#guide a[data-stop="mockfinch"]').count() == 0
+    page.keyboard.press("Escape")
+    # Also verify /index.html?preview=likeso directly.
+    page.goto("https://marklinsey.com/index.html?preview=likeso")
+    page.wait_for_function("window.__play?.active?.id === 'likeso' && __play.fps > 0")
+    assert page.evaluate("__play.preview") == ["likeso"]
+    assert not errors, errors
+
+    # 3. ?preview=mockfinch unlocks only Mockfinch, starts on Songbird Stage, and cycles interview rounds.
+    page = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion="reduce")
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("https://**/*", lambda route: route.abort())
+    page.goto(base + "?preview=mockfinch")
+    page.wait_for_function("window.__play?.active?.id === 'mockfinch' && __play.fps > 0")
+    assert page.evaluate("__play.preview") == ["mockfinch"]
+    assert page.locator("#talk h2").inner_text() == "Mockfinch"
+    assert page.locator("#talk .speech-area").text_content() == "Mark · Songbird Stage · Active · Preview"
+    page.evaluate("""() => {
+        let instanced = 0;
+        __play.active.group.traverse(n => { if (n.isInstancedMesh) instanced++; });
+        if (instanced < 1) throw Error('Mockfinch bush InstancedMesh missing');
+    }""")
+    page.locator("#guide-open").click()
+    assert "Practice spoken job interviews" in page.locator('#guide a[data-stop="mockfinch"]').text_content()
+    page.keyboard.press("Escape")
+    for expected in (
+        "Cut squirrel latency 40%!",
+        "Two blind sniff tests, Dad!",
+        "Strong hire! Where’s my snackie?",
+    ):
+        page.keyboard.press("b")
+        assert page.locator(".tsuki-thought-text").text_content() == expected
+        page.wait_for_function("!__play.actor.barking")
+    assert page.evaluate("__play.active.group.getObjectByName('MockfinchDebrief').visible")
+    assert not errors, errors
+
+    # 4. Existing disabled areas (e.g. commander) also unlock cleanly via ?preview=<id>.
+    page = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion="reduce")
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("https://**/*", lambda route: route.abort())
+    page.goto(base + "?preview=commander")
+    page.wait_for_function("window.__play?.active?.id === 'commander' && __play.fps > 0")
+    assert page.evaluate("__play.preview") == ["commander"]
+    assert page.locator("#talk h2").inner_text() == "Commander"
+    assert "Preview" in page.locator("#talk .speech-area").text_content()
+    assert page.locator("#talk .talk-links a").first.get_attribute("href").startswith("https://commander-aizh.onrender.com/")
+    assert not errors, errors
+
+    # 5. ?preview=mockfinch,likeso unlocks both and lands at the first requested area.
+    page = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion="reduce")
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("https://**/*", lambda route: route.abort())
+    page.goto(base + "?preview=mockfinch,likeso")
+    page.wait_for_function("window.__play?.active?.id === 'mockfinch' && __play.fps > 0")
+    assert page.evaluate("__play.preview") == ["mockfinch", "likeso"]
+    assert not errors, errors
+
+    # 6. ?preview=all unlocks every disabled area, checks idle + arrival exhibit animation for Mockfinch & LikeSo,
+    # and supports hash routing to any unlocked area including #blog.
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("https://**/*", lambda route: route.abort())
+    page.goto(base + "?preview=all")
+    page.wait_for_function("window.__play && __play.fps > 0")
+    assert set(page.evaluate("__play.preview")) == {
+        "mockfinch", "likeso", "blog", "github", "lanternos", "lens", "commander", "crash", "bench",
+    }
+    assert page.evaluate("__play.active === null")
+    page.evaluate("""() => {
+        function visibleScene(group) {
+            group.updateMatrixWorld(true);
+            const rows = [];
+            group.traverseVisible(node => {
+                if (!node.isMesh) return;
+                if (!node.matrixWorld.elements.every(Number.isFinite)) throw Error('Invalid prop transform');
+                rows.push([node.id, node.matrixWorld.elements, node.material.color?.getHex(), node.material.opacity]);
+            });
+            return JSON.stringify(rows);
+        }
+        for (const id of ['mockfinch', 'likeso']) {
+            const group = new THREE.Group();
+            const exhibit = TsukiExhibits[id](group, () => {});
+            exhibit.tick(-1, 0);
+            const still = visibleScene(group);
+            exhibit.tick(-1, 1.4);
+            const animated = visibleScene(group);
+            if (still === animated) throw Error(id + ' has no visible animation');
+            exhibit.tick(6, 1.4);
+            if (visibleScene(group) === animated) throw Error(id + ' did not change on arrival');
+        }
+    }""")
+    for landmark in ("mockfinch", "likeso", "blog", "bench"):
+        page.evaluate("id => location.hash = id", landmark)
+        page.wait_for_function("id => __play.active?.id === id", arg=landmark)
+        assert page.locator("#talk h2").inner_text() == page.evaluate("__play.active.name")
+    assert not errors, errors
+
+
 def check_no_script(browser):
     context = browser.new_context(java_script_enabled=False)
     page = context.new_page()
@@ -2057,6 +2225,8 @@ if __name__ == "__main__":
             check_ball_and_pond_picks(browser)
         with launch() as browser:
             check_terrain_grass_rocks(browser)
+        with launch() as browser:
+            check_preview_areas(browser)
         with launch() as browser:
             check_no_script(browser)
         with launch() as browser:

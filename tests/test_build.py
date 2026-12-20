@@ -102,7 +102,27 @@ PUBLIC_LANDMARKS = [
 def test_visible_landmarks_match_public_lineup(site):
     assert [mark["id"] for mark in build.visible_landmarks(site)] == PUBLIC_LANDMARKS
     # Hidden projects remain in data/projects.json so their source and scenery stay preserved.
-    assert len(site["landmarks"]) == 15
+    assert len(site["landmarks"]) == 17
+    hidden_ids = {mark["id"] for mark in build.hidden_landmarks(site)}
+    assert {"mockfinch", "likeso"} <= hidden_ids
+
+
+def test_preview_data_contains_only_hidden_landmarks_with_referrers(site):
+    script = "global.window = {}; require('./js/preview-data.js'); console.log(JSON.stringify(window.SITE_PREVIEW))"
+    preview = json.loads(subprocess.check_output(["node", "-e", script], cwd=ROOT))
+    assert [m["id"] for m in preview["landmarks"]] == [m["id"] for m in build.hidden_landmarks(site)]
+    assert all(m.get("hidden") is True for m in preview["landmarks"])
+    commander = next(m for m in preview["landmarks"] if m["id"] == "commander")
+    assert commander["links"][0]["url"] == build.add_referrer("https://commander-aizh.onrender.com/")
+    assert len(preview["posts"]) == len(build.load_posts())
+
+    plots_script = "global.window = {}; require('./js/tsuki-plots.js'); console.log(JSON.stringify(window.TsukiPlots.entries))"
+    entries = json.loads(subprocess.check_output(["node", "-e", plots_script], cwd=ROOT))
+    for hidden_id in ("mockfinch", "likeso"):
+        assert hidden_id not in entries
+        mark = next(m for m in preview["landmarks"] if m["id"] == hidden_id)
+        assert mark["town"]["area"] and mark["town"]["accent"] and mark["town"]["blurb"]
+        assert mark["town"]["thought"] and mark["town"]["activity"]
 
 
 @pytest.mark.parametrize(("project", "product_url"), [
@@ -123,12 +143,16 @@ def test_every_landmark_has_town_copy_and_building(site):
     script = "global.window = {}; require('./js/tsuki-plots.js'); console.log(JSON.stringify(window.TsukiPlots.entries))"
     entries = json.loads(subprocess.check_output(["node", "-e", script], cwd=ROOT))
     ids = {mark["id"] for mark in site["landmarks"]}
-    missing = ids - set(entries)
-    assert not missing, f"Missing town entries in js/tsuki-plots.js: {sorted(missing)}"
     for mark in site["landmarks"]:
-        assert entries[mark["id"]][0] == mark["name"], (
-            f"Name mismatch for {mark['id']!r}: projects.json has {mark['name']!r}, tsuki-plots.js has {entries[mark['id']][0]!r}"
-        )
+        if mark["id"] in entries:
+            assert entries[mark["id"]][0] == mark["name"], (
+                f"Name mismatch for {mark['id']!r}: projects.json has {mark['name']!r}, tsuki-plots.js has {entries[mark['id']][0]!r}"
+            )
+        else:
+            town = mark.get("town") or {}
+            assert town.get("area") and town.get("accent") and town.get("blurb"), (
+                f"Missing town copy for {mark['id']!r} in js/tsuki-plots.js or data/projects.json"
+            )
 
     town_src = (ROOT / "js" / "tsuki-town.js").read_text()
     for landmark_id in sorted(ids):
@@ -239,6 +263,9 @@ def test_generated_pages_escape_post_and_project_text():
         (lambda m: m.update(links=[{"label": {"text": "x"}, "url": "https://example.com"}]), "link: missing label"),
         (lambda m: m.update(items=[{"name": " ", "blurb": "b"}]), "item: missing name"),
         (lambda m: m.update(hidden="true"), "hidden must be true or false"),
+        (lambda m: m.update(town="nope"), "town must be an object"),
+        (lambda m: m.update(town={"area": "A", "accent": "#fff"}), "town: missing blurb"),
+        (lambda m: m.update(town={"area": "A", "accent": "#fff", "blurb": "B", "thought": " "}), "town: missing thought"),
         # In js/data.js "__proto__" sets the prototype, so values under it would skip validation.
         (lambda m: m.update({"__proto__": {"links": [{"label": "x", "url": "javascript:alert(1)"}]}}), "__proto__"),
         (lambda m: m.update(items=[{"name": "n", "blurb": "b", "__proto__": {"url": "javascript:alert(1)"}}]), "__proto__"),

@@ -78,8 +78,36 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   renderer.toneMapping = T.CustomToneMapping;
   renderer.toneMappingExposure = 1.02;
 
-  // Kick off GLB parsing & actor prep in parallel with terrain construction.
+  // Optional URL parameter (?preview=<id> or ?preview=all) unlocks disabled areas
+  // on demand without fetching preview data during normal visits.
+  const searchParams = new URLSearchParams(location.search);
+  const hasPreviewParam = searchParams.has('preview');
+  let previewAll = false;
+  const previewList = [];
+  for (const raw of searchParams.getAll('preview')) {
+    const tokens = raw.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+    if (!tokens.length) { previewAll = true; continue; }
+    for (const token of tokens) {
+      if (token === 'all' || token === '1' || token === 'true' || token === '*') previewAll = true;
+      else if (!previewList.includes(token)) previewList.push(token);
+    }
+  }
+  const previewIds = new Set(previewList);
+  const loadPreviewData = () => {
+    if (!hasPreviewParam) return Promise.resolve(null);
+    if (window.SITE_PREVIEW) return Promise.resolve(window.SITE_PREVIEW);
+    return new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = 'js/preview-data.js';
+      script.onload = () => resolve(window.SITE_PREVIEW || null);
+      script.onerror = () => resolve(null);
+      document.head.append(script);
+    });
+  };
+
+  // Kick off GLB parsing, actor prep, and optional preview catalog in parallel with terrain setup.
   const modelsPromise = Promise.all([window.loadTsukiActor(K, reducedMotion), props.load()]);
+  const previewPromise = loadPreviewData();
   const setLoadStage = (weight, label) => {
     if (props && typeof props.setStage === 'function') props.setStage(weight, label);
   };
@@ -94,6 +122,14 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   // ---------- the lie of the land ----------
 
+  const previewData = await previewPromise;
+  const previewPosts = Array.isArray(previewData?.posts) ? previewData.posts : [];
+  const existingIds = new Set(SITE.landmarks.map(m => m.id));
+  const unlockedLandmarks = Array.isArray(previewData?.landmarks)
+    ? previewData.landmarks.filter(m => !existingIds.has(m.id) && (previewAll || previewIds.has(m.id.toLowerCase())))
+    : [];
+  const activeLandmarks = [...SITE.landmarks, ...unlockedLandmarks];
+
   const plots = window.TsukiPlots;
   // The bunting plaza stands beside the turn into Workshop Row.
   const WORK = { x: 74, z: 32 };
@@ -101,18 +137,18 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const district = (zone, x, firstRow, spacing, marks) => ({
     zone, x, marks, rows: Array.from({ length: Math.ceil(marks.length / 2) }, (_, i) => firstRow - i * spacing),
   });
-  const mainMarks = SITE.landmarks.filter(m => m.district === 'main');
+  const mainMarks = activeLandmarks.filter(m => m.district === 'main');
   // Lead with Ownthread at the end of the entrance path, followed by
   // Lantern Reader across Main Street and Lantern Podcasts just north of it.
-  const streetOrder = ['ownthread', 'lantern-reader', 'lantern-podcasts', 'blog', 'github'];
+  const streetOrder = ['ownthread', 'lantern-reader', 'lantern-podcasts', 'mockfinch', 'likeso', 'blog', 'github'];
   const streetRank = mark => {
     const rank = streetOrder.indexOf(mark.id);
     return rank < 0 ? streetOrder.length : rank;
   };
   const districts = [
     district('lawn', 0, 10, 26, mainMarks.sort((a, b) => streetRank(a) - streetRank(b))),
-    district('work', WORK.x, 12, 27, SITE.landmarks.filter(m => m.district === 'workshop')),
-    district('old', OLD.x, 8, 26, SITE.landmarks.filter(m => m.district === 'brookside')),
+    district('work', WORK.x, 12, 27, activeLandmarks.filter(m => m.district === 'workshop')),
+    district('old', OLD.x, 8, 26, activeLandmarks.filter(m => m.district === 'brookside')),
   ];
   const lastRow = Math.min(...districts.flatMap(d => d.rows));
   const streetExtension = Math.max(0, -69 - lastRow);
@@ -687,8 +723,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       // directly across on the west, and Lantern Podcasts immediately north of Lantern Reader.
       if ((district.zone === 'lawn' || district.zone === 'old') && i < 2) nx = -nx;
       const x = district.x - nx * 24, z = district.rows[Math.floor(i / 2)];
+      const townMeta = project.town && typeof project.town === 'object' ? project.town : null;
       const [name, area, accent, blurb] = Object.hasOwn(plots.entries, project.id)
-        ? plots.entries[project.id] : [project.name, ZONE_NAMES[district.zone], '#758e7b', project.blurb];
+        ? plots.entries[project.id]
+        : [project.name, townMeta?.area || ZONE_NAMES[district.zone], townMeta?.accent || '#758e7b', townMeta?.blurb || project.blurb];
       marks.push({ ...project, name, area, accent, blurb, zone: district.zone, street: district.x, x, z, nx, nz: 0,
         sx: x + nx * 10.7, sz: z, yaw: Math.atan2(-nx, 0) });
       PATHS.push([district.x, z, x + nx * plots.front, z]);
@@ -1246,8 +1284,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     block(1.35, -2.3, 2, true);
     // Where a builder leaves one side open the exhibit
     // registers its own footprint farther forward.
-    if (!['lens', 'lanternos', 'bench', 'ebb', 'launchmas'].includes(mark.id)) block(-2.5, 1.7, 0.9);
-    if (mark.id !== 'ownthread') block(2.5, 1.7, 0.9);
+    if (!['lens', 'lanternos', 'bench', 'ebb', 'launchmas', 'likeso'].includes(mark.id)) block(-2.5, 1.7, 0.9);
+    if (!['ownthread', 'mockfinch'].includes(mark.id)) block(2.5, 1.7, 0.9);
     mark.exhibit = Object.hasOwn(window.TsukiExhibits, mark.id)
       ? window.TsukiExhibits[mark.id](g, block) : {tick() {}};
     mark.exhibit.tick(-1, 0);
@@ -2436,7 +2474,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const keys = new Set();
   let mobileDprCap = 1.5;
   const state = {
-    player, cam, camera, actor, marks, facts: FACTS, found, active: null, target: null,
+    player, cam, camera, actor, marks, preview: marks.filter(m => m.hidden).map(m => m.id), facts: FACTS, found, active: null, target: null,
     solids, height, terrain, rocks, trample: window.TsukiGarden.trampleState,
     setMood, isMobile, showThought, interactExhibit: interactActiveExhibit, sound: Sound,
   };
@@ -2480,7 +2518,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     // stop needs an explicit route because the browser won't fire hashchange.
     if (location.hash === event.currentTarget.hash) {
       event.preventDefault();
-      route();
+      route(false);
     }
   }
   const linkTo = (label, url, cls) => {
@@ -2620,7 +2658,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   $('#mill').addEventListener('click', event => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     guide.close();
-    if (location.hash === '#mill-bridge') route();
+    if (location.hash === '#mill-bridge') route(false);
   });
   $('#guide-open').addEventListener('click', () => {
     keys.clear();
@@ -2637,7 +2675,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         const stamp = window.Paintings.painting(mark);
         stamp.setAttribute('aria-hidden', 'true');
         const caption = el('span', {}, [el('strong', {text: mark.name}),
-          el('small', {text: activities[mark.id] || mark.area})]);
+          el('small', {text: mark.town?.activity || activities[mark.id] || mark.area})]);
         const link = el('a', {href: '#' + mark.id, 'data-stop':mark.id}, [stamp, caption]);
         const pinpoint = () => pin(mark.x, mark.z, mark.group.position.y + mark.tall);
         link.addEventListener('mouseenter', pinpoint);
@@ -2731,7 +2769,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const text = cues.join(' ');
     const copy = el('div', {class: 'speech-copy'});
     if (mark) {
-      copy.append(el('p', {class: 'speech-area', text: speakerName + ' · ' + mark.area + ' · ' + STATUS[mark.status]}),
+      copy.append(el('p', {class: 'speech-area', text: speakerName + ' · ' + mark.area + ' · ' + STATUS[mark.status] + (mark.hidden ? ' · Preview' : '')}),
         el('h2', {text: mark.name}));
     } else {
       copy.append(el('h2', {class: 'welcome-speaker', text: speakerName}));
@@ -2849,7 +2887,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       bodyEl.append(details);
     }
     const links = [...(mark.links || [])];
-    if (mark.id === 'blog') links.unshift(...SITE.posts.slice(0, 3).map((post) => ({ label: post.title, url: post.url })));
+    const posts = SITE.posts.length ? SITE.posts : previewPosts;
+    if (mark.id === 'blog') links.unshift(...posts.slice(0, 3).map((post) => ({ label: post.title, url: post.url })));
     if (mark.exhibit.destinations) {
       for (const id of mark.exhibit.destinations) {
         const stop = marks.find(other => other.id === id);
@@ -2894,7 +2933,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         Sound?.arrive(mark.id);
         if (!routing) {
           excitedUntil = Math.max(excitedUntil, clock + 2.4);
-          const arrivalThought = COURTYARD_THOUGHTS[mark.id];
+          const arrivalThought = mark.town?.thought || COURTYARD_THOUGHTS[mark.id];
           if (arrivalThought) showThought(arrivalThought, 2.8, 'arrive-' + mark.id, 12);
         }
       }
@@ -4224,10 +4263,13 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   stage.addEventListener('lostpointercapture', cancelPress);
   window.addEventListener('blur', () => { mouse = null; endPress(); });
 
-  // #<project id> starts in front of that building.
-  function route() {
-    const from = marks.find((mark) => '#' + mark.id === location.hash);
-    const mill = location.hash === '#mill-bridge';
+  // #<project id> starts in front of that building. When a specific ?preview=<id>
+  // is requested without a hash, start in front of the first matching previewed area.
+  const previewStart = previewList.map(id => marks.find(mark => mark.id.toLowerCase() === id)).find(Boolean) || null;
+  function route(initial = false) {
+    const hash = location.hash.toLowerCase();
+    const from = marks.find((mark) => '#' + mark.id.toLowerCase() === hash) || (initial && !location.hash ? previewStart : null);
+    const mill = hash === '#mill-bridge';
     if (guide.open) guide.close();
     greeting = !from && !mill;
     wakeTime = greeting ? -1 : Infinity;
@@ -4303,7 +4345,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   }
   watchDensity();
   window.addEventListener('resize', resize);
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', () => route(false));
   document.addEventListener('visibilitychange', () => {
     Sound?.setHidden(document.hidden);
     if (document.hidden) {
@@ -4313,7 +4355,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   });
   setLoadStage(44, 'Lighting the streets…');
   await paintTick();
-  route(); // resize() draws the first frame.
+  route(true); // resize() draws the first frame.
   setLoadStage(51, 'Opening the gate…');
   $('#loading').hidden = true;
   $('#guide-open').hidden = $('.controls').hidden = $('.hud-found').hidden = $('.bark-fab').hidden = false;

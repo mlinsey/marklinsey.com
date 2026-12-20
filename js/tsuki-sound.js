@@ -666,6 +666,25 @@
     playTone({ type: 'sine', freq: 1220 * shift, freqEnd: 640, time: dropT, attack: 0.002, duration: 0.042, gain: 0.07 });
   }
 
+  function playMockfinch(step) {
+    const now = ctx.currentTime;
+    const base = [1320, 1480, 1568][step % 3];
+    // Bright finch double-chirp followed by a warm debrief chime.
+    playTone({ type: 'sine', freq: base, freqEnd: base * 1.24, time: now, attack: 0.006, duration: 0.072, gain: 0.075 });
+    playTone({ type: 'sine', freq: base * 1.14, freqEnd: base * 1.36, time: now + 0.088, attack: 0.006, duration: 0.085, gain: 0.08 });
+    playMarimba(step % 3 === 2 ? 1046.5 : 783.99, now + 0.16, 0.11, 0.34);
+  }
+
+  function playLikeso(step) {
+    const now = ctx.currentTime;
+    const tones = [587.33, 659.25, 880.0];
+    // Crisp UI slider tick followed by a prototype preview chime.
+    playNoiseBurst({ time: now, duration: 0.022, freq: 2100 + (step % 3) * 240, Q: 2.4, gain: 0.065 });
+    playTone({ type: 'triangle', freq: 440 + (step % 3) * 90, freqEnd: 660 + (step % 3) * 110, time: now + 0.012, attack: 0.004, duration: 0.068, gain: 0.08 });
+    playMarimba(tones[step % 3], now + 0.085, 0.105, 0.32);
+    if (step % 3 === 2) playMarimba(1174.66, now + 0.17, 0.11, 0.38);
+  }
+
   function playFallbackExhibit() {
     const now = ctx.currentTime;
     playNoiseBurst({ time: now, duration: 0.02, freq: 1800, Q: 2.2, gain: 0.065 });
@@ -995,6 +1014,8 @@
       else if (id === 'lantern-podcasts') playLanternPodcasts(step);
       else if (id === 'beanmap') playBeanmap(step);
       else if (id === 'crossboard') playCrossboard(step);
+      else if (id === 'mockfinch') playMockfinch(step);
+      else if (id === 'likeso') playLikeso(step);
       else playFallbackExhibit();
     } catch (_) {}
   }

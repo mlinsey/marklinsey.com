@@ -8,7 +8,7 @@ Mark Linsey’s homepage. You are Tsuki the French bulldog, exploring a hilltop 
 - **Brookside:** Espresso Map and Ebb
 - **Workshop Row:** Crossboard, TsukiLand and Launchmas
 
-Additional projects in `data/projects.json` can be hidden from public pages and the town with `"hidden": true` while keeping their source and scenery intact.
+Additional projects in `data/projects.json` can be hidden from public pages and the town with `"hidden": true` while keeping their source and scenery intact. Visit hidden areas directly with the `preview` query parameter on `/` or `index.html` (`?preview=<id>`, `?preview=<id1>,<id2>`, or `?preview=all` — combine with `#<id>` to jump straight to one).
 
 At sunrise, tap **Bark!** or press **B** to start the tour. Watch the pigeons take off and follow Tsuki down the hill to Ownthread. Walk or pick a destination at any time to take over. Direct links open in an awake town. With reduced motion, the shops open instantly and the camera skips the sweeping view.
 
@@ -75,7 +75,7 @@ A honeypot and in-memory limits (5 attempts per IP and 20 sends total per minute
 | Courtyard exhibits | `js/tsuki-studio-*.js` | nothing |
 | Directory and blog styling | `css/site.css` | nothing |
 
-`build.py` writes `js/data.js`, `cv.html`, `list.html`, `blog/*.html`, `assets/tsuki-file.js`, and `assets/town-file.js`. Those are committed, so the site can be served as plain files. Do not edit them by hand.
+`build.py` writes `js/data.js`, `js/preview-data.js`, `cv.html`, `list.html`, `blog/*.html`, `assets/tsuki-file.js`, and `assets/town-file.js`. Those are committed, so the site can be served as plain files. Do not edit them by hand.
 
 ## Exploring the town
 

@@ -877,7 +877,7 @@ window.Kit = (() => {
     const buckets = new Map();
     for (const m of group.children.slice()) {
       if (m.isGroup) { batchScenery(m, paint); continue; }
-      if (!m.isMesh || m.children.length || m.name) continue;
+      if (!m.isMesh || m.isInstancedMesh || m.children.length || m.name) continue;
       const geo = m.geometry;
       if (!geo.boundingBox) geo.computeBoundingBox();
       const extent = geo.boundingBox.getSize(new T.Vector3()).multiply(m.scale);

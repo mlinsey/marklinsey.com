@@ -1162,6 +1162,126 @@ window.Town = (() => {
       K.batchScenery(post);
       return 4.4;
     },
+
+    // Mockfinch: an acoustic rehearsal studio and songbird audition house.
+    mockfinch(lot, mark) {
+      const g = G(lot);
+      block(g, 5.0, 3.2, 4.2, 'plank', '#e8d7b7', '#9c7852');
+      roof(g, 5.0, 4.2, 1.75, '#b8643a', 3.2);
+      block(g, 5.06, 0.3, 4.26, 'stone', '#c9beaa', '#948977', 0, 0, 0.03);
+      door(g, -1.25, '#3b5b5c', 0.05, 1.12);
+      win(g, 1.0, 1.65, 0.05, 0, 1.72, '#ffe5b0', true);
+      awning(g, 2.35, 1.0, 2.75, 0.08, '#c47746', '#f4e6c6');
+      plaque(g, mark, 1.35, 1.0, 3.6, 0.16);
+      hangSign(g, -2.35, 2.55, 0, (c) => {
+        disc(c, '#c47746', 7, 9, 4);
+        disc(c, '#fff6dc', 9, 6, 2);
+        rect(c, GOLD, 11, 5, 3, 2);
+        rect(c, INK, 4, 11, 6, 2);
+      });
+      // Tally sign above the studio door.
+      const tally = PL(g, art(28, 10, (c) => {
+        rect(c, '#5c1f14', 0, 0, 28, 10);
+        text(c, 'PRACTICE', 14, 6, '#fff6dc', 5);
+      }, false), 1.05, 0.38, -1.25, 2.48, 0.08);
+      anim((t) => { tally.material.color.setScalar(Math.sin(t * 2.4) > -0.25 ? 1.45 : 0.65); });
+      // Rooftop dovecote cupola with a sculpted finch perched out front.
+      const cote = G(g, 0, 4.9, -2.1);
+      B(cote, '#f1e5ca', 1.15, 0.9, 1.0, 0, 0.45, 0);
+      roof(cote, 1.25, 1.1, 0.65, '#3b5b5c', 0.9);
+      C(cote, INK, 0.18, 0.18, 0.06, 0, 0.48, 0.52, 12).rotation.x = Math.PI / 2;
+      B(cote, WOOD, 0.12, 0.08, 0.42, 0, 0.28, 0.66);
+      const roofFinch = G(cote, 0, 0.42, 0.78);
+      S(roofFinch, '#c47746', 0.18, 0, 0.12, 0, 0.95, 1.0, 1.2);
+      S(roofFinch, '#486073', 0.14, 0, 0.28, 0.1);
+      N(roofFinch, GOLD, 0.055, 0.16, 0, 0.26, 0.26, 6).rotation.x = Math.PI / 2;
+      B(roofFinch, '#486073', 0.1, 0.05, 0.24, 0, 0.09, -0.22).rotation.x = 0.28;
+      anim((t) => {
+        roofFinch.rotation.y = Math.sin(t * 1.4) * 0.45;
+        roofFinch.position.y = 0.42 + Math.abs(Math.sin(t * 3.2)) * 0.04;
+      });
+      // Left-side rehearsal mic with pulsing acoustic rings (clear of the +x exhibit).
+      const mic = G(g, -2.35, 0, 1.75, 0.42);
+      C(mic, INK, 0.34, 0.42, 0.1, 0, 0.05, 0, 12);
+      C(mic, '#5a5a6a', 0.05, 0.05, 1.45, 0, 0.78, 0, 8);
+      S(mic, '#e8e2d5', 0.22, 0, 1.62, 0, 0.9, 1.35, 0.9);
+      for (let i = 0; i < 3; i++) R(mic, GOLD, 0.23, 0.02, 0, 1.48 + i * 0.14, 0).rotation.x = Math.PI / 2;
+      const waves = [0, 1, 2].map(() => {
+        const ring = add(mic, new T.TorusGeometry(0.28, 0.025, 5, 16), glass('#ffd98a', 0.8), 0, 1.62, 0.3);
+        ring.castShadow = false;
+        return ring;
+      });
+      anim((t) => waves.forEach((r, i) => {
+        const k = (t * 0.65 + i / 3) % 1;
+        r.position.z = 0.28 + k * 0.85;
+        r.scale.setScalar(0.45 + k * 1.35);
+        r.material.opacity = (1 - k) * 0.75;
+      }));
+      // Acoustic timber slats beside the window and a planter under the sill.
+      for (let i = 0; i < 4; i++) B(g, '#b87648', 0.1, 1.25, 0.08, 2.25 + i * 0.16, 1.6, 0.06);
+      planter(g, 1.0, 0.35, 1.45);
+      K.batchScenery(g);
+      bush(g, -2.85, 0.4, 0.48);
+      return 6.4;
+    },
+
+    // LikeSo: a live-preview prototype workshop where visitors try feature ideas in chat.
+    likeso(lot, mark, blockScenery) {
+      const g = G(lot);
+      block(g, 5.2, 3.1, 4.2, 'plaster', '#eef0e8', '#7d9296');
+      hip(g, 5.2, 4.2, 1.7, '#3e7382', 3.1);
+      block(g, 5.26, 0.3, 4.26, 'stone', '#c8c7be', '#92968f', 0, 0, 0.03);
+      door(g, 1.45, '#c47746', 0.05, 1.12);
+      win(g, -0.95, 1.6, 0.05, 0, 1.78, '#e8f6f5', true);
+      awning(g, 2.5, -0.95, 2.72, 0.08, '#4c8696', '#f4ebd4');
+      plaque(g, mark, 1.35, -0.95, 3.58, 0.16);
+      hangSign(g, 2.4, 2.55, 0, (c) => {
+        disc(c, INK, 7, 6, 4);
+        disc(c, '#bfe6ff', 7, 6, 2.5);
+        line(c, GOLD, 10, 9, 13, 12, 2);
+      });
+      // Rooftop drafting skylight with turning brass dividers.
+      const lantern = G(g, 0, 4.7, -2.1);
+      B(lantern, '#eef0e8', 1.25, 0.55, 1.05, 0, 0.28, 0);
+      B(lantern, glass('#bfe6ff', 0.5), 1.05, 0.36, 0.85, 0, 0.28, 0);
+      hip(lantern, 1.38, 1.18, 0.48, '#3e7382', 0.55);
+      const compass = G(lantern, 0, 1.1, 0);
+      C(compass, GOLD, 0.035, 0.035, 0.55, 0, 0.28, 0, 6);
+      tilt(B(compass, GOLD, 0.05, 0.62, 0.05, -0.14, 0.5, 0), 0, 0, -0.28);
+      tilt(B(compass, GOLD, 0.05, 0.62, 0.05, 0.14, 0.5, 0), 0, 0, 0.28);
+      anim((t) => { compass.rotation.y = t * 0.55; });
+      // Right-side yard: storefront before/after easel and Team Inbox postbox (clear of -x exhibit).
+      const board = G(g, 2.35, 0, 1.65, -0.45);
+      B(board, DWOOD, 0.08, 1.85, 0.08, -0.62, 0.92, -0.12).rotation.x = 0.14;
+      B(board, DWOOD, 0.08, 1.85, 0.08, 0.62, 0.92, -0.12).rotation.x = 0.14;
+      B(board, DWOOD, 1.54, 1.06, 0.07, 0, 1.32, 0);
+      PL(board, art(32, 20, (c) => {
+        rect(c, '#213a42', 0, 0, 16, 20);
+        rect(c, '#f6eed9', 16, 0, 16, 20);
+        rect(c, '#70b8c4', 2, 3, 12, 3);
+        rect(c, '#4c8696', 18, 3, 12, 3);
+        rect(c, '#d8e9e8', 2, 9, 10, 8);
+        rect(c, '#c47746', 18, 9, 11, 8);
+      }), 1.4, 0.92, 0, 1.32, 0.045);
+      const seam = G(board, 0, 1.32, 0.065);
+      B(seam, GOLD, 0.05, 0.96, 0.04, 0, 0, 0);
+      S(seam, GOLD, 0.09, 0, 0, 0.02);
+      anim((t) => { seam.position.x = Math.sin(t * 1.1) * 0.52; });
+      // Team inbox postbox with popping flag.
+      const inbox = G(g, 1.65, 0, 2.75, -0.25);
+      B(inbox, DWOOD, 0.1, 0.95, 0.1, 0, 0.48, 0);
+      B(inbox, '#3e7382', 0.44, 0.34, 0.56, 0, 1.05, 0);
+      B(inbox, '#fffaf0', 0.36, 0.06, 0.18, 0, 1.12, 0.32);
+      const flagArm = G(inbox, 0.24, 1.08, 0.06);
+      B(flagArm, GOLD, 0.04, 0.36, 0.08, 0, 0.18, 0);
+      B(flagArm, RED, 0.04, 0.12, 0.18, 0, 0.32, 0.08);
+      anim((t) => { flagArm.rotation.x = Math.max(0, Math.sin(t * 0.9 + 0.6)) * -1.35; });
+      planter(g, -0.95, 0.35, 1.5);
+      K.batchScenery(g);
+      bush(g, 2.95, 0.4, 0.46);
+      if (blockScenery) blockScenery(1.65, 2.75, 0.48);
+      return 5.8;
+    },
   };
 
   return { BUILD, update: updateSmoke };

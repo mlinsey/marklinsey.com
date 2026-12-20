@@ -63,6 +63,50 @@ window.Paintings = (() => {
       rect(g, '#ffd15c', 34, 30, 2, 12); rect(g, '#ffd15c', 60, 30, 2, 12); rect(g, '#ffd15c', 34, 42, 28, 2);
       rect(g, '#ffd15c', 47, 44, 2, 12); rect(g, '#ffd15c', 38, 56, 20, 3);
     },
+    mockfinch(g) {
+      bands(g, ['#25454a', '#2e585b', '#41716c', '#c88b52']);
+      for (const r of [24, 17]) { disc(g, '#e6b86a', 31, 30, r); disc(g, '#2e585b', 31, 30, r - 2); }
+      rect(g, '#25454a', 0, 48, 96, 24);
+      // Studio condenser mic on the left.
+      disc(g, '#fff3d2', 31, 27, 8, 1.35);
+      for (const y of [22, 26, 30]) rect(g, '#6a7c80', 24, y, 14, 1);
+      rect(g, '#e6b86a', 20, 27, 2, 11); rect(g, '#e6b86a', 40, 27, 2, 11);
+      rect(g, '#e6b86a', 20, 38, 22, 2); rect(g, '#e6b86a', 30, 40, 2, 15);
+      rect(g, '#e6b86a', 22, 55, 18, 3);
+      // Songbird finch perched to the right of the mic.
+      rect(g, '#80543e', 52, 52, 34, 4);
+      disc(g, '#d07443', 66, 40, 12, .9);
+      disc(g, '#fff2d0', 61, 41, 7, .9);
+      disc(g, '#39576d', 71, 30, 8);
+      disc(g, '#39576d', 75, 42, 7, .7);
+      disc(g, '#fff8e2', 68, 28, 2);
+      line(g, '#ffd068', 63, 29, 55, 31, 3);
+      line(g, '#39576d', 77, 45, 89, 50, 4);
+      // Scored panel debrief badge.
+      rect(g, '#fff3d2', 64, 8, 24, 14);
+      line(g, '#248056', 69, 15, 73, 19, 2); line(g, '#248056', 73, 19, 82, 11, 2);
+    },
+    likeso(g) {
+      bands(g, ['#1b3b44', '#264e5a', '#356a78']);
+      // Split live-preview frame: dark before on left, warm prototype on right.
+      rect(g, '#162c34', 10, 10, 76, 52);
+      rect(g, '#2b5968', 13, 13, 35, 46);
+      rect(g, '#fff2d0', 48, 13, 35, 46);
+      rect(g, '#7cc6cc', 17, 18, 24, 6);
+      rect(g, '#4c8696', 53, 18, 24, 6);
+      rect(g, '#52939e', 17, 29, 22, 18);
+      rect(g, '#d07443', 53, 29, 24, 18);
+      // Golden before/after comparison slider bar down the seam.
+      rect(g, '#ffd068', 47, 11, 2, 50);
+      disc(g, '#ffd068', 48, 36, 5); disc(g, '#1b3b44', 48, 36, 2);
+      // Brass loupe circling a detail + star badge.
+      line(g, '#e6b86a', 73, 47, 86, 60, 4);
+      disc(g, '#162c34', 65, 39, 13);
+      disc(g, '#ffd068', 65, 39, 11);
+      disc(g, '#bfeef2', 65, 39, 8);
+      disc(g, '#c84a3c', 65, 39, 4);
+      for (let i = 0; i < 4; i++) rect(g, '#ffd068', 54 + i * 6, 52, 4, 4);
+    },
     ownthread(g) {
       bands(g, ['#ffd9de', '#ffc8d0', '#f9b3c0']);
       line(g, '#5a3a2a', 48, 10, 34, 22); line(g, '#5a3a2a', 48, 10, 62, 22); rect(g, '#5a3a2a', 47, 6, 2, 5);

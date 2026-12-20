@@ -37,7 +37,7 @@ window.TsukiPlots = (() => {
     const wood = '#80543e', brass = '#dcaa5c', jade = '#27756b', paper = '#fff1cd';
     const rust = '#c84a3c', ink = '#263e49', blue = '#416c89';
     const id = mark.id;
-    const side = ['ownthread', 'tsukiland', 'github', 'crash'].includes(id) ? -1 : 1;
+    const side = ['ownthread', 'tsukiland', 'github', 'crash', 'mockfinch'].includes(id) ? -1 : 1;
     const x = side * 4.35, z = 1.35;
     const yard = G(group, x, .05, z, -side * .45);
     function table() {
@@ -163,6 +163,36 @@ window.TsukiPlots = (() => {
           C(yard, i%2 ? blue : brass, .34, .34, .17, .56, dy, 0, 8);
           for (let j = 0; j < 4; j++) B(yard, i%2 ? blue : brass, .86, .135, .1, .56, dy, 0, j*Math.PI/4);
         }
+        break;
+      case 'mockfinch': {
+        // Interview brief clipboard and brass coaching timer beside the stage.
+        table();
+        const brief = G(yard, -.32, 1.38, 0);
+        brief.rotation.x = -.28;
+        B(brief, wood, 1.08, 1.24, .08, 0, 0, 0);
+        PL(brief, art(72, 88, c => {
+          rect(c, paper, 0, 0, 72, 88);
+          rect(c, rust, 8, 8, 56, 10);
+          for (let i = 0; i < 6; i++) rect(c, ink, 8, 26 + i * 9, i % 2 ? 44 : 54, 3);
+        }), .96, 1.12, 0, 0, .05);
+        B(brief, brass, .42, .12, .08, 0, .58, .07);
+        // Brass interview timer on the right of the table.
+        C(yard, ink, .28, .32, .08, .58, .84, .12, 12);
+        C(yard, brass, .26, .26, .14, .58, 1.14, .12, 16).rotation.x = Math.PI / 2;
+        C(yard, paper, .21, .21, .03, .58, 1.14, .2, 16).rotation.x = Math.PI / 2;
+        B(yard, rust, .04, .15, .02, .58, 1.19, .22);
+        break;
+      }
+      case 'likeso':
+        // Three live prototype swatch cards and a miniature Team Inbox tray.
+        table();
+        for (let i = -1; i <= 1; i++) {
+          const h = .56 + .12 * (1 - Math.abs(i));
+          B(yard, i === 0 ? jade : i < 0 ? blue : rust, .54, h, .08, i * .62, .8 + h / 2, -.12, i * -.16);
+          B(yard, paper, .44, h * .65, .09, i * .62, .82 + h / 2, -.12, i * -.16);
+        }
+        B(yard, ink, .78, .22, .48, 0, .91, .32);
+        B(yard, paper, .66, .06, .36, 0, 1.04, .32);
         break;
       default:
         group.remove(yard);
