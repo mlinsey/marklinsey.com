@@ -1033,13 +1033,18 @@
       {label:'East Village Gesha', thought:'You’re awake—breakfast time!'},
       {label:'Brooklyn Roaster', thought:'Coffee’s up… feed me!'},
     ];
-    let cafeIdx=-1, playAt=-1, lastS=-1, lastT=0, onShotPulled=null;
+    let cafeIdx=-1, playAt=-1, lastS=-1, lastT=0, onShotPulled=null, autoShotFired=false;
     function pose(s,t) {
       lastS=s; lastT=t;
       const dtPlay=playAt>=0?t-playAt:-1;
       const pulling=cafeIdx>=0 && dtPlay>=0 && dtPlay<2.8;
       if(cafeIdx<0) {
         const pull=phase(s,.15,1.15), pour=phase(s,.95,2.2), stamp=phase(s,2.1,2.8);
+        if (s < 0) autoShotFired = false;
+        else if (!autoShotFired && pour > .45) {
+          autoShotFired = true;
+          if (onShotPulled) onShotPulled(t);
+        }
         lever.rotation.x=s<0?.12*sin(t*1.2):1.15*pull-.35*phase(s,2.2,3.1);
         stream.material=defaultStreamMat;
         stream.scale.set(1,1,1);
@@ -1088,6 +1093,11 @@
         });
       } else {
         const pull=phase(s,.15,1.15), pour=phase(s,.95,2.2), stamp=phase(s,2.1,2.8);
+        if (s < 0) autoShotFired = false;
+        else if (!autoShotFired && pour > .45) {
+          autoShotFired = true;
+          if (onShotPulled) onShotPulled(t);
+        }
         lever.rotation.x=s<0?.12*sin(t*1.2):1.15*pull-.35*phase(s,2.2,3.1);
         stream.material=defaultStreamMat;
         stream.scale.set(1,1,1);

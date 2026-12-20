@@ -293,28 +293,29 @@
           file: goldGeneral.position.x / 1.54,
         });
       } else if (moveIdx === 2) {
-        // Checkers double diagonal jump across the center to king row.
+        // Checkers double diagonal jump across open middle squares (col -3,row -2 -> -1,0 -> +1,+2).
         goldGeneral.visible = false;
         crownedChecker.visible = true;
         const hop1 = stage(u, 0, .68);
         const hop2 = stage(u, .68, 1.36);
         const arc1 = Math.sin(Math.PI * hop1);
         const arc2 = Math.sin(Math.PI * hop2);
-        const cx = (-2 + 2 * hop1 + 2 * hop2) * cell;
-        const cy = 1.75 + (-1 + 2 * hop1 + 2 * hop2) * cell;
+        const cx = (-3 + 2 * hop1 + 2 * hop2) * cell;
+        const cy = 1.75 + (-2 + 2 * hop1 + 2 * hop2) * cell;
         crownedChecker.position.set(cx, cy, .46 * (arc1 + arc2));
         crownedChecker.rotation.z = -.24 * arc1 + .24 * arc2;
-        captive.position.set(-cell * (1 - hop1 * .5) + 1.54 * hop1, 1.629 + .1 * hop1 + .38 * arc1, .2 * arc1);
+        captive.position.set(-2 * cell * (1 - hop1) + 1.54 * hop1, 1.629 + .1 * hop1 + .38 * arc1, .2 * arc1);
         captive.rotation.y = Math.PI * hop1;
         captive.rotation.z = .2 * arc1;
-        pawn.position.set(cell * (1 - hop2) + 1.54 * hop2, 1.629 + cell * (2 - 1.5 * hop2) + .4 * arc2, .2 * arc2);
-        highlight.position.set(2 * cell, 1.75 + 3 * cell, .158);
+        pawn.position.set(1.54 * hop2, 1.629 + cell * (1 - .8 * hop2) + .4 * arc2, .2 * arc2);
+        highlight.position.set(cell, 1.75 + 2 * cell, .158);
+        const cheerFade = 1 - stage(u, 1.6, 3.0);
         captains({
           time, settled: false,
           move: .35,
-          take: .88,
-          check: .45,
-          jump: .84 + .16 * Math.sin(time * 9),
+          take: .88 * cheerFade + .25 * (1 - cheerFade),
+          check: .45 * cheerFade,
+          jump: Math.max(arc1, arc2, .82 * cheerFade),
           file: crownedChecker.position.x / 1.54,
         });
       } else {

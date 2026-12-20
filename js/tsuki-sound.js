@@ -653,7 +653,7 @@
 
   function playCrossboard(step) {
     const now = ctx.currentTime;
-    const shift = 1 + (step % 3) * 0.04;
+    const shift = 1 + (step % 4) * 0.04;
     // Crisp wooden shogi/chess piece pickup clack.
     playNoiseBurst({ time: now, duration: 0.022, freq: 1950 * shift, Q: 2.6, gain: 0.085 });
     playTone({ type: 'triangle', freq: 720 * shift, freqEnd: 310, time: now, attack: 0.002, duration: 0.036, gain: 0.095 });

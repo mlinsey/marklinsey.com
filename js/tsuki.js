@@ -1668,7 +1668,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const beanMark = marks.find(m => m.id === 'beanmap');
     if (beanMark?.group) {
       cameos.zorco = window.TsukiCameos.llamaZorco(beanMark, 2.25, 4.75, -1.76);
-      beanMark.exhibit?.onShot?.(t => cameos.zorco.onShotPulled(t));
+      beanMark.exhibit?.onShot?.(t => cameos.zorco.onShotPulled(Math.max(t, clock)));
     }
     const ownMark = marks.find(m => m.id === 'ownthread');
     if (ownMark?.group) {
@@ -2572,7 +2572,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     ebb: 'Track your weight trend', launchmas: 'A series of project launches', github: 'Read the town’s code',
     'lantern-reader': 'Set your own news rules', 'lantern-podcasts': 'Listen to a daily briefing',
     lanternos: 'A quieter Android home', lens: 'Stay on topic on YouTube',
-    crossboard: 'Play chess, checkers & shogi', commander: 'Lead a squad by voice',
+    crossboard: 'Chess, checkers, shogi & xiangqi', commander: 'Lead a squad by voice',
     crash: 'See my AI-graded homework', bench: 'Test an AI’s judgment',
   };
   const atlas = $('#atlas');
@@ -2940,7 +2940,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       mark.button.classList.add('is-near');
       // The exhibit moves on its own, without taking over the walk.
       mark.enteredAt = clock;
-      if (reducedMotion) mark.exhibit.tick(6, 0);
+      if (reducedMotion) mark.exhibit.tick(6, clock);
       // Walking through a courtyard doesn't cut off Mark's introduction.
       if (requested || !welcoming) showTalk(mark);
       if (!welcoming || requested) {
@@ -3124,17 +3124,23 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     }
     return res;
   }
+  function hasMoveInput() {
+    return keys.has('ArrowLeft') || keys.has('a') || keys.has('ArrowRight') || keys.has('d') ||
+      keys.has('ArrowUp') || keys.has('w') || keys.has('ArrowDown') || keys.has('s');
+  }
   function isOnLaundry() {
     return Boolean(
-      cameos.laundry && !target && !greeting && !carryingBall &&
+      cameos.laundry && !target && !greeting && !carryingBall && !hasMoveInput() &&
       player.grounded && player.speed < 0.45 && barkTime <= 0 &&
       cameos.laundry.contains(player.x, player.z)
     );
   }
   function showCameoThought(cue) {
-    if (!cue || !cue.thought) return;
-    if (cue.onlyIfIdle && clock < thoughtUntil) return;
-    showThought(cue.thought, 2.6, cue.key || null, cue.cooldown || 0);
+    if (!cue || !cue.thought) return false;
+    if (cue.onlyIfIdle && clock < thoughtUntil) return false;
+    const shown = showThought(cue.thought, 2.6, cue.key || null, cue.cooldown || 0);
+    if (shown) cue.ack?.();
+    return shown;
   }
   function updateCameos(dt) {
     const dusk = ATMO.uDusk.value;
@@ -3151,7 +3157,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     ];
     for (const cue of cues) {
       if (!cue) continue;
-      if (!handledByExhibit && cue.thought) showThought(cue.thought, 2.8);
+      if (!handledByExhibit) {
+        if (cue.thought) showThought(cue.thought, 2.8);
+        if (cue.announcement) announcement.textContent = cue.announcement;
+      }
       if (cue.sound) Sound?.cameo?.(cue.sound);
       return cue;
     }
@@ -3170,9 +3179,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       ballSqueakTime = 0.34;
       scatterDucks();
       Sound?.squeak();
-      const cameoCue = reactCameosOnBark(Boolean(reaction));
       if (reaction) showExhibitReaction(active, reaction);
-      else if (!cameoCue) {
+      else {
         const lines = ['Squeak!!', 'Squeak squeak!!', 'My squeaky ball!'];
         showThought(lines[squeakCount++ % lines.length], 2.2);
         announcement.textContent = 'Tsuki squeaks her tennis ball!';

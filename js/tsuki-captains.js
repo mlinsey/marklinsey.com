@@ -237,9 +237,11 @@ window.buildCaptains = (stage, pivot) => {
       panda.arms[i].rotation.set(-1.92-.74*check,0,s*(.16+.6*check));
     }
 
-    // Checkers Rabbit tracks the action eagerly and hops on jumps & checks.
+    // Checkers Rabbit tracks the action eagerly and performs real rhythmic hops from its pedestal.
+    const hopBounce = Math.abs(Math.sin(time * 5.2));
+    const rabbitLift = (.42 * jump + .30 * check) * hopBounce;
     rabbit.head.rotation.set(.10 + .05 * breathe - .16 * hopCheer, .28 * file, -.12 * file + .08 * Math.sin(time * 4.2) * hopCheer);
-    rabbit.body.position.y = 1.56 + .42 * hopCheer + .09 * Math.abs(Math.sin(time * 6.5)) * Math.max(jump, surprise * .4);
+    rabbit.body.position.y = 1.56 + rabbitLift;
     rabbit.plume.rotation.x = .12 * breathe + .28 * hopCheer;
     rabbit.grin(hopCheer > .52 || surprise > .74);
     for (const [i, s] of sides.entries()) {
@@ -250,6 +252,6 @@ window.buildCaptains = (stage, pivot) => {
       }
     }
     checkerStack.rotation.y = .32 * Math.sin(time * 1.4) + 1.8 * jump;
-    checkerStack.position.y = 3.16 + .16 * jump;
+    checkerStack.position.y = 3.16 + .16 * jump * hopBounce;
   };
 };

@@ -6,7 +6,7 @@
 window.TsukiCameos = (() => {
   'use strict';
   const K = window.Kit, T = K.T;
-  const { G, B, C, S, N, R, PL, add, mat, toon, glow, glass, art, cutaway, solids, batchScenery, lanternHalo } = K;
+  const { G, B, C, S, N, R, PL, add, mat, toon, glow, glass, skin, art, cutaway, solids, batchScenery, lanternHalo } = K;
   const { sin, cos, PI, atan2, hypot } = Math;
 
   function smooth(a, b, x) {
@@ -27,7 +27,8 @@ window.TsukiCameos = (() => {
       solids.push({ x: x + dx * cos(yaw), z: z - dx * sin(yaw), r: 0.82, tall: true });
     }
 
-    const cedar = '#6d442b', warmWood = '#8c5a3a', hinoki = '#f2deb6', slateRoof = '#3a4e52';
+    const cedar = '#6d442b', warmWood = '#8c5a3a', hinoki = '#f2deb6';
+    const cedarShingle = skin('shingle', '#6c4734', '#4a2f21', 2, 1);
     const indigo = '#233f5e', cream = '#fff5dc', brass = '#dba24c', ink = '#241d21';
     const salmon = '#f27b53', tuna = '#c43a34', tamago = '#f5c74c', nori = '#21332a';
     const tanukiFur = '#8f613d', maskFur = '#462c1c', apron = '#f9eed6';
@@ -84,7 +85,7 @@ window.TsukiCameos = (() => {
     C(root, '#b7894c', 0.052, 0.046, 0.14, 0.86, 1.16, 0.54, 10);
     for (let i = -1; i <= 1; i++) C(root, '#f0d8a8', 0.008, 0.008, 0.22, 0.86 + i * 0.018, 1.22, 0.54, 5);
 
-    // Four timber canopy posts and pitched dark shingle roof.
+    // Four timber canopy posts and pitched cedar-shingle canopy roof.
     for (const sx of [-1.14, 1.14]) {
       for (const sz of [-0.54, 0.52]) {
         B(root, cedar, 0.11, 1.54, 0.11, sx, 1.78, sz);
@@ -93,10 +94,15 @@ window.TsukiCameos = (() => {
     B(root, cedar, 2.52, 0.11, 0.12, 0, 2.50, 0.54);
     B(root, cedar, 2.52, 0.11, 0.12, 0, 2.50, -0.54);
     for (const s of [-1, 1]) {
-      const slope = B(root, slateRoof, 2.86, 0.10, 0.98, 0, 2.74, s * 0.44);
+      const slope = B(root, cedarShingle, 2.86, 0.10, 0.98, 0, 2.74, s * 0.44);
       slope.rotation.x = s * 0.34;
+      for (let tier = 0; tier < 3; tier++) {
+        const along = 0.20 + tier * 0.28;
+        const course = B(root, tier % 2 ? '#5c3a28' : '#785038', 2.88, 0.04, 0.24, 0, 2.89 - along * sin(0.34), s * along * cos(0.34));
+        course.rotation.x = s * 0.34;
+      }
     }
-    B(root, '#2a3a3d', 2.94, 0.14, 0.16, 0, 2.91, 0);
+    B(root, '#4a2e1f', 2.94, 0.14, 0.16, 0, 2.91, 0);
     B(root, brass, 2.98, 0.045, 0.18, 0, 2.98, 0);
 
     // Hand-lettered wooden signboard mounted cleanly on the front roof fascia, clear of the eaves.
@@ -282,8 +288,13 @@ window.TsukiCameos = (() => {
       plate.position.y = 1.10 + (cheering && !reducedMotion ? 0.05 * Math.abs(sin(t * 9)) : 0);
 
       if (near && !greeted) {
-        greeted = true;
-        return { thought: 'Smells like fresh salmon!!', key: 'cameo-sushi', cooldown: 16 };
+        return {
+          thought: 'Smells like fresh salmon!!',
+          key: 'cameo-sushi',
+          cooldown: 16,
+          onlyIfIdle: true,
+          ack() { greeted = true; },
+        };
       }
       return null;
     }
@@ -292,7 +303,11 @@ window.TsukiCameos = (() => {
       if (hypot(player.x - x, player.z - z) > 5.8) return null;
       cheerUntil = time + 2.8;
       greeted = true;
-      return { thought: 'Salmon roll, hold the wasabi!', sound: 'sushi' };
+      return {
+        thought: 'Salmon roll, hold the wasabi!',
+        sound: 'sushi',
+        announcement: 'Edomae sushi cart: Salmon roll, hold the wasabi!',
+      };
     }
 
     return {
@@ -307,8 +322,9 @@ window.TsukiCameos = (() => {
 
   // ---------- 2. Stray Commander Brightside Helper Robot ----------
   function commanderHelper(scene, height, homeX, homeZ) {
-    // Keep trees and meadow blades off the helper's home turf without blocking Workshop Row.
-    solids.push({ x: homeX, z: homeZ, r: 0.45 });
+    // Track the helper's live position in solids so collision matches the visible robot.
+    const solid = { x: homeX, z: homeZ, r: 0.46 };
+    solids.push(solid);
 
     const mint = '#7de2be', mintRim = '#4cb896', rubber = '#293038', visorDark = '#18202a';
     const cyanGlow = '#68f4ff', trayDark = '#2d3743', brass = '#e0a94c', scrap = '#f2c866';
@@ -391,12 +407,14 @@ window.TsukiCameos = (() => {
 
     let mode = 'patrol';
     let modeT = 0;
+    let patrolPhase = 0;
     let curX = homeX, curZ = homeZ, curYaw = -0.8;
     let startX = homeX, startZ = homeZ;
     let targetX = homeX, targetZ = homeZ;
     let wheelAngle = 0;
     let greeted = false;
     let fetchedCount = 0;
+    let countedThisFetch = false;
     const worldTray = new T.Vector3();
 
     function placePineconeInTray() {
@@ -427,14 +445,19 @@ window.TsukiCameos = (() => {
           bounce = reducedMotion ? 0 : 0.04 * Math.abs(sin(time * 6));
           alertEyes = true;
         } else if (!reducedMotion) {
-          const ang = time * 0.52;
-          const nx = homeX + 1.05 * cos(ang);
-          const nz = homeZ + 0.65 * sin(ang * 2) * 0.5;
-          const vx = nx - curX, vz = nz - curZ;
-          const stepDist = hypot(vx, vz);
-          if (stepDist > 0.0005) {
-            curX = nx; curZ = nz;
-            speed = stepDist / Math.max(dt, 0.016);
+          // Advance patrol phase only while actively patrolling and cap travel speed
+          // so leaving a greeting or celebration never snaps across the meadow.
+          patrolPhase += dt * 0.52;
+          const goalX = homeX + 1.05 * cos(patrolPhase);
+          const goalZ = homeZ + 0.65 * sin(patrolPhase * 2) * 0.5;
+          const vx = goalX - curX, vz = goalZ - curZ;
+          const distGoal = hypot(vx, vz);
+          if (distGoal > 0.0005) {
+            const maxStep = Math.max(0.001, 1.35 * Math.max(dt, 0.016));
+            const move = Math.min(distGoal, maxStep);
+            curX += (vx / distGoal) * move;
+            curZ += (vz / distGoal) * move;
+            speed = move / Math.max(dt, 0.016);
             wantYaw = atan2(vx, vz);
             lean = 0.09;
           }
@@ -446,6 +469,10 @@ window.TsukiCameos = (() => {
         alertEyes = true;
         if (reducedMotion) {
           carrying = true;
+          if (!countedThisFetch) {
+            fetchedCount++;
+            countedThisFetch = true;
+          }
           salute = 1;
           wantYaw = atan2(dxPlayer, dzPlayer);
           if (modeT > 3.0) { mode = 'patrol'; modeT = 0; }
@@ -469,9 +496,21 @@ window.TsukiCameos = (() => {
           if (modeT >= 1.45) {
             mode = 'return'; modeT = 0;
             startX = curX; startZ = curZ;
-            // Roll proudly back to home (slightly facing Tsuki).
-            targetX = homeX; targetZ = homeZ;
-            fetchedCount++;
+            // Roll proudly back toward home, stopping cleanly short of Tsuki if she stands on home.
+            const hdX = homeX - player.x, hdZ = homeZ - player.z;
+            const homeToPlayer = hypot(hdX, hdZ);
+            if (homeToPlayer < 1.15) {
+              const fromPlayerX = startX - player.x, fromPlayerZ = startZ - player.z;
+              const fpLen = hypot(fromPlayerX, fromPlayerZ) || 1;
+              targetX = player.x + (fromPlayerX / fpLen) * 1.15;
+              targetZ = player.z + (fromPlayerZ / fpLen) * 1.15;
+            } else {
+              targetX = homeX; targetZ = homeZ;
+            }
+            if (!countedThisFetch) {
+              fetchedCount++;
+              countedThisFetch = true;
+            }
           }
         } else if (mode === 'return') {
           carrying = true;
@@ -506,6 +545,8 @@ window.TsukiCameos = (() => {
         }
       }
 
+      solid.x = curX;
+      solid.z = curZ;
       curYaw += angleDiff(wantYaw - curYaw) * (reducedMotion ? 1 : 1 - Math.exp(-9 * dt));
       const y = height(curX, curZ);
       root.position.set(curX, y, curZ);
@@ -531,24 +572,37 @@ window.TsukiCameos = (() => {
       }
 
       if (mode === 'patrol' && distPlayer < 4.4 && !greeted) {
-        greeted = true;
-        return { thought: 'Beep boop! A tiny robot!', key: 'cameo-helper', cooldown: 16 };
+        return {
+          thought: 'Beep boop! A tiny robot!',
+          key: 'cameo-helper',
+          cooldown: 16,
+          onlyIfIdle: true,
+          ack() { greeted = true; },
+        };
       }
       return null;
     }
 
     function onBark(time, player) {
       if (hypot(player.x - curX, player.z - curZ) > 6.8) return null;
-      mode = 'salute';
-      modeT = 0;
+      if (mode === 'patrol') {
+        mode = 'salute';
+        modeT = 0;
+        countedThisFetch = false;
+      }
       greeted = true;
-      return { thought: 'Squad, go get that pinecone!', sound: 'robot' };
+      return {
+        thought: 'Squad, go get that pinecone!',
+        sound: 'robot',
+        announcement: 'Brightside Helper: fetching the pinecone!',
+      };
     }
 
     return {
       id: 'commander-helper',
       root,
       pinecone,
+      solid,
       get worldPos() { return { x: curX, z: curZ }; },
       update,
       onBark,
@@ -570,15 +624,17 @@ window.TsukiCameos = (() => {
 
     const root = G(g, lx, 0, lz, yaw);
     root.name = 'LlamaZorco';
+    // Shared body pivot containing legs, hooves, torso and head so Zorco hops cleanly off the paving.
+    const body = G(root, 0, 0, 0);
 
     // Four slender legs with dark hooves.
     for (const [dx, dz] of [[-0.17, 0.25], [0.17, 0.25], [-0.17, -0.25], [0.17, -0.25]]) {
-      C(root, fleece, 0.068, 0.056, 0.62, dx, 0.34, dz, 10);
-      C(root, hoof, 0.062, 0.068, 0.09, dx, 0.045, dz, 10);
+      C(body, fleece, 0.068, 0.056, 0.62, dx, 0.34, dz, 10);
+      C(body, hoof, 0.062, 0.068, 0.09, dx, 0.045, dz, 10);
     }
 
     // Fluffy barrel body + integrated wool fleece + upturned llama tail.
-    const torso = G(root, 0, 0.76, 0);
+    const torso = G(body, 0, 0.76, 0);
     S(torso, fleece, 0.34, 0, 0, 0, 0.94, 0.88, 1.38);
     for (const [dx, dy, dz, r] of [
       [-0.17, 0.09, -0.10, 0.17], [0.17, 0.08, -0.10, 0.17],
@@ -722,15 +778,20 @@ window.TsukiCameos = (() => {
         starBadge.scale.setScalar(reducedMotion ? 1.15 : 1.0 + 0.24 * sin(t * 11));
       }
 
-      // Happy hop on shot pull / bark + lively banana-ear swivels.
-      torso.position.y = 0.76 + (cheering && !reducedMotion ? 0.12 * Math.abs(sin(t * 9.5)) : 0);
+      // Whole-body joyful hop on shot pull / bark + lively banana-ear swivels.
+      body.position.y = cheering && !reducedMotion ? 0.14 * Math.abs(sin(t * 9.5)) : 0;
       earL.rotation.x = 0.08 * sin(t * 2.2) + (cheering ? 0.22 : 0.10 * approachBlend);
       earR.rotation.x = 0.08 * sin(t * 2.2 + 1.1) + (cheering ? 0.22 : 0.10 * approachBlend);
       tail.rotation.z = reducedMotion ? 0 : 0.20 * sin(t * (cheering ? 12 : 2.6));
 
       if (near && !greeted) {
-        greeted = true;
-        return { thought: 'A llama rating the espresso?!', key: 'cameo-zorco', cooldown: 16, onlyIfIdle: true };
+        return {
+          thought: 'A llama rating the espresso?!',
+          key: 'cameo-zorco',
+          cooldown: 16,
+          onlyIfIdle: true,
+          ack() { greeted = true; },
+        };
       }
       return null;
     }
@@ -744,7 +805,11 @@ window.TsukiCameos = (() => {
       cheerUntil = time + 3.2;
       greeted = true;
       if (handledByExhibit) return null;
-      return { thought: 'Five stars for that espresso!', sound: 'llama' };
+      return {
+        thought: 'Five stars for that espresso!',
+        sound: 'llama',
+        announcement: 'Llama Zorco: five stars for that espresso!',
+      };
     }
 
     return {
@@ -812,13 +877,14 @@ window.TsukiCameos = (() => {
 
     batchScenery(root);
 
-    // Subtle golden sunbeam pool that warms softly while Tsuki naps on the pile.
+    // Subtle golden sunbeam pool sitting cleanly above the courtyard paving (y = 0.042) while Tsuki naps.
     const warmRingMat = new T.MeshBasicMaterial({
       color: '#ffe49e', transparent: true, opacity: 0, depthWrite: false,
     });
-    const warmRing = add(root, new T.RingGeometry(0.68, 0.94, 24), warmRingMat, napLocalX, 0.025, napLocalZ);
+    const warmRing = add(root, new T.RingGeometry(0.68, 0.94, 24), warmRingMat, napLocalX, 0.052, napLocalZ);
     warmRing.rotation.x = -PI / 2;
     warmRing.castShadow = false;
+    warmRing.renderOrder = 3;
 
     let napBlend = 0;
     let napThoughtShown = false;
@@ -833,8 +899,13 @@ window.TsukiCameos = (() => {
       warmRingMat.opacity = napBlend * (reducedMotion ? 0.24 : 0.20 + 0.08 * sin(time * 2.2));
       if (!isNapping && !contains(player.x, player.z)) napThoughtShown = false;
       if (isNapping && napBlend > 0.45 && !napThoughtShown) {
-        napThoughtShown = true;
-        return { thought: 'Warm laundry… best bed in town!', key: 'cameo-laundry', cooldown: 14, onlyIfIdle: true };
+        return {
+          thought: 'Warm laundry… best bed in town!',
+          key: 'cameo-laundry',
+          cooldown: 14,
+          onlyIfIdle: true,
+          ack() { napThoughtShown = true; },
+        };
       }
       return null;
     }
