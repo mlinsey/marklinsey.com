@@ -2487,7 +2487,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     tsukiland: 'I can see my house!',
     blog: 'Mark’s workshop notes!',
   };
-  const startPose = { x: startSpot.x, z: startSpot.z, y: height(startSpot.x, startSpot.z), vx: 0, vz: 0, vy: 0, grounded: true, heading: entrance.heading + Math.PI - .31, step: 0, land: 0, speed: 0, idle: 0, sit: 0, climb: null };
+  const startPose = { x: startSpot.x, z: startSpot.z, y: height(startSpot.x, startSpot.z), vx: 0, vz: 0, vy: 0, grounded: true, heading: entrance.heading + Math.PI - .31, step: 0, land: 0, speed: 0, idle: 0, quiet: 0, sit: 0, climb: null };
   const player = {...startPose};
   const cam = { yaw: entrance.heading, hold: 0, face: null, lift: 0, dist: 9, look: 1.5 };
   const keys = new Set();
@@ -3133,12 +3133,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     return keys.has('ArrowLeft') || keys.has('a') || keys.has('ArrowRight') || keys.has('d') ||
       keys.has('ArrowUp') || keys.has('w') || keys.has('ArrowDown') || keys.has('s');
   }
+  function canRest() {
+    return !target && !greeting && !carryingBall && !hasMoveInput() &&
+      player.grounded && !player.climb && player.speed < .45 && barkTime <= 0;
+  }
   function isOnLaundry() {
-    return Boolean(
-      cameos.laundry && !target && !greeting && !carryingBall && !hasMoveInput() &&
-      player.grounded && player.speed < 0.45 && barkTime <= 0 &&
-      cameos.laundry.contains(player.x, player.z)
-    );
+    return canRest() && cameos.laundry?.contains(player.x, player.z);
   }
   function showCameoThought(cue) {
     if (!cue || !cue.thought) return false;
@@ -3520,6 +3520,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       marks.find(m => visiting(m) && plots.contains(m, player.x, player.z)) || null;
     setActive(nearest, !!nearest && target?.landmarkId === nearest.id);
     noticeBall(byHand);
+    player.quiet = canRest() ? player.quiet + dt : 0;
     barkTime = Math.max(0, barkTime - dt);
     ballSqueakTime = Math.max(0, ballSqueakTime - dt);
     if (nearest && focusOnArrive === nearest.id && !target) {
@@ -3635,12 +3636,23 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       curious: !!(active && !greeting),
       excited: excitedUntil > clock,
       sniff,
-      napping: isOnLaundry(),
+      napping: isOnLaundry() || player.quiet >= 30,
       carryingBall,
       squeak: reducedMotion ? 0 : squeakPulse,
       onSniff: () => Sound?.sniff(),
       onScratch: () => Sound?.scratch(),
     });
+    // Roll into the dip in the laundry without moving the player's navigation point.
+    const laundry = cameos.laundry;
+    if (laundry?.contains(player.x, player.z) && actor) {
+      const mix = actor.behavior.napping;
+      const {x, z} = laundry.worldPos;
+      hero.position.x += (x - player.x) * mix;
+      hero.position.z += (z - player.z) * mix;
+      hero.position.y += .14 * mix;
+      contactShadow.position.x = hero.position.x;
+      contactShadow.position.z = hero.position.z;
+    }
     hero.rotation.set(0, Math.PI - player.heading, 0);
     hero.quaternion.premultiply(slope);
     hero.updateMatrixWorld(true);

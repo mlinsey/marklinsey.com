@@ -84,6 +84,8 @@ Each courtyard shows a project description and its available links. Launchmas li
 
 Sniff out eight bone-shaped biscuits to uncover notes about the projects. The browser saves progress locally when storage is available. Press **B** or tap **Bark** to make Tsuki bark.
 
+Stop on the warm laundry in Ownthread and Tsuki curls up for a nap. Elsewhere she nods off after 30 quiet seconds. Move or bark to wake her.
+
 Outside the courtyards, stop beside the pond to watch the ducklings. Barking sends them toward the far bank. When Tsuki spots the tennis ball beside the fountain bench, she perks up. If you’re walking with the arrow keys, pause and she runs over to nose it. If you tapped a destination, she looks at the ball and keeps following your route. Bark beside the ball or tap it to throw it. Walking or choosing another destination interrupts the chase.
 
 ## TsukiLand town models

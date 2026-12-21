@@ -87,8 +87,8 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     earL: bone('earL'), earR: bone('earR'), eartipL: bone('eartipL'), eartipR: bone('eartipR'),
     jowlL: bone('jowlL'), jowlR: bone('jowlR'),
     ears: [bone('earL'), bone('earR')].filter(Boolean),
-    scapulaL: bone('scapulaL'), upperarmL: bone('upperarmL'), forearmL: bone('forearmL'), forepawL: bone('forepawL'),
-    scapulaR: bone('scapulaR'), upperarmR: bone('upperarmR'), forearmR: bone('forearmR'), forepawR: bone('forepawR'),
+    scapulaL: bone('scapulaL'), upperarmL: bone('upperarmL'), forearmL: bone('forearmL'), forepawL: bone('forepawL'), foretoesL: bone('foretoesL'),
+    scapulaR: bone('scapulaR'), upperarmR: bone('upperarmR'), forearmR: bone('forearmR'), forepawR: bone('forepawR'), foretoesR: bone('foretoesR'),
     thighL: bone('thighL'), shinL: bone('shinL'), hindfootL: bone('hindfootL'), hindtoesL: bone('hindtoesL'),
     thighR: bone('thighR'), shinR: bone('shinR'), hindfootR: bone('hindfootR'), hindtoesR: bone('hindtoesR'),
   };
@@ -124,20 +124,51 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
   }
   // A held clip may not write a bone twice. Restore its exact mixer pose
   // before sampling again so additive gestures never accumulate.
-  const basePose = [
-    rig.body, rig.chest, rig.pelvis, rig.tail,
-    rig.head, rig.neck, rig.jaw, rig.earL, rig.earR, rig.eartipL, rig.eartipR, rig.jowlL, rig.jowlR,
-    rig.scapulaL, rig.upperarmL, rig.forearmL, rig.forepawL,
-    rig.scapulaR, rig.upperarmR, rig.forearmR, rig.forepawR,
-    rig.thighL, rig.shinL, rig.hindfootL, rig.hindtoesL,
-    rig.thighR, rig.shinR, rig.hindfootR, rig.hindtoesR,
-  ].filter(Boolean).map(node => ({node, rotation: new T.Quaternion()}));
-  const bodyBasePos = new T.Vector3();
+  const basePose = [...boneAxes.keys()].map(node => ({
+    node, rotation: node.quaternion.clone(), position: node.position.clone(),
+  }));
+
+  // Build a side-lying pose from the unanimated rig. Once her right flank
+  // is down, opposing chest and hip pitches curl her spine along the floor.
+  function makeNapPose() {
+    turnBone(rig.body, 0, Math.PI / 2);
+    turnBone(rig.body, .21);
+    turnBone(rig.pelvis, 1.06);
+    turnBone(rig.tail, .48);
+    turnBone(rig.chest, -.86);
+    turnBone(rig.neck, -1, 0, -.20);
+    turnBone(rig.head, -.57, -.78);
+    for (const side of ['L', 'R']) {
+      // Fold the upper pair of legs down onto the lower pair.
+      const upper = side === 'L';
+      turnBone(rig['ear' + side], .64);
+      turnBone(rig['eartip' + side], .19);
+      turnBone(rig['upperarm' + side], -.12, upper ? -.30 : 0);
+      turnBone(rig['forearm' + side], .84, upper ? -.48 : 0);
+      turnBone(rig['forepaw' + side], -1.28);
+      turnBone(rig['foretoes' + side], -.36);
+      turnBone(rig['thigh' + side], -.91, upper ? -.18 : 0);
+      turnBone(rig['shin' + side], -.41, upper ? -.64 : 0);
+      turnBone(rig['hindfoot' + side], -.15);
+      turnBone(rig['hindtoes' + side], -.36);
+    }
+    return basePose.map(({node, rotation: rest}) => {
+      const rotation = node.quaternion.clone();
+      node.quaternion.copy(rest);
+      const position = node.position.clone();
+      // The root's local axes are right, forward and up.
+      if (node === rig.body) position.set(.24, -.06, .30);
+      return {node, rotation, position};
+    });
+  }
+  const napPose = makeNapPose();
   let layered = false;
   function restorePose() {
     if (layered) {
-      for (const {node, rotation} of basePose) node.quaternion.copy(rotation);
-      if (rig.body) rig.body.position.copy(bodyBasePos);
+      for (const {node, rotation, position} of basePose) {
+        node.quaternion.copy(rotation);
+        node.position.copy(position);
+      }
     }
     layered = false;
   }
@@ -280,7 +311,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
   let sniffYaw = 0;
   let sniffKind = '';
   let wasSniffing = false;
-  let napMix = 0;
+  let napProgress = 0, napMix = 0;
   let earSpringX = 0, earSpringVelX = 0;
   let earSpringZ = 0, earSpringVelZ = 0;
   let tailSpring = 0, tailSpringVel = 0;
@@ -428,8 +459,10 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
         mixer.update(dt);
       }
     }
-    for (const {node, rotation} of basePose) rotation.copy(node.quaternion);
-    if (rig.body) bodyBasePos.copy(rig.body.position);
+    for (const {node, rotation, position} of basePose) {
+      rotation.copy(node.quaternion);
+      position.copy(node.position);
+    }
     layered = true;
     expressionTime += dt;
     const t = expressionTime;
@@ -521,29 +554,14 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
       }
     }
 
-    // ---------- nap pose (sunlit laundry bed; works in reducedMotion too) ----------
+    // ---------- nap pose ----------
     let walkSniffYaw = 0;
     let idleEyeLeadX = 0;
     let idleEyeLeadY = 0;
-    const isNappingNow = Boolean(wantNap && current === 'sit' && !busy);
-    napMix += ((isNappingNow ? 1 : 0) - napMix) * (reducedMotion ? 1 : 1 - Math.exp(-(isNappingNow ? 4.2 : 10) * dt));
-    if (napMix < .002) napMix = 0;
-    if (napMix > .002) {
-      if (rig.body) rig.body.position.y -= .055 * napMix;
-      rig.chest?.rotateX(.14 * napMix);
-      rig.neck?.rotateX(.46 * napMix);
-      rig.head?.rotateX(.28 * napMix);
-      rig.head?.rotateZ(.24 * napMix);
-      rig.earL?.rotateX(-.34 * napMix);
-      rig.earR?.rotateX(-.34 * napMix);
-      rig.eartipL?.rotateX(-.22 * napMix);
-      rig.eartipR?.rotateX(-.22 * napMix);
-      if (!reducedMotion) {
-        const snooze = Math.sin(t * 1.45);
-        rig.chest?.rotateX(.032 * snooze * napMix);
-        rig.neck?.rotateX(.024 * snooze * napMix);
-      }
-    }
+    const isNappingNow = wantNap && current === 'sit' && remaining <= 0;
+    napProgress = reducedMotion ? Number(isNappingNow)
+      : clamp(napProgress + dt / (isNappingNow ? .78 : -.28), 0, 1);
+    napMix = smooth(napProgress, 0, 1);
 
     // ---------- expressive lifelike dog motion (disabled under reducedMotion) ----------
     if (!reducedMotion) {
@@ -896,6 +914,16 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
         player.heading += Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-5 * dt));
       }
     }
+    // Blend last so gaze and idle gestures cannot lift her head off the ground.
+    if (napMix) {
+      for (const {node, rotation, position} of napPose) {
+        node.quaternion.slerp(rotation, napMix);
+        node.position.lerp(position, napMix);
+      }
+      // Roll over the planted paws instead of cutting straight through the floor.
+      rig.body.position.z += .24 * Math.sin(Math.PI * napMix);
+      if (!reducedMotion) turnBone(rig.chest, 0, .016 * Math.sin(t * 1.45) * napMix);
+    }
     // Quick close and slower opening. An occasional double blink breaks
     // the rhythm of the idle loop.
     const phase = t % 11.8;
@@ -971,7 +999,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     sitQuiet = 0;
     nextScratchAt = 4.6;
     scratch = null;
-    scratchWeight = scratchPump = afterFlick = pranceMix = sniffMix = sniffYaw = napMix = 0;
+    scratchWeight = scratchPump = afterFlick = pranceMix = sniffMix = sniffYaw = napProgress = napMix = 0;
     peakMoveSpeed = turnRate = turnLead = accelRate = pivotArc = pivotLead = 0;
     earSpringX = earSpringVelX = earSpringZ = earSpringVelZ = tailSpring = tailSpringVel = 0;
     prevHeading = null;

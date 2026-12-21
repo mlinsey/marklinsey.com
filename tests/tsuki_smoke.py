@@ -1277,6 +1277,27 @@ def check_courtyards(browser):
     assert not errors, errors
 
 
+def check_curled_nap(page, on_laundry):
+    page.wait_for_function("__play.actor.behavior.napping === 1", timeout=5000)
+    # Check the actual skeleton in dog coordinates, independent of heading and terrain tilt.
+    pose = page.evaluate("""() => {
+        const {actor: {hero}, player} = __play;
+        const joint = name => hero.worldToLocal(hero.getObjectByName(name).getWorldPosition(new THREE.Vector3()));
+        return {
+            lift: hero.position.y - player.y,
+            spine: ['pelvis', 'chest', 'neck', 'head'].map(name => joint(name).y),
+            cheek: joint('jowlR').y,
+            headBend: joint('head').x - joint('chest').x,
+            hipBend: joint('tail').x - joint('chest').x,
+            paws: ['foretoesL', 'foretoesR', 'hindtoesL', 'hindtoesR'].map(name => joint(name).y),
+        };
+    }""")
+    assert abs(pose["lift"] - (.14 if on_laundry else 0)) < .02, pose
+    assert all(.22 < h < .35 for h in pose["spine"]), pose
+    assert 0 < pose["cheek"] < .18 and max(pose["paws"]) < .30, pose
+    assert pose["headBend"] > .25 and pose["hipBend"] > .15, pose
+
+
 def check_cameos(browser, motion="no-preference"):
     page = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion=motion)
     errors = []
@@ -1285,6 +1306,16 @@ def check_cameos(browser, motion="no-preference"):
     page.wait_for_function("window.__play?.active?.id === 'ownthread'")
     bubble = page.locator(".tsuki-thought-text")
 
+    # Fast-forward the quiet interval at the shop entrance, away from the clothes.
+    page.wait_for_function("__play.actor.current === 'sit'", timeout=6000)
+    assert page.evaluate("__play.actor.behavior.napping === 0")
+    page.evaluate("__play.player.quiet = 29.8")
+    check_curled_nap(page, on_laundry=False)
+    assert page.evaluate("__play.cameos.laundry.state.napBlend === 0")
+    page.keyboard.press("b")
+    page.wait_for_function("__play.actor.behavior.napping === 0 && __play.player.quiet < 1")
+    page.wait_for_function("!__play.actor.barking")
+
     # 1. Ownthread sunlit laundry pile: waits for an active arrival/exhibit thought instead of
     # discarding its bubble, settles into nap pose, and walks cleanly off the pile under keyboard steering.
     nap_pos = page.evaluate("""() => {
@@ -1292,13 +1323,18 @@ def check_cameos(browser, motion="no-preference"):
         for (const name of ['LaundryNest', 'LaundryBasket']) {
             if (!own.getObjectByName(name)) throw Error('Missing ' + name);
         }
-        __play.showThought('Arrival bubble check', 1.8);
+        __play.showThought('Arrival bubble check', 2.4);
         const {x, z} = __play.cameos.laundry.worldPos;
-        Object.assign(__play.player, {x, z, vx: 0, vz: 0, speed: 0, grounded: true});
+        Object.assign(__play.player, {x: x + .4, z, vx: 0, vz: 0, speed: 0, grounded: true});
         return {x, z};
     }""")
     page.wait_for_function("__play.actor.current === 'sit' && __play.actor.behavior.napping > 0.5", timeout=4000)
     assert bubble.text_content() == "Arrival bubble check"
+    check_curled_nap(page, on_laundry=True)
+    assert page.evaluate("""p => {
+        const {x, z} = __play.actor.hero.position;
+        return Math.hypot(x - p.x, z - p.z) < .03;
+    }""", nap_pos)
     page.wait_for_function(
         "document.querySelector('.tsuki-thought-text')?.textContent === 'Warm laundry… best bed in town!'",
         timeout=4000,
