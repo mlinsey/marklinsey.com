@@ -1309,7 +1309,9 @@ def check_cameos(browser, motion="no-preference"):
     # Fast-forward the quiet interval at the shop entrance, away from the clothes.
     page.wait_for_function("__play.actor.current === 'sit'", timeout=6000)
     assert page.evaluate("__play.actor.behavior.napping === 0")
-    page.evaluate("__play.player.quiet = 29.8")
+    page.evaluate("__play.player.quiet = 29.5")
+    page.wait_for_function("__play.player.quiet > 29.7")
+    assert page.evaluate("__play.player.quiet < 30 && __play.actor.behavior.napping === 0")
     check_curled_nap(page, on_laundry=False)
     assert page.evaluate("__play.cameos.laundry.state.napBlend === 0")
     page.keyboard.press("b")
@@ -1325,28 +1327,36 @@ def check_cameos(browser, motion="no-preference"):
         }
         __play.showThought('Arrival bubble check', 2.4);
         const {x, z} = __play.cameos.laundry.worldPos;
-        Object.assign(__play.player, {x: x + .4, z, vx: 0, vz: 0, speed: 0, grounded: true});
+        const {yaw} = __play.cam;
+        Object.assign(__play.player, {x: x + 1.1 * Math.cos(yaw), z: z + 1.1 * Math.sin(yaw),
+            vx: 0, vz: 0, speed: 0, grounded: true});
         return {x, z};
     }""")
     page.wait_for_function("__play.actor.current === 'sit' && __play.actor.behavior.napping > 0.5", timeout=4000)
     assert bubble.text_content() == "Arrival bubble check"
     check_curled_nap(page, on_laundry=True)
     assert page.evaluate("""p => {
-        const {x, z} = __play.actor.hero.position;
-        return Math.hypot(x - p.x, z - p.z) < .03;
+        const {actor: {hero}, camera} = __play;
+        const anchor = hero.position.clone();
+        anchor.y += 1.38;
+        const bubbleX = (anchor.project(camera).x + 1) * innerWidth / 2;
+        const left = parseFloat(document.querySelector('#tsuki-thought').style.left);
+        return Math.hypot(hero.position.x - p.x, hero.position.z - p.z) < .03 &&
+            Math.abs(left - bubbleX) < 2;
     }""", nap_pos)
     page.wait_for_function(
         "document.querySelector('.tsuki-thought-text')?.textContent === 'Warm laundry… best bed in town!'",
         timeout=4000,
     )
     assert bubble.evaluate("el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight")
-    page.keyboard.down("ArrowUp")
+    page.keyboard.down("ArrowRight")
     page.wait_for_function(
-        "p => __play.actor.behavior.napping < 0.15 && Math.hypot(__play.player.x - p.x, __play.player.z - p.z) > 1.25",
+        "p => __play.actor.behavior.napping === 0 && Math.hypot(__play.player.x - p.x, __play.player.z - p.z) > 1.25",
         arg=nap_pos,
         timeout=4000,
     )
-    page.keyboard.up("ArrowUp")
+    assert page.evaluate("__play.player.quiet === 0")
+    page.keyboard.up("ArrowRight")
 
     # 2. Llama Zorco outside Espresso Map: reacts to both automatic arrival pours and manual shots
     # without clobbering Espresso Map's exhibit copy.

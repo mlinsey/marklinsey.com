@@ -3698,8 +3698,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   // Cut away only the crowns between the lens and Tsuki, as in a third-person
   // game. This keeps looking around usable underneath the big foreground trees.
   function revealPlayer() {
-    K.sightTarget.set(player.x, player.y + .8, player.z).applyMatrix4(camera.matrixWorldInverse);
-    sightline.set(player.x, player.y + 0.9, player.z).sub(camera.position);
+    K.sightTarget.set(hero.position.x, player.y + .8, hero.position.z).applyMatrix4(camera.matrixWorldInverse);
+    sightline.set(hero.position.x, player.y + 0.9, hero.position.z).sub(camera.position);
     const lengthSq = sightline.lengthSq();
     for (const { node, center, radius } of crowns) {
       toCrown.copy(center).sub(camera.position);
@@ -3719,8 +3719,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     dist += 0.42 * settle;
     for (const s of solids) {
       if (!s.tall) continue;
-      const along = -((s.x - player.x) * fx + (s.z - player.z) * fz);
-      const across = Math.abs((s.x - player.x) * fz - (s.z - player.z) * fx);
+      const along = -((s.x - hero.position.x) * fx + (s.z - hero.position.z) * fz);
+      const across = Math.abs((s.x - hero.position.x) * fz - (s.z - hero.position.z) * fx);
       if (along > 0 && across < s.r + 0.8) dist = Math.min(dist, Math.max(3.2, along - s.r - 0.6));
     }
     cam.dist += (dist - cam.dist) * ease;
@@ -3729,18 +3729,18 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const attention = active && !cam.hold && player.speed < .65 && Math.abs(angle(cam.yaw - active.yaw)) < .85;
     const lookHeight = attention ? Math.min(2.0, focus?.y ?? 1.6) : 1.04 - .34 * (1 - smooth(3.2, 5.4, dist)) * (1 - portraitMix);
     cam.look += (lookHeight - cam.look) * ease;
-    const bridgeLift = .19 * (1 - smooth(5, 11, Math.hypot(player.x + 38, player.z - 25.5)));
+    const bridgeLift = .19 * (1 - smooth(5, 11, Math.hypot(hero.position.x + 38, hero.position.z - 25.5)));
     const pitch = bridgeLift + (active ? .23 : .19) + (5.4 - Math.min(5.4, dist)) * .045;
     // Widen the view from the crest, keeping the lens under the bunting.
     // Settle back to dog height at the shops.
-    const along = (player.x - entrance.x) * entSin - (player.z - entrance.z) * entCos;
+    const along = (hero.position.x - entrance.x) * entSin - (hero.position.z - entrance.z) * entCos;
     const overlook = !reducedMotion && !cam.hold && Math.abs(angle(cam.yaw - entrance.heading)) < .7
       ? smooth(-5, 1, along) * (1 - smooth(7, 14, along)) *
-        (1 - smooth(3, 7, Math.abs(player.x * entCos + (player.z - entrance.z) * entSin))) : 0;
+        (1 - smooth(3, 7, Math.abs(hero.position.x * entCos + (hero.position.z - entrance.z) * entSin))) : 0;
     cam.rise = T.MathUtils.lerp(cam.rise || 0, overlook, ease);
     const ty = player.y + 1.2 + .55 * cam.rise;
-    let cx = player.x - fx * dist * Math.cos(pitch);
-    let cz = player.z - fz * dist * Math.cos(pitch);
+    let cx = hero.position.x - fx * dist * Math.cos(pitch);
+    let cz = hero.position.z - fz * dist * Math.cos(pitch);
     const e = edge(cx, cz);
     if (e > 1.25) {
       cx = EDGE.x + ((cx - EDGE.x) * 1.25) / e;
@@ -3750,11 +3750,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     camera.position.set(cx, cy, cz);
     // Give the action a little room beside Tsuki; a manual camera orbit takes precedence.
     const side = focus && attention
-      ? clamp((active.x + active.nz * focus.x + active.nx * focus.z - player.x) * -fz
-        + (active.z - active.nx * focus.x + active.nz * focus.z - player.z) * fx, -3, 3) * .32 : 0;
+      ? clamp((active.x + active.nz * focus.x + active.nx * focus.z - hero.position.x) * -fz
+        + (active.z - active.nx * focus.x + active.nz * focus.z - hero.position.z) * fx, -3, 3) * .32 : 0;
     cam.offset = (cam.offset || 0) + (side - (cam.offset || 0)) * ease;
     const ahead = 2 + 3.2 * cam.rise;
-    camera.lookAt(player.x + fx * ahead - fz * cam.offset, player.y + cam.look + .92 * portraitMix, player.z + fz * ahead + fx * cam.offset);
+    camera.lookAt(hero.position.x + fx * ahead - fz * cam.offset, player.y + cam.look + .92 * portraitMix, hero.position.z + fz * ahead + fx * cam.offset);
     // Widen the lens as a dialogue fills the screen. Leave more space around the
     // entrance gate than a courtyard exhibit, and keep Tsuki's paws above the text.
     const dialogOpen = !talk.hidden;
@@ -3777,7 +3777,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       camera.updateProjectionMatrix();
     }
     camera.updateMatrixWorld();
-    v.set(player.x, player.y, player.z).project(camera);
+    v.set(hero.position.x, player.y, hero.position.z).project(camera);
     const footY = (.5 - v.y*.5)*cssH + (camera.view?.enabled ? camera.view.offsetY : 0);
     const pawRoom = T.MathUtils.lerp(28, Math.min(28, cssH * .034) + cssH * .042, portraitMix);
     const want = dialogOpen ? Math.max(0, footY - panelTop + pawRoom) : Math.max(0, footY - cssH * .90) * portraitMix;
@@ -3794,7 +3794,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (clock >= thoughtUntil) thoughtUntil = 0;
       return;
     }
-    v.set(player.x, player.y + 1.38, player.z).project(camera);
+    v.copy(hero.position);
+    v.y += 1.38;
+    v.project(camera);
     if (v.z > 1 || v.z < -1) {
       if (!thoughtEl.hidden) thoughtEl.hidden = true;
       return;

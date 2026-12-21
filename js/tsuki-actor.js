@@ -921,7 +921,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
         node.position.lerp(position, napMix);
       }
       // Roll over the planted paws instead of cutting straight through the floor.
-      rig.body.position.z += .24 * Math.sin(Math.PI * napMix);
+      if (rig.body) rig.body.position.z += .24 * Math.sin(Math.PI * napMix);
       if (!reducedMotion) turnBone(rig.chest, 0, .016 * Math.sin(t * 1.45) * napMix);
     }
     // Quick close and slower opening. An occasional double blink breaks
