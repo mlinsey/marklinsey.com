@@ -2134,6 +2134,8 @@ def check_terrain_grass_rocks(browser):
     page.wait_for_function("c => Math.abs(__play.actor.hero.position.z - (c.cz + 1.05)) < 0.15", arg=curb)
     page.keyboard.down("ArrowUp")
     page.wait_for_function("__play.player.climb?.up === true", timeout=4000)
+    # Let go over the middle of the stone; releasing at the edge can leave her on its lower lip.
+    page.wait_for_function("c => __play.player.z <= c.cz + 0.05", arg=curb, timeout=4000)
     page.keyboard.up("ArrowUp")
     page.wait_for_function("c => __play.actor.current === 'idle' && __play.player.y >= c.baseY + 0.18 && !__play.player.climb && __play.player.grounded", arg=curb, timeout=4000)
     assert page.evaluate("""c => {
