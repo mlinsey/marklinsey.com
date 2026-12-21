@@ -1180,6 +1180,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const normal = new T.Vector3();
     const duration = .85;
     let remaining = 0;
+    let confirmBase = 1.12;
+    let confirmGrow = .35;
 
     function place(mesh, point) {
       const {x, y, z} = point;
@@ -1204,9 +1206,12 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         if (point) place(hoverRing, point);
         else hoverRing.visible = false;
       },
-      confirm(point) {
+      confirm(point, gallop = false) {
         place(destination, point);
-        destination.scale.setScalar(1.12);
+        confirmBase = gallop ? 1.24 : 1.12;
+        confirmGrow = gallop ? .58 : .35;
+        destination.material.color.set(gallop ? '#ffe169' : '#ffbf63');
+        destination.scale.setScalar(confirmBase);
         destination.material.opacity = 1;
         remaining = duration;
       },
@@ -1215,7 +1220,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         remaining = Math.max(0, remaining - dt);
         destination.visible = remaining > 0;
         if (!reducedMotion) {
-          destination.scale.setScalar(1.12 + .35 * (1 - remaining / duration));
+          destination.scale.setScalar(confirmBase + confirmGrow * (1 - remaining / duration));
           destination.material.opacity = Math.min(1, remaining / .28);
         }
       },
@@ -3321,13 +3326,20 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       }
       state.target = target;
     } else {
-      let top = target?.ballChase ? pursuitSpeed : (target?.ballApproach || keys.has('Shift')) ? SPRINT_SPEED : keys.has('c') ? 1.25 : SPEED;
-      if (target?.guided && !keys.has('Shift') && !keys.has('c')) {
-        // Run the long stretches between districts, trot into the yard
-        // and walk the last steps. Use distance to the door, not each bend.
+      let top = target?.ballChase ? pursuitSpeed : (target?.ballApproach || target?.gallop || keys.has('Shift')) ? SPRINT_SPEED : keys.has('c') ? 1.25 : SPEED;
+      if (target && !target.ballChase && !target.ballApproach && !keys.has('Shift') && !keys.has('c')) {
         const d = Math.hypot(target.x - player.x, target.z - player.z);
-        const pace = 1.25 + (SPEED - 1.25)*smooth(.25,2,d) + (SPRINT_SPEED - SPEED)*smooth(5,15,d);
-        top = Math.min(pace, Math.max(.7, player.speed) + 18*dt);
+        if (target.gallop) {
+          // Double-click ground gallop: brisk launch straight into full zoomie run, easing near arrival.
+          const pace = 2.0 + (SPRINT_SPEED - 2.0) * smooth(.2, 1.05, d);
+          top = Math.min(pace, Math.max(2.6, player.speed) + 30 * dt);
+        } else {
+          // Guided routes run long stretches; single ground clicks accelerate smoothly into a trot.
+          const pace = target.guided
+            ? 1.25 + (SPEED - 1.25)*smooth(.25,2,d) + (SPRINT_SPEED - SPEED)*smooth(5,15,d)
+            : 1.35 + (SPEED - 1.35)*smooth(.25,1.45,d);
+          top = Math.min(pace, Math.max(.8, player.speed) + (target.guided ? 18 : 15)*dt);
+        }
       }
       const planted = (ax || az) && actor?.plantForDirection(Math.atan2(ax, -az), player, dt);
       if (planted) {
@@ -3376,11 +3388,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       state.target = target;
       if (arrivalYaw !== null) {
         const turn = angle(arrivalYaw - player.heading);
-        player.heading += turn * (1 - Math.exp(-12 * dt));
+        player.heading += turn * (1 - Math.exp(-10.5 * dt));
         if (Math.abs(turn) < .01) arrivalYaw = null;
       } else if (player.speed > 0.6) {
         const want = Math.atan2(player.vx, -player.vz);
-        player.heading += angle(want - player.heading) * (1 - Math.exp(-12 * dt));
+        player.heading += angle(want - player.heading) * (1 - Math.exp(-10.5 * dt));
       }
       player.idle = player.speed > 0.3 || !player.grounded ? 0 : player.idle + dt;
       player.sit += ((player.idle > 1.6 ? 1 : 0) - player.sit) * (1 - Math.exp(-8 * dt));
@@ -4246,6 +4258,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     press.lastX = event.clientX;
   });
   let unlockTimer = 0;
+  let lastGroundClick = { time: -Infinity, x: 0, y: 0 };
   function scheduleSoundUnlock(delayMs = 450) {
     if (unlockTimer || !Sound || Sound.isMuted() || Sound.isRunning()) return;
     unlockTimer = setTimeout(() => {
@@ -4259,13 +4272,17 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     const {dragged, orbit, surface} = press;
     suppressClick = dragged || orbit;
     endPress();
-    if (orbit || (dragged && !isMouse)) return;
+    if (orbit || (dragged && !isMouse)) {
+      lastGroundClick.time = -Infinity;
+      return;
+    }
     if (!dragged && !orbit && (surface === canvas || surface === active?.button)) {
       const hitEl = isMouse ? document.elementFromPoint(event.clientX, event.clientY) : surface;
       const overSurface = !isMouse || hitEl === canvas || hitEl?.closest('.mark') === active?.button;
       if (overSurface) {
         aimRay(event.clientX, event.clientY);
         if (pickActiveExhibit()) {
+          lastGroundClick.time = -Infinity;
           suppressClick = true;
           if (clock - perkAt < .22) return;
           barkTime = .34;
@@ -4279,6 +4296,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       if (!isMouse || hitEl === canvas || hitEl?.closest('.mark')) {
         aimRay(event.clientX, event.clientY);
         if (aimsAtBall()) {
+          lastGroundClick.time = -Infinity;
           suppressClick = true;
           Sound?.unlock();
           if (tossBall()) return;
@@ -4286,6 +4304,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
       }
     }
     if (surface !== canvas && !dragged) {
+      lastGroundClick.time = -Infinity;
       if (surface.matches('.mark')) {
         aimRay(event.clientX, event.clientY);
         const {sign} = pickStreet(surface);
@@ -4301,14 +4320,24 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     aimRay(event.clientX, event.clientY);
     const {sign, point} = pickStreet(null, dragged);
     if (sign) {
+      lastGroundClick.time = -Infinity;
       followSign(sign);
       if (!dragged) scheduleSoundUnlock(450);
       return;
     }
     if (point) {
+      const now = performance.now();
+      const gallop = !dragged && (now - lastGroundClick.time) < 380 &&
+        Math.hypot(event.clientX - lastGroundClick.x, event.clientY - lastGroundClick.y) < 44;
+      lastGroundClick = gallop || dragged ? { time: -Infinity, x: 0, y: 0 } : { time: now, x: event.clientX, y: event.clientY };
       setTarget(point.x, point.z);
+      if (target && gallop) {
+        target.gallop = true;
+        excitedUntil = Math.max(excitedUntil, clock + 1.8);
+        if (!reducedMotion && player.grounded) pawPuffs.burst(player.x, player.y, player.z, 4);
+      }
       focusOnArrive = null;
-      if (isMouse && target) walkFeedback.confirm(point);
+      if (isMouse && target) walkFeedback.confirm(point, gallop);
       if (!dragged && Math.hypot(point.x - player.x, point.z - player.z) > 2.5) scheduleSoundUnlock(450);
     }
   });
@@ -4339,6 +4368,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     wasWatchingPond = false;
     stepSoundAccum = 0;
     excitedUntil = 0;
+    lastGroundClick.time = -Infinity;
     sniffCheckAt = -1;
     activeSniff = null;
     sniffWindowUntil = 0;

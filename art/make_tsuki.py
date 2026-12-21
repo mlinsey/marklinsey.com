@@ -1086,11 +1086,11 @@ def pose_rig(P, stretch=None):
 # Ears, jowls, tail and jaw ride on damped springs driven by how their roots
 # accelerate. Gait clips are simulated at the speed the game usually plays them.
 SPRINGS = [  # bone, frequency (Hz), damping ratio, inertia gain, gravity gain, soft limits (degrees, fore-aft and sideways)
-    # Bat ears are stiff cartilage: upright with a crisp, subtle tremor on footfall.
-    ('ear.L', 6.2, .38, .32, .04, (7, 3)), ('ear.R', 6.0, .38, .32, .04, (7, 3)),
-    ('eartip.L', 7.2, .28, .65, .07, (12, 5)), ('eartip.R', 7.0, .28, .65, .07, (12, 5)),
-    ('jowl.L', 4.0, .28, 1.35, .45, (16, 10)), ('jowl.R', 3.8, .28, 1.35, .45, (16, 10)),
-    ('tail', 5.0, .30, .8, .20, (20, 20)), ('jaw', 6.0, .45, .4, .25, (6, 1)),
+    # Bat ears are firm cartilage with lively, expressive tremor on footfalls and head bobs.
+    ('ear.L', 5.8, .33, .46, .05, (10, 5)), ('ear.R', 5.6, .33, .46, .05, (10, 5)),
+    ('eartip.L', 6.8, .24, .88, .08, (16, 7)), ('eartip.R', 6.6, .24, .88, .08, (16, 7)),
+    ('jowl.L', 3.9, .24, 1.65, .52, (20, 12)), ('jowl.R', 3.7, .24, 1.65, .52, (20, 12)),
+    ('tail', 4.8, .25, 1.05, .22, (24, 24)), ('jaw', 5.6, .38, .55, .28, (9, 1.5)),
 ]
 GRAVITY = Vector((0, 0, -32.))
 
@@ -1183,25 +1183,26 @@ def bump(u):
 # ================================================================ gaits
 # Each paw is planted for `duty` of the cycle and slides back exactly one
 # stride per cycle, so it stays put while the game moves Tsuki forward.
-# French Bulldog locomotion (AKC four-tracking + heavy-front biomechanics):
-# - Front track is wider than rear track (broad chest tapering to narrow loins).
-# - Trot is a grounded, vigorous working jog (duty >= 0.50, no floaty suspension).
-# - Short, compact roach spine moves as a solid barrel rather than twisting like a hound.
+# French Bulldog locomotion (broad-chested four-tracking + expressive dog biomechanics):
+# - Front track is wider than rear track (broad chest tapering to trim loins).
+# - Walk has a relaxed, confident shoulder roll and supple spine sway.
+# - Trot is a springy, joyful working jog (duty >= 0.50, crisp paw pickup, elastic head bob).
+# - Run is an exuberant rotary Frenchie zoomie gallop with real spine gather/extension.
 GAITS = {
-    'walk': dict(stride=.58, duty=.68, lift=(.038, .032), fold=(26, 18), track=(.022, -.040),
+    'walk': dict(stride=.62, duty=.66, lift=(.064, .052), fold=(46, 32), track=(.022, -.038),
                  fall={'hind.L': 0., 'fore.L': .20, 'hind.R': .5, 'fore.R': .70}),
-    'trot': dict(stride=1.04, duty=.52, lift=(.056, .045), fold=(32, 22), track=(.024, -.042),
+    'trot': dict(stride=1.08, duty=.52, lift=(.064, .054), fold=(42, 30), track=(.024, -.040),
                  fall={'fore.L': 0., 'hind.R': .03, 'fore.R': .5, 'hind.L': .53}),
-    'run': dict(stride=1.44, duty=.36, lift=(.080, .064), fold=(46, 30), track=(.024, -.036),
-                fall={'hind.R': 0., 'hind.L': .05, 'fore.R': .44, 'fore.L': .50}),
+    'run': dict(stride=1.52, duty=.34, lift=(.124, .106), fold=(72, 50), track=(.024, -.034),
+                fall={'hind.R': 0., 'hind.L': .08, 'fore.R': .45, 'fore.L': .53}),
 }
 
 
 def impact_wave(phase):
-    """Asymmetric double-beat weight drop: quick settle after paw strike, brisk push-off."""
+    """Asymmetric double-beat weight drop: quick settle after paw strike, elastic push-off."""
     u = (phase * 2.) % 1.
-    # Dips sharply to -1 around u=0.22 (front-paw loading), rebounds to +1 around u=0.82.
-    return -math.sin(math.pi * smoothstep(0., .72, u)) + .45 * math.sin(math.tau * u)
+    # Dips sharply around u=0.22 (loading), springs upward around u=0.80 (push-off).
+    return -math.sin(math.pi * smoothstep(0., .72, u)) + .48 * math.sin(math.tau * u)
 
 
 def stance_end(front, toe):
@@ -1219,14 +1220,14 @@ def paw(gait, key, phase):
     reach = stride*duty/2
     lift = gait['lift'][0 if front else 1]
     fold = gait['fold'][0 if front else 1]
-    # Constant four-track width across stance & swing: broad front, narrower rear, zero slip.
+    # Constant four-track width during stance (zero slip); subtle outward clearance arc in swing.
     track = gait['track'][0 if front else 1]
-    heel_max = 22 if front else 18
-    toe_max = 22
+    heel_max = 26 if front else 22
+    toe_max = 26
     if phase < duty:
         s = phase/duty
-        heel = heel_max*smoothstep(.62, 1., s)**1.5
-        toe = toe_max*smoothstep(.84, 1., s)**1.5
+        heel = heel_max*smoothstep(.64, 1., s)**1.5
+        toe = toe_max*smoothstep(.85, 1., s)**1.5
         lifted = stance_end(front, toe)
         return {'dx': track, 'dy': -reach + 2*reach*s + lifted.y, 'dz': lifted.z, 'flex': heel, 'toe': toe}
     s = (phase-duty)/(1-duty)
@@ -1238,17 +1239,18 @@ def paw(gait, key, phase):
     drift = stride*(1-duty)
     h = (2*s**3-3*s*s+1, s**3-2*s*s+s, -2*s**3+3*s*s, s**3-s*s)
     along = h[0]*start.y + h[1]*drift + h[2]*end.y + h[3]*drift
-    flex = (heel_max + (fold-heel_max)*smoothstep(0., .38, s))*(1-smoothstep(.44, .92, s))
-    # The paw folds cleanly, then opens flat before contact.
-    toe = (toe_max + (.80*flex-toe_max)*smoothstep(0., .25, s) + 4*bump(smoothstep(.1, .6, s))
-           - 5*bump(smoothstep(.62, 1., s))**2)
-    mid = start.lerp(end, ease(s)) + Vector((0, 0, lift*bump(s**.88)**1.4))
+    flex = (heel_max + (fold-heel_max)*smoothstep(0., .35, s))*(1-smoothstep(.48, .92, s))
+    # The paw tucks cleanly on lift-off, then opens flat before contact.
+    toe = (toe_max + (.82*flex-toe_max)*smoothstep(0., .24, s) + 5*bump(smoothstep(.1, .6, s))
+           - 6*bump(smoothstep(.64, 1., s))**2)
+    mid = start.lerp(end, ease(s)) + Vector((0, 0, lift*bump(s**.85)**1.3))
     mid.y = along
     knuckle = mid - tilt(flex) @ mid0
     # Never scuff the ground mid-swing: keep the knuckle and the toe tips up.
     toe_vec = J['toe']-J['knuckle']
     knuckle.z = max(knuckle.z, 0., toe_vec.z-(tilt(toe) @ toe_vec).z)
-    return {'dx': track, 'dy': knuckle.y, 'dz': knuckle.z, 'flex': flex, 'toe': toe}
+    swing_out = (.014 if front else .012) * bump(s)
+    return {'dx': track + swing_out, 'dy': knuckle.y, 'dz': knuckle.z, 'flex': flex, 'toe': toe}
 
 
 def gait_pose(name, t):
@@ -1258,49 +1260,63 @@ def gait_pose(name, t):
         for k, v in paw(g, key, (t-fall) % 1.).items():
             P[key+'.'+k] = v
     reach_f = g['stride']*g['duty']/2
+    scap_gain = {'walk': -15., 'trot': -18., 'run': -22.}[name]
     for s in 'LR':
-        # Broad Frenchie shoulders drive forward with each front stride.
-        P['scapula.'+s+'.swing'] = -11*P['fore.'+s+'.dy']/reach_f
-        P['scapula.'+s+'.lift'] = .35*P['fore.'+s+'.dz']*.1
+        # Broad Frenchie shoulders swing smoothly with each forestride and rise slightly under load.
+        dy_n = P['fore.'+s+'.dy']/reach_f
+        loaded = max(0., 1. - P['fore.'+s+'.dz']/.015) * (1. - .5*abs(dy_n))
+        P['scapula.'+s+'.swing'] = scap_gain*dy_n
+        P['scapula.'+s+'.lift'] = .012*loaded + .035*P['fore.'+s+'.dz']
     w = math.tau
     lf, lh = g['fall']['fore.L'], g['fall']['hind.L']
     lf_mid = lf + g['duty']/2
     lh_mid = lh + g['duty']/2
     if name == 'walk':
-        # Upright, broad-chested bulldog walk: whole compact barrel rolls over the planted side.
+        # Supple, confident bulldog stroll: rhythmic barrel roll, hip-to-shoulder S-sway, soft head nod.
         bob = impact_wave(t - lf)
-        P.update({'body.z': -.024 + .009*bob, 'body.x': .024*math.cos(w*(t-lf_mid)),
-                  'body.roll': 4.4*math.cos(w*(t-lf_mid)), 'body.pitch': -1.4 + .9*bob,
-                  'chest.roll': 2.0*math.cos(w*(t-lf_mid)), 'pelvis.roll': 1.8*math.cos(w*(t-lh_mid)),
-                  'chest.yaw': 2.4*math.sin(w*(t-lf_mid)), 'pelvis.yaw': -5.6*math.sin(w*(t-lh_mid)),
-                  'pelvis.pitch': 2.2,
-                  'neck.pitch': 3.5 + 1.8*bob, 'head.pitch': -1.2 + 2.0*impact_wave(t - lf - .06),
-                  'head.roll': -3.4*math.cos(w*(t-lf_mid)), 'head.yaw': -2.0*math.sin(w*(t-lf_mid)),
-                  'tail.yaw': 14*math.sin(w*(t-lh_mid)), 'tail.pitch': -4})
+        head_bob = impact_wave(t - lf - .08)
+        P.update({'body.z': -.030 + .015*bob, 'body.x': .028*math.cos(w*(t-lf_mid)),
+                  'body.roll': 6.0*math.cos(w*(t-lf_mid)), 'body.pitch': -1.4 + 2.0*bob,
+                  'chest.roll': 2.8*math.cos(w*(t-lf_mid)), 'pelvis.roll': 2.6*math.cos(w*(t-lh_mid)),
+                  'chest.pitch': 1.8*bob, 'pelvis.pitch': 2.4 - 2.0*impact_wave(t - lh),
+                  'chest.yaw': 4.4*math.sin(w*(t-lf_mid)), 'pelvis.yaw': -8.4*math.sin(w*(t-lh_mid)),
+                  'neck.pitch': 4.2 + 3.4*bob, 'head.pitch': -1.8 + 4.0*head_bob,
+                  'head.roll': -4.6*math.cos(w*(t-lf_mid)), 'head.yaw': -2.8*math.sin(w*(t-lf_mid)),
+                  'tail.yaw': 20*math.sin(w*(t-lh_mid)), 'tail.pitch': -4 + 3.5*bob, 'jaw.open': 1.5})
     elif name == 'trot':
-        # Grounded, vigorous Frenchie four-track trot: upright legs, solid barrel roll, heavy front-end bob.
+        # Springy, joyful Frenchie working trot: elastic double-beat bounce, lively spine & happy head bob.
         bob = impact_wave(t - lf)
-        head_bob = impact_wave(t - lf - .07)
-        P.update({'body.z': -.043 + .013*bob, 'body.x': .016*math.cos(w*(t-lf_mid)),
-                  'body.roll': 3.2*math.cos(w*(t-lf_mid)), 'body.pitch': -1.6 + 1.5*bob,
-                  'chest.roll': 1.6*math.cos(w*(t-lf_mid)), 'pelvis.roll': 1.2*math.cos(w*(t-lf_mid-.06)),
-                  'chest.yaw': 2.2*math.sin(w*(t-lf_mid)), 'pelvis.yaw': 5.4*math.sin(w*(t-lf_mid-.04)),
-                  'pelvis.pitch': 2.6,
-                  'neck.pitch': 4.0 + 2.2*bob, 'head.pitch': -1.4 + 2.8*head_bob,
-                  'head.roll': -2.6*math.cos(w*(t-lf_mid)),
-                  'tail.yaw': 11*math.sin(w*(t-.1)), 'tail.pitch': -6, 'jaw.open': 3.})
+        chest_bob = impact_wave(t - lf - .04)
+        head_bob = impact_wave(t - lf - .09)
+        P.update({'body.z': -.050 + .022*bob, 'body.x': .022*math.cos(w*(t-lf_mid)),
+                  'body.roll': 4.8*math.cos(w*(t-lf_mid)), 'body.pitch': -1.6 + 3.0*bob,
+                  'chest.roll': 2.4*math.cos(w*(t-lf_mid)), 'pelvis.roll': 2.0*math.cos(w*(t-lf_mid-.06)),
+                  'chest.pitch': -1.2 + 2.8*chest_bob, 'pelvis.pitch': 3.0 - 3.0*impact_wave(t - lf - .07),
+                  'chest.yaw': 4.0*math.sin(w*(t-lf_mid)), 'pelvis.yaw': 8.2*math.sin(w*(t-lf_mid-.04)),
+                  'neck.pitch': 5.2 + 4.4*bob, 'head.pitch': -2.2 + 5.2*head_bob,
+                  'head.roll': -3.8*math.cos(w*(t-lf_mid)), 'head.yaw': -2.0*math.sin(w*(t-lf_mid)),
+                  'ear.L.pitch': -2. + 3.2*head_bob, 'ear.R.pitch': -2. + 3.2*impact_wave(t - lf - .11),
+                  'tail.yaw': 18*math.sin(w*(t-.1)), 'tail.pitch': -7 + 4.5*bob, 'jaw.open': 5. + 2.2*bob})
     else:
-        # Low, punchy Frenchie bunny-hop zoomie: strong spine gather/extend, low flight, heavy front landing.
-        curl = math.cos(w*(t-.92))
-        pitch = 6.5*math.sin(w*(t-.62))
-        P.update({'body.z': -.055 + .022*math.cos(w*(t-.86)), 'body.x': .012*math.sin(w*(t-.45)),
-                  'body.pitch': -1.0 + pitch, 'pelvis.pitch': 12*curl + 2.5, 'chest.pitch': -7.5*curl,
-                  'body.roll': 2.0*math.sin(w*(t-.45)),
-                  'chest.roll': 1.5*math.sin(w*(t-.45)), 'pelvis.roll': 1.2*math.sin(w*(t-.10)),
-                  'pelvis.yaw': 4.0*math.sin(w*(t-.05)),
-                  'neck.pitch': 3.0 - .35*pitch + 4.5*math.cos(w*(t-.3)), 'head.pitch': -1.5 - .25*pitch + 2.0*math.cos(w*(t-.36)),
-                  'ear.L.pitch': -3 + 2*curl, 'ear.R.pitch': -3 + 2*curl,
-                  'tail.pitch': -10+6*curl, 'jaw.open': 6.})
+        # Exuberant Frenchie zoomie gallop: true gather/extend spine wave, pitched landing & vault.
+        # Hind strikes at 0.00..0.08; fore strikes at 0.45..0.53; gathered suspension ~0.87..1.00.
+        curl = math.cos(w*(t-.90))             # +1 gathered (hips tucked), -1 extended (t~0.40)
+        pitch_wave = math.sin(w*(t-.65))       # +1 nose-up at gathered vault/hind strike; -1 nose-down into fore strike
+        stride_z = -.056 + .028*math.cos(w*(t-.88))
+        P.update({'body.z': stride_z, 'body.x': .018*math.sin(w*(t-.45)),
+                  'body.pitch': -1.0 + 9.5*pitch_wave,
+                  'pelvis.pitch': 15.5*curl + 3.0,
+                  'chest.pitch': -9.5*curl - 1.0,
+                  'body.roll': 3.4*math.sin(w*(t-.45)),
+                  'chest.roll': 2.2*math.sin(w*(t-.45)), 'pelvis.roll': 2.0*math.sin(w*(t-.08)),
+                  'chest.yaw': 3.2*math.sin(w*(t-.48)), 'pelvis.yaw': 6.5*math.sin(w*(t-.06)),
+                  'neck.pitch': 4.5 - .45*9.5*pitch_wave + 5.0*math.cos(w*(t-.28)),
+                  'head.pitch': -2.0 - .30*9.5*pitch_wave + 3.5*math.cos(w*(t-.36)),
+                  'head.roll': -2.6*math.sin(w*(t-.45)),
+                  'ear.L.pitch': -6. + 4.0*curl, 'ear.R.pitch': -6. + 4.0*curl,
+                  'ear.L.roll': -5. - 2.5*curl, 'ear.R.roll': 5. + 2.5*curl,
+                  'tail.pitch': -13. + 10.*curl, 'tail.yaw': 14.*math.sin(w*(t-.15)),
+                  'jaw.open': 8.5 + 3.5*curl})
     return P
 
 
@@ -1385,119 +1401,148 @@ SIT = fold_haunches(SIT)
 
 
 def clip_idle(f, n):
+    # Calm, grounded living breath & subtle weight shift (non-repetitive looking,
+    # head tilts and ear radar are layered organically at runtime in tsuki-actor.js).
     t = f/n
     w = math.tau
-    look = keyed([(0, {}), (14, {'h': 8, 'r': 3}), (30, {'h': -6, 'r': -2}), (48, {})], f)
-    P = {'body.z': .003*math.sin(2*w*t), 'chest.pitch': .8*math.sin(2*w*t), 'body.x': .007*math.sin(w*t),
-         'body.roll': 1.1*math.sin(w*t), 'pelvis.roll': -.6*math.sin(w*t),
-         'neck.yaw': .4*look.get('h', 0), 'head.yaw': .6*look.get('h', 0), 'head.roll': look.get('r', 0),
-         'head.pitch': 1.5*math.sin(w*t+.6), 'tail.yaw': 7*math.sin(2*w*t), 'jaw.open': 1.5+1.5*math.sin(2*w*t)}
-    twitch = bump(max(0., min(1., (f-20)/5)))
-    P['eartip.L.roll'] = 14*twitch
-    P['ear.L.yaw'] = 5*twitch
+    breath = math.sin(2*w*t)
+    sway = math.sin(w*t)
+    P = {'body.z': -.003 + .005*breath, 'chest.pitch': 1.6*breath, 'pelvis.pitch': -.7*breath,
+         'body.x': .009*sway, 'body.roll': 1.4*sway, 'pelvis.roll': -.9*sway,
+         'neck.pitch': 1.2*math.sin(2*w*t - .45), 'head.pitch': 1.4*math.sin(2*w*t - .85),
+         'head.roll': -.9*sway,
+         'tail.yaw': 8*math.sin(2*w*t + .3), 'tail.pitch': 1.5*breath,
+         'jaw.open': 1.2 + 1.2*breath}
     return P
 
 
 def clip_brake(f, n):
-    braced = {'fore.L.dy': -.07, 'fore.R.dy': -.05, 'hind.L.dy': .03, 'hind.R.dy': .04}
+    braced = {'fore.L.dy': -.085, 'fore.R.dy': -.065, 'hind.L.dy': .035, 'hind.R.dy': .045}
 
     def pose(**extra):
         P = dict(braced)
         P.update({k.replace('_', '.'): v for k, v in extra.items()})
         return P
-    keys = [(0, pose(body_y=.02, body_z=-.03, body_pitch=3, head_pitch=-4, ear_L_pitch=-12, ear_R_pitch=-12)),
-            (5, pose(body_y=.045, body_z=-.05, body_pitch=5, pelvis_pitch=4, chest_pitch=2, neck_pitch=-6,
-                     head_pitch=-9, ear_L_pitch=-16, ear_R_pitch=-16)),
-            (11, pose(body_y=-.005, body_z=-.012, head_pitch=4, ear_L_pitch=6, ear_R_pitch=6)),
-            (14, pose(fore_L_dy=-.04, fore_L_dz=.045, fore_L_flex=50, body_z=-.015)),
-            (17, pose(fore_L_dy=0, fore_R_dy=-.03, fore_R_dz=.04, fore_R_flex=45, body_z=-.01)),
-            (20, pose(fore_L_dy=0, fore_R_dy=0, body_z=-.008)),
-            (22, pose(fore_L_dy=0, fore_R_dy=0, hind_L_dy=.015, hind_L_dz=.03, hind_L_flex=25)),
+    keys = [(0, pose(body_y=.025, body_z=-.035, body_pitch=5, chest_pitch=2, head_pitch=-5,
+                     ear_L_pitch=-10, ear_R_pitch=-10)),
+            (5, pose(body_y=.055, body_z=-.062, body_pitch=9, pelvis_pitch=7, chest_pitch=3, neck_pitch=-7,
+                     head_pitch=-11, ear_L_pitch=-16, ear_R_pitch=-16, tail_pitch=8)),
+            (11, pose(body_y=-.008, body_z=-.010, body_pitch=-1, head_pitch=5, ear_L_pitch=6, ear_R_pitch=6)),
+            (14, pose(fore_L_dy=-.045, fore_L_dz=.055, fore_L_flex=58, body_z=-.018, body_roll=-2.5)),
+            (17, pose(fore_L_dy=0, fore_R_dy=-.035, fore_R_dz=.050, fore_R_flex=52, body_z=-.012, body_roll=2.5)),
+            (20, pose(fore_L_dy=0, fore_R_dy=0, body_z=-.010)),
+            (22, pose(fore_L_dy=0, fore_R_dy=0, hind_L_dy=.018, hind_L_dz=.040, hind_L_flex=32, body_roll=-1.5)),
             (24, pose(fore_L_dy=0, fore_R_dy=0, hind_L_dy=0)),
-            (26, pose(fore_L_dy=0, fore_R_dy=0, hind_L_dy=0, hind_R_dy=.02, hind_R_dz=.03, hind_R_flex=25)),
+            (26, pose(fore_L_dy=0, fore_R_dy=0, hind_L_dy=0, hind_R_dy=.022, hind_R_dz=.040, hind_R_flex=32, body_roll=1.5)),
             (n, {})]
     return keyed(keys, f)
 
 
 def clip_turn(f, n):
-    # Symmetric gather: the forehand lightens and pivots while the haunches stay planted.
+    # Springy symmetric pivot gather: light forepaw hop & quick alternating step
+    # (directional head-lead and spine C-curve are layered in tsuki-actor.js).
     keys = [(0, {}),
-            (3, {'body.z': -.03, 'body.y': .02, 'body.pitch': 3, 'fore.L.dz': .05, 'fore.R.dz': .035,
-                 'fore.L.flex': 55, 'fore.R.flex': 40, 'head.pitch': 4, 'ear.L.pitch': 8, 'ear.R.pitch': 8}),
-            (7, {'body.z': -.02, 'fore.L.dz': .02, 'fore.R.dz': .045, 'fore.L.flex': 25, 'fore.R.flex': 55,
-                 'head.pitch': 2}),
+            (2, {'body.z': -.042, 'body.y': .022, 'body.pitch': 5, 'chest.pitch': 2, 'neck.pitch': 4,
+                 'head.pitch': 5, 'ear.L.pitch': 7, 'ear.R.pitch': 7}),
+            (4, {'body.z': -.012, 'body.y': .012, 'body.pitch': 6, 'fore.L.dz': .075, 'fore.R.dz': .050,
+                 'fore.L.flex': 68, 'fore.R.flex': 48, 'hind.L.dz': .025, 'hind.L.flex': 22,
+                 'head.pitch': 4, 'ear.L.pitch': 10, 'ear.R.pitch': 10}),
+            (7, {'body.z': -.024, 'fore.L.dz': .022, 'fore.R.dz': .065, 'fore.L.flex': 28, 'fore.R.flex': 65,
+                 'hind.R.dz': .030, 'hind.R.flex': 26, 'head.pitch': 2}),
             (n, {})]
     return keyed(keys, f)
 
 
 def clip_sit(f, n):
-    tuck = {'body.y': .025, 'head.pitch': 4, 'tail.pitch': 10}
-    halfway = mix(STAND, SIT, .55)
-    halfway.update({'hind.L.dz': halfway['hind.L.dz']+.02, 'hind.R.dz': halfway['hind.R.dz']+.02})
-    settle = dict(SIT); settle['body.z'] = SIT['body.z'] - .008; settle['head.pitch'] = SIT['head.pitch'] - 4
-    return keyed([(0, STAND), (5, tuck), (13, halfway), (21, settle), (26, SIT), (n, SIT)], f)
+    tuck = {'body.y': .030, 'body.z': -.018, 'body.pitch': 6, 'head.pitch': 5, 'tail.pitch': 10,
+            'hind.L.dz': .035, 'hind.L.flex': 24, 'hind.R.dz': .020}
+    halfway = mix(STAND, SIT, .56)
+    halfway.update({'hind.L.dz': halfway['hind.L.dz']+.025, 'hind.R.dz': halfway['hind.R.dz']+.032,
+                    'body.roll': -2.0})
+    settle = dict(SIT)
+    settle['body.z'] = SIT['body.z'] - .012
+    settle['chest.pitch'] = SIT['chest.pitch'] - 3
+    settle['head.pitch'] = SIT['head.pitch'] - 6
+    settle['ear.L.pitch'] = -8
+    settle['ear.R.pitch'] = -8
+    return keyed([(0, STAND), (5, tuck), (13, halfway), (21, settle), (27, SIT), (n, SIT)], f)
 
 
 def clip_rise(f, n):
-    lean = mix(SIT, STAND, .6)
-    lean.update({'body.y': lean['body.y']-.02, 'head.pitch': 3,
-                 'hind.L.dz': lean['hind.L.dz']+.03, 'hind.R.dz': lean['hind.R.dz']+.03})
-    return keyed([(0, SIT), (5, lean), (n, STAND)], f)
+    dip = dict(SIT)
+    dip['body.y'] = SIT['body.y'] - .025
+    dip['body.z'] = SIT['body.z'] - .010
+    dip['chest.pitch'] = SIT['chest.pitch'] - 4
+    dip['head.pitch'] = SIT['head.pitch'] + 6
+    lean = mix(SIT, STAND, .62)
+    lean.update({'body.y': lean['body.y']-.025, 'head.pitch': 5, 'ear.L.pitch': 6, 'ear.R.pitch': 6,
+                 'hind.L.dz': lean['hind.L.dz']+.040, 'hind.R.dz': lean['hind.R.dz']+.040})
+    return keyed([(0, SIT), (2, dip), (6, lean), (n, STAND)], f)
 
 
 def clip_jump(f, n):
-    push = {'body.z': .01, 'body.pitch': 12, 'hind.L.dy': .035, 'hind.R.dy': .04, 'hind.L.flex': 30,
-            'hind.R.flex': 30, 'hind.L.toe': 30, 'hind.R.toe': 30, 'hind.L.dz': .05, 'hind.R.dz': .05,
-            'fore.L.dz': .09, 'fore.R.dz': .08, 'fore.L.flex': 90, 'fore.R.flex': 85, 'fore.L.dy': -.02,
-            'head.pitch': 4}
-    tuck = {'body.z': .04, 'body.pitch': 2, 'pelvis.pitch': 6, 'chest.pitch': -3,
-            'fore.L.dz': .16, 'fore.R.dz': .15, 'fore.L.flex': 110, 'fore.R.flex': 105, 'fore.L.dy': .02,
-            'hind.L.dz': .13, 'hind.R.dz': .12, 'hind.L.flex': 55, 'hind.R.flex': 52, 'hind.L.dy': -.04,
-            'hind.R.dy': -.03, 'hind.L.toe': 15, 'hind.R.toe': 15, 'head.pitch': 6, 'tail.pitch': -10}
-    reach = {'body.z': .0, 'body.pitch': -6, 'fore.L.dy': -.045, 'fore.R.dy': -.035, 'fore.L.dz': .03,
-             'fore.R.dz': .035, 'fore.L.flex': 8, 'fore.R.flex': 10, 'fore.L.toe': -8, 'fore.R.toe': -8,
-             'hind.L.dz': .09, 'hind.R.dz': .085, 'hind.L.flex': 30, 'hind.R.flex': 28, 'head.pitch': 4,
-             'neck.pitch': -3}
+    push = {'body.z': .015, 'body.pitch': 16, 'pelvis.pitch': -6, 'chest.pitch': 4,
+            'hind.L.dy': .035, 'hind.R.dy': .04, 'hind.L.flex': 34, 'hind.R.flex': 34,
+            'hind.L.toe': 32, 'hind.R.toe': 32, 'hind.L.dz': .055, 'hind.R.dz': .055,
+            'fore.L.dz': .11, 'fore.R.dz': .10, 'fore.L.flex': 95, 'fore.R.flex': 90, 'fore.L.dy': -.02,
+            'head.pitch': 6, 'ear.L.pitch': -6, 'ear.R.pitch': -6}
+    tuck = {'body.z': .055, 'body.pitch': 4, 'pelvis.pitch': 11, 'chest.pitch': -5,
+            'fore.L.dz': .18, 'fore.R.dz': .17, 'fore.L.flex': 115, 'fore.R.flex': 110, 'fore.L.dy': .02,
+            'hind.L.dz': .15, 'hind.R.dz': .14, 'hind.L.flex': 62, 'hind.R.flex': 58, 'hind.L.dy': -.045,
+            'hind.R.dy': -.035, 'hind.L.toe': 18, 'hind.R.toe': 18, 'head.pitch': 7,
+            'ear.L.pitch': -10, 'ear.R.pitch': -10, 'tail.pitch': -14}
+    reach = {'body.z': .0, 'body.pitch': -8, 'pelvis.pitch': -4,
+             'fore.L.dy': -.050, 'fore.R.dy': -.040, 'fore.L.dz': .032, 'fore.R.dz': .038,
+             'fore.L.flex': 8, 'fore.R.flex': 10, 'fore.L.toe': -8, 'fore.R.toe': -8,
+             'hind.L.dz': .10, 'hind.R.dz': .095, 'hind.L.flex': 34, 'hind.R.flex': 32, 'head.pitch': 5,
+             'neck.pitch': -4}
     return keyed([(0, STAND), (2, push), (7, tuck), (13, reach), (n, reach)], f)
 
 
 def clip_land(f, n):
-    touch = {'body.z': .015, 'body.pitch': -6, 'fore.L.dy': -.06, 'fore.R.dy': -.05, 'hind.L.dz': .06,
-             'hind.R.dz': .055, 'hind.L.flex': 20, 'hind.R.flex': 20, 'head.pitch': 3}
-    squash = {'body.z': -.075, 'body.pitch': -3, 'body.y': -.01, 'chest.pitch': -3, 'neck.pitch': -5,
-              'head.pitch': -9, 'fore.L.dy': -.06, 'fore.R.dy': -.05,
-              'ear.L.pitch': -10, 'ear.R.pitch': -10, 'tail.pitch': 6}
-    rebound = {'body.z': -.008, 'body.pitch': 1, 'fore.L.dy': -.06, 'fore.R.dy': -.05, 'head.pitch': 4}
-    step = {'body.z': -.012, 'fore.L.dy': -.03, 'fore.L.dz': .035, 'fore.L.flex': 40, 'fore.R.dy': -.05}
-    other = {'body.z': -.006, 'fore.R.dy': -.025, 'fore.R.dz': .03, 'fore.R.flex': 35}
+    touch = {'body.z': .015, 'body.pitch': -7, 'fore.L.dy': -.06, 'fore.R.dy': -.05, 'hind.L.dz': .065,
+             'hind.R.dz': .060, 'hind.L.flex': 22, 'hind.R.flex': 22, 'head.pitch': 4}
+    squash = {'body.z': -.086, 'body.pitch': -4, 'body.y': -.015, 'chest.pitch': -5, 'pelvis.pitch': 5,
+              'neck.pitch': -7, 'head.pitch': -12, 'fore.L.dy': -.06, 'fore.R.dy': -.05,
+              'ear.L.pitch': -14, 'ear.R.pitch': -14, 'tail.pitch': 10}
+    rebound = {'body.z': -.008, 'body.pitch': 1.5, 'chest.pitch': 2, 'fore.L.dy': -.06, 'fore.R.dy': -.05,
+               'head.pitch': 6, 'ear.L.pitch': 5, 'ear.R.pitch': 5}
+    step = {'body.z': -.014, 'fore.L.dy': -.03, 'fore.L.dz': .048, 'fore.L.flex': 48, 'fore.R.dy': -.05, 'body.roll': -2}
+    other = {'body.z': -.008, 'fore.R.dy': -.025, 'fore.R.dz': .042, 'fore.R.flex': 42, 'body.roll': 2}
     return keyed([(0, touch), (3, squash), (8, rebound), (12, step), (16, other), (n, {})], f)
 
 
 def clip_sniff(f, n):
     low = SNIFF_LOW
-    sweep = keyed([(0, {}), (14, {'y': -6}), (26, {'y': 7}), (36, {'y': -3}), (48, {})], f).get('y', 0)
-    P = keyed([(0, STAND), (11, low), (36, low), (46, STAND), (n, STAND)], f)
-    snuffle = bump(max(0., min(1., (f-11)/25)))
-    P['head.pitch'] += 3*math.sin(f*math.tau/6)*snuffle
-    P['head.yaw'] = P.get('head.yaw', 0) + sweep*snuffle
-    P['neck.yaw'] = P.get('neck.yaw', 0) + .5*sweep*snuffle
-    P['jaw.open'] = 2*snuffle*(1+math.sin(f*math.tau/6))
-    P['tail.yaw'] = 10*math.sin(f*math.tau/8)*snuffle
+    sweep = keyed([(0, {}), (13, {'y': -9, 'r': -3}), (25, {'y': 10, 'r': 3.5}),
+                   (35, {'y': -5, 'r': -2}), (48, {})], f)
+    P = keyed([(0, STAND), (10, low), (36, low), (46, STAND), (n, STAND)], f)
+    snuffle = bump(max(0., min(1., (f-10)/26)))
+    P['head.pitch'] += 4.2*math.sin(f*math.tau/5.5)*snuffle
+    P['head.yaw'] = P.get('head.yaw', 0) + sweep.get('y', 0)*snuffle
+    P['neck.yaw'] = P.get('neck.yaw', 0) + .55*sweep.get('y', 0)*snuffle
+    P['body.roll'] = P.get('body.roll', 0) + sweep.get('r', 0)*snuffle
+    P['jaw.open'] = 2.5*snuffle*(1+math.sin(f*math.tau/5.5))
+    P['tail.yaw'] = 18*math.sin(f*math.tau/6.5)*snuffle
+    P['tail.pitch'] = P.get('tail.pitch', 0) - 4*snuffle
     return P
 
 
 def clip_discover(f, n):
-    perk = {'neck.pitch': 7, 'head.pitch': 6, 'ear.L.pitch': -9, 'ear.R.pitch': -9, 'body.y': -.01}
-    tilt_head = dict(perk, **{'head.roll': 16, 'head.yaw': 4, 'ear.L.roll': -4, 'ear.R.roll': -4})
-    paw_up = dict(tilt_head, **{'fore.R.dz': .10, 'fore.R.dy': -.03, 'fore.R.flex': 85, 'body.x': .015,
-                                'body.roll': 2, 'scapula.R.swing': 6})
-    bow = {'body.z': -.07, 'body.y': .05, 'body.pitch': -11, 'chest.pitch': -4, 'neck.pitch': 8, 'head.pitch': 14,
-           'scapula.L.swing': 8, 'scapula.R.swing': 8,
-           'ear.L.pitch': -6, 'ear.R.pitch': -6, 'jaw.open': 8, 'tail.pitch': -12}
-    bounce = {'body.z': .01, 'head.roll': -10, 'head.pitch': 4, 'jaw.open': 4, 'ear.L.pitch': -5, 'ear.R.pitch': -5}
+    perk = {'neck.pitch': 9, 'head.pitch': 8, 'ear.L.pitch': -9, 'ear.R.pitch': -9, 'body.y': -.012}
+    tilt_head = dict(perk, **{'head.roll': 17, 'head.yaw': 5, 'ear.L.roll': -2, 'ear.R.roll': -2})
+    paw_up = dict(tilt_head, **{'fore.R.dz': .120, 'fore.R.dy': -.035, 'fore.R.flex': 90, 'body.x': .020,
+                                'body.roll': 3.0, 'scapula.R.swing': 8})
+    bow = {'body.z': -.092, 'body.y': .052, 'body.pitch': -14, 'pelvis.pitch': -7, 'chest.pitch': -6,
+           'neck.pitch': 11, 'head.pitch': 18,
+           'scapula.L.swing': 10, 'scapula.R.swing': 10,
+           'ear.L.pitch': -5, 'ear.R.pitch': -5, 'jaw.open': 10, 'tail.pitch': -16}
+    bounce = {'body.z': .002, 'body.pitch': 1.5, 'head.roll': -12, 'head.pitch': 5, 'jaw.open': 5,
+              'ear.L.pitch': -4, 'ear.R.pitch': -4}
     P = keyed([(0, STAND), (5, perk), (10, tilt_head), (16, paw_up), (22, tilt_head), (29, bow),
                (34, bow), (40, bounce), (n, STAND)], f)
-    P['tail.yaw'] = 16*math.sin(f*math.tau/5)*bump(max(0., min(1., (f-8)/38)))
+    P['tail.yaw'] = 24*math.sin(f*math.tau/4.5)*bump(max(0., min(1., (f-7)/39)))
+    P['pelvis.yaw'] = 6*math.sin(f*math.tau/4.5)*bump(max(0., min(1., (f-22)/22)))
     return P
 
 
@@ -1583,15 +1628,160 @@ for gait, settings in GAITS.items():
 dog["clip_names"] = ",".join(name for name, *_ in CLIPS)
 
 # ================================================================ save and export
+def optimize_glb(path):
+    """Quantize mesh attributes (KHR_mesh_quantization) to match the compact web GLB."""
+    import json
+    import struct
+    with open(path, 'rb') as fh:
+        raw = fh.read()
+    jlen = struct.unpack_from('<I', raw, 12)[0]
+    g = json.loads(raw[20:20 + jlen])
+    blob = raw[28 + jlen:]
+    comp_dt = {5120: '<i1', 5121: '<u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}
+    comp_w = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
+
+    def read_acc(idx):
+        a = g['accessors'][idx]
+        bv = g['bufferViews'][a['bufferView']]
+        dt = np.dtype(comp_dt[a['componentType']])
+        w = comp_w[a['type']]
+        start = bv.get('byteOffset', 0) + a.get('byteOffset', 0)
+        stride = bv.get('byteStride', 0) or dt.itemsize * w
+        rows = np.frombuffer(blob, np.uint8, a['count'] * stride, start).reshape(a['count'], stride)
+        arr = rows[:, :dt.itemsize * w].copy().view(dt).reshape(a['count'], w)
+        if a.get('normalized'):
+            arr = arr.astype(np.float64) / np.iinfo(dt).max
+        else:
+            arr = arr.astype(np.float64)
+        return arr
+
+    # Map each bufferView index to replacement raw bytes if quantized.
+    bv_bytes = [blob[bv.get('byteOffset', 0):bv.get('byteOffset', 0) + bv['byteLength']] for bv in g['bufferViews']]
+    used_quant = False
+    used_tex_xform = False
+    # Check if any accessor shares a bufferView with another accessor before rewriting.
+    bv_refs = {}
+    for ai, a in enumerate(g['accessors']):
+        if 'bufferView' in a:
+            bv_refs.setdefault(a['bufferView'], []).append(ai)
+
+    # Track UV scale per material so KHR_texture_transform stays consistent across primitives.
+    mat_uv_scale = {}
+    for mesh in g.get('meshes', []):
+        for prim in mesh.get('primitives', []):
+            attrs = prim.get('attributes', {})
+            mi = prim.get('material')
+            for sem, ai in attrs.items():
+                a = g['accessors'][ai]
+                bvi = a.get('bufferView')
+                if bvi is None or len(bv_refs.get(bvi, [])) != 1:
+                    continue
+                if sem == 'NORMAL' and a['componentType'] == 5126:
+                    v = read_acc(ai)
+                    q = np.clip(np.round(v * 127.0), -127, 127).astype('<i1')
+                    bv_bytes[bvi] = q.tobytes()
+                    a['componentType'], a['normalized'] = 5120, True
+                    a.pop('min', None); a.pop('max', None)
+                    g['bufferViews'][bvi].pop('byteStride', None)
+                    used_quant = True
+                elif sem == 'COLOR_0' and a['componentType'] in (5126, 5123) and a['type'] == 'VEC3':
+                    v = read_acc(ai)
+                    q = np.clip(np.round(v * 255.0), 0, 255).astype('<u1')
+                    bv_bytes[bvi] = q.tobytes()
+                    a['componentType'], a['normalized'] = 5121, True
+                    a.pop('min', None); a.pop('max', None)
+                    g['bufferViews'][bvi].pop('byteStride', None)
+                    used_quant = True
+                elif sem == 'WEIGHTS_0' and a['componentType'] == 5126 and a['type'] == 'VEC4':
+                    v = np.clip(read_acc(ai), 0.0, 1.0)
+                    s = np.maximum(v.sum(axis=1, keepdims=True), 1e-8)
+                    v = v / s * 255.0
+                    q = np.floor(v).astype(np.int32)
+                    rem = 255 - q.sum(axis=1)
+                    frac = v - q
+                    order = np.argsort(-frac, axis=1)
+                    for r in range(len(q)):
+                        for k in range(int(rem[r])):
+                            q[r, order[r, k]] += 1
+                    bv_bytes[bvi] = np.clip(q, 0, 255).astype('<u1').tobytes()
+                    a['componentType'], a['normalized'] = 5121, True
+                    a.pop('min', None); a.pop('max', None)
+                    g['bufferViews'][bvi].pop('byteStride', None)
+                    used_quant = True
+                elif sem == 'TEXCOORD_0' and a['componentType'] == 5126 and a['type'] == 'VEC2':
+                    v = read_acc(ai)
+                    lo, hi = float(v.min()), float(v.max())
+                    if lo >= 0.0 and hi <= 1.0:
+                        q = np.clip(np.round(v * 65535.0), 0, 65535).astype('<u2')
+                        bv_bytes[bvi] = q.tobytes()
+                        a['componentType'], a['normalized'] = 5123, True
+                        a.pop('min', None); a.pop('max', None)
+                        g['bufferViews'][bvi].pop('byteStride', None)
+                        used_quant = True
+                    elif mi is not None and max(abs(lo), abs(hi)) <= 4.0:
+                        scale = 4.0
+                        if mi in mat_uv_scale and mat_uv_scale[mi] != scale:
+                            continue
+                        mat_uv_scale[mi] = scale
+                        q = np.clip(np.round((v / scale) * 32767.0), -32767, 32767).astype('<i2')
+                        bv_bytes[bvi] = q.tobytes()
+                        a['componentType'], a['normalized'] = 5122, True
+                        a.pop('min', None); a.pop('max', None)
+                        g['bufferViews'][bvi].pop('byteStride', None)
+                        used_quant = True
+                        used_tex_xform = True
+
+    for mi, scale in mat_uv_scale.items():
+        pbr = g['materials'][mi].get('pbrMetallicRoughness', {})
+        bct = pbr.get('baseColorTexture')
+        if bct is not None:
+            bct.setdefault('extensions', {})['KHR_texture_transform'] = {'scale': [scale, scale]}
+
+    for ext, active in (('KHR_mesh_quantization', used_quant), ('KHR_texture_transform', used_tex_xform)):
+        if active:
+            for key in ('extensionsUsed', 'extensionsRequired'):
+                lst = g.setdefault(key, [])
+                if ext not in lst:
+                    lst.append(ext)
+
+    chunks = []
+    offset = 0
+    for bv, data in zip(g['bufferViews'], bv_bytes):
+        pad = (-offset) % 4
+        if pad:
+            chunks.append(b'\x00' * pad)
+            offset += pad
+        bv['byteOffset'] = offset
+        bv['byteLength'] = len(data)
+        chunks.append(data)
+        offset += len(data)
+    bin_pad = (-offset) % 4
+    if bin_pad:
+        chunks.append(b'\x00' * bin_pad)
+        offset += bin_pad
+    new_bin = b''.join(chunks)
+    g['buffers'][0]['byteLength'] = len(new_bin)
+    new_json = json.dumps(g, separators=(',', ':')).encode('utf-8')
+    jpad = (-len(new_json)) % 4
+    new_json += b' ' * jpad
+    total = 12 + 8 + len(new_json) + 8 + len(new_bin)
+    with open(path, 'wb') as fh:
+        fh.write(struct.pack('<III', 0x46546C67, 2, total))
+        fh.write(struct.pack('<II', len(new_json), 0x4E4F534A) + new_json)
+        fh.write(struct.pack('<II', len(new_bin), 0x004E4942) + new_bin)
+
+
 bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.object.select_all(action='DESELECT')
 bpy.ops.wm.save_as_mainfile(filepath=BLEND_OUT)
 bpy.ops.export_scene.gltf(
     filepath=GLB_OUT, export_format='GLB', export_yup=True, export_extras=True, export_apply=False,
+    export_image_format='WEBP', export_image_webp_fallback=False, export_image_quality=85,
     export_skins=True, export_morph=True, export_morph_normal=False,
     export_animations=True, export_animation_mode='ACTIONS', export_force_sampling=False,
     export_optimize_animation_size=True)
-print("TSUKI_OK blend=%s glb=%s" % (BLEND_OUT, GLB_OUT))
+optimize_glb(GLB_OUT)
+print("TSUKI_OK blend=%s glb=%s bytes=%d" % (BLEND_OUT, GLB_OUT, os.path.getsize(GLB_OUT)))
 
 # ================================================================ review renders
 if RENDER_DIR:

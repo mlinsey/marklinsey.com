@@ -95,6 +95,33 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
   const BARK = .34;
   const spin = new T.Quaternion();
   const smooth = T.MathUtils.smoothstep;
+  const clamp = T.MathUtils.clamp;
+  const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
+  // Precompute each bone's rest-space anatomical axes (dog-left, dog-up, dog-forward)
+  // so additive pitch/roll/yaw stay exact regardless of Blender's bone roll.
+  const boneAxes = new Map();
+  {
+    const invQ = new T.Quaternion();
+    hero.updateMatrixWorld(true);
+    for (const node of Object.values(rig)) {
+      if (!node || !node.isObject3D || boneAxes.has(node)) continue;
+      node.getWorldQuaternion(invQ).invert();
+      boneAxes.set(node, {
+        left: new T.Vector3(1, 0, 0).applyQuaternion(invQ),
+        up:   new T.Vector3(0, 1, 0).applyQuaternion(invQ),
+        fwd:  new T.Vector3(0, 0, 1).applyQuaternion(invQ),
+      });
+    }
+  }
+  // Pitch (+nose up), Roll (+left side up / right ear down), Yaw (+nose left).
+  function turnBone(node, pitch = 0, roll = 0, yaw = 0) {
+    if (!node) return;
+    const ax = boneAxes.get(node);
+    if (!ax) return;
+    if (pitch) node.quaternion.multiply(spin.setFromAxisAngle(ax.left, -pitch));
+    if (roll) node.quaternion.multiply(spin.setFromAxisAngle(ax.fwd, roll));
+    if (yaw) node.quaternion.multiply(spin.setFromAxisAngle(ax.up, yaw));
+  }
   // A held clip may not write a bone twice. Restore its exact mixer pose
   // before sampling again so additive gestures never accumulate.
   const basePose = [
@@ -115,7 +142,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     layered = false;
   }
   const gazeAxis = new T.Vector3(), parentRotation = new T.Quaternion();
-  const strides = {walk: .76, trot: 1.18, run: 1.75};
+  const strides = {walk: .62, trot: 1.08, run: 1.52};
   hero.traverse(node => {
     for (const gait of Object.keys(strides)) {
       const value = node.userData[gait + 'Stride'];
@@ -225,13 +252,22 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
   let current = '';
   let wasGrounded = true;
   let lastSpeed = 0;
+  let peakMoveSpeed = 0;
+  let prevHeading = null;
+  let turnRate = 0;
+  let turnLead = 0;
+  let accelRate = 0;
+  let pivotArc = 0;
+  let pivotLead = 0;
   let reaction = '';
   let remaining = 0;
   let expressionTime = 0;
   let barking = 0;
+  let squeakSide = 1;
+  let wasSqueaking = false;
   let exertion = 0;
   let sitQuiet = 0;
-  let nextScratchAt = 3.8;
+  let nextScratchAt = 4.6;
   let scratch = null;
   let scratchWeight = 0;
   let scratchPump = 0;
@@ -244,50 +280,67 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
   let sniffYaw = 0;
   let sniffKind = '';
   let wasSniffing = false;
-  let sitTilt = 0;
   let napMix = 0;
+  let earSpringX = 0, earSpringVelX = 0;
+  let earSpringZ = 0, earSpringVelZ = 0;
+  let tailSpring = 0, tailSpringVel = 0;
+  let idleLookTimer = 1.6;
+  let idleLookIdx = 0;
+  const idleTarget = { yaw: 0, pitch: 0, tilt: 0, earL: 0, earR: 0 };
+  const idleCur = { yaw: 0, pitch: 0, tilt: 0, earL: 0, earR: 0 };
   const gesture = new T.Vector3();
   const wanted = new T.Vector3();
-  const blinks = [2.04,6.74,7.09,10.8];
+  const blinks = [2.04, 6.74, 7.09, 10.8];
   // The left front paw strikes at different offsets in the three baked
   // cycles. Carry its phase across gear changes instead of restarting.
-  const strike = {walk:.20, trot:0, run:.50};
+  const strike = {walk: .20, trot: 0, run: .53};
   const facing = { x: 0, z: 0 };
-  function play(name, fade = .12) {
+  function fadeFor(from, to) {
+    if (to === 'jump') return .08;
+    if (to === 'land') return .06;
+    if (to === 'brake' || to === 'turn' || to === 'rise') return .10;
+    if (to === 'sit' || from === 'sit') return .24;
+    if (cycles.has(from) && cycles.has(to)) return .18;
+    return .15;
+  }
+  function play(name, fade) {
     if (name === current) return;
     const action = actions.get(name);
     if (!action) return;
     const old = actions.get(current);
+    const blend = fade !== undefined ? fade : fadeFor(current, name);
     action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
     if (old && current in strike && name in strike) {
       const phase = old.time / old.getClip().duration - strike[current];
       action.time = ((1 + phase + strike[name]) % 1) * action.getClip().duration;
     }
-    if (old && fade > 0) old.crossFadeTo(action, fade, false);
+    if (old && blend > 0) old.crossFadeTo(action, blend, false);
     else if (old) old.stop();
     current = name;
     remaining = cycles.has(name) ? 0 : action.getClip().duration;
   }
-  const pivot = {rise:.32, turn:.3};
+  const pivot = {rise: .32, turn: .30};
   function plantForDirection(heading, player, dt) {
     if (reducedMotion || !player.grounded) return false;
-    const difference = Math.atan2(Math.sin(heading-player.heading), Math.cos(heading-player.heading));
+    const difference = wrapAngle(heading - player.heading);
     let started = '';
     if (current === 'sit') started = 'rise';
     else if (cycles.has(current) && Math.abs(difference) > (player.speed > .6 ? 1.55 : 2.25)) started = 'turn';
     if (started) {
       play(started);
       remaining = pivot[started];
+      pivotArc = difference;
       const action = actions.get(started);
       action.timeScale = action.getClip().duration / remaining;
       player.idle = 0;
     }
     if ((current !== 'rise' && current !== 'turn') || remaining <= 0) return false;
+    pivotArc = difference;
     // Rotate while the forepaws are light. Use the fraction of the
     // remaining arc so a change of direction can still steer the turn.
     const duration = pivot[current];
-    const left = smooth(remaining,0,duration);
-    player.heading += difference * (1 - smooth(remaining-dt,0,duration) / left);
+    const left = smooth(remaining, 0, duration);
+    player.heading += difference * (1 - smooth(remaining - dt, 0, duration) / left);
     return true;
   }
   function notice(kind, x, z) {
@@ -295,6 +348,18 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     facing.x = x;
     facing.z = z;
   }
+  // Organic non-repeating standing/seated curiosity glances (yaw, pitch, true axial head-tilt, ear radar).
+  const IDLE_BEATS = [
+    { yaw:  .22, pitch:  .06, tilt:  .04, earL:  .14, earR: -.08, dur: 2.8 },
+    { yaw:  .00, pitch:  .03, tilt:  .21, earL: -.06, earR:  .16, dur: 2.3 },
+    { yaw: -.24, pitch:  .05, tilt: -.05, earL: -.10, earR:  .16, dur: 3.1 },
+    { yaw:  .00, pitch:  .00, tilt:  .00, earL:  .00, earR:  .00, dur: 2.4 },
+    { yaw:  .14, pitch:  .11, tilt: -.18, earL:  .18, earR: -.05, dur: 2.5 },
+    { yaw: -.16, pitch: -.05, tilt:  .06, earL:  .04, earR:  .12, dur: 2.9 },
+    { yaw:  .00, pitch:  .08, tilt:  .00, earL:  .22, earR:  .22, dur: 1.9 },
+    { yaw:  .26, pitch:  .02, tilt:  .12, earL:  .12, earR: -.14, dur: 3.0 },
+    { yaw: -.08, pitch:  .04, tilt: -.22, earL:  .16, earR: -.06, dur: 2.6 },
+  ];
   function pose(player, dt, {
     gazeYaw = 0, greeting, listening = 0, earPerk = 0, butterfly, normal, climb,
     watching = false, curious = false, excited = false, sniff = null, napping = false,
@@ -306,6 +371,24 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     remaining = Math.max(0, remaining - dt);
     const busy = remaining > 0;
     if (reaction && Math.hypot(player.x - facing.x, player.z - facing.z) > 3.3) reaction = '';
+
+    // Track smoothed turn rate and acceleration for spine curvature, banking, and inertia.
+    if (prevHeading === null || player._teleported || dt > 0.2) {
+      prevHeading = player.heading;
+      turnRate = turnLead = accelRate = pivotLead = 0;
+    } else {
+      const rawTurn = clamp(wrapAngle(player.heading - prevHeading) / dt, -6.5, 6.5);
+      const rawAccel = clamp((speed - lastSpeed) / dt, -14, 14);
+      turnRate += (rawTurn - turnRate) * (1 - Math.exp(-10 * dt));
+      turnLead += (rawTurn - turnLead) * (1 - Math.exp(-15 * dt));
+      accelRate += (rawAccel - accelRate) * (1 - Math.exp(-9 * dt));
+      prevHeading = player.heading;
+    }
+
+    if (speed > .45) {
+      peakMoveSpeed = Math.max(peakMoveSpeed * Math.exp(-1.2 * dt), speed);
+    }
+
     const wantNap = Boolean(napping && player.grounded && speed < .45 && !greeting && !carryingBall && barking <= 0);
     let next = 'idle';
     if (!player.grounded) next = 'jump';
@@ -313,22 +396,30 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     else if (!wasGrounded) next = 'land';
     else if (current === 'land' && busy && speed < .5) next = 'land';
     else if (speed > .45) {
-      next = speed < 2.1 ? 'walk' : speed < 5.0 ? 'trot' : 'run';
+      // Hysteresis keeps gaits steady instead of fluttering at speed boundaries.
+      if (current === 'walk') next = speed > 2.25 ? 'trot' : 'walk';
+      else if (current === 'trot') next = speed < 1.85 ? 'walk' : speed > 4.95 ? 'run' : 'trot';
+      else if (current === 'run') next = speed < 4.50 ? 'trot' : 'run';
+      else next = speed < 2.05 ? 'walk' : speed < 4.85 ? 'trot' : 'run';
     } else if (reaction) {
       next = reaction;
       reaction = '';
     } else if (current === 'sniff' && !busy) next = 'discover';
     else if (busy) next = current;
-    else if (lastSpeed > .45) next = 'brake';
-    else if (wantNap || greeting || player.idle > 3) next = 'sit';
-    play(next, reducedMotion ? 0 : .12);
+    else if (lastSpeed > .45 && peakMoveSpeed > 2.35) {
+      next = 'brake';
+      peakMoveSpeed = 0;
+    } else if (wantNap || greeting || player.idle > 3) next = 'sit';
+    if (speed <= .45 && next !== 'brake') peakMoveSpeed = 0;
+
+    play(next, reducedMotion ? 0 : undefined);
     const playing = actions.get(current);
     if (playing) {
       if (climb && (current === 'trot' || current === 'run')) {
         playing.timeScale = climb.up ? 1.55 : 1.15;
       } else if (current === 'walk' || current === 'trot' || current === 'run') {
         const stride = strides[current];
-        playing.timeScale = Math.max(.4, speed * playing.getClip().duration / stride);
+        playing.timeScale = Math.max(.42, speed * playing.getClip().duration / stride);
       }
       if (reducedMotion) {
         playing.time = cycles.has(current) ? 0 : playing.getClip().duration * .85;
@@ -344,31 +435,59 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     const t = expressionTime;
     barking = Math.max(0, barking - dt);
     const woof = (!carryingBall && barking > 0) ? Math.sin(Math.PI * Math.sqrt(1 - barking / BARK)) : 0;
+    const barkU = (!carryingBall && barking > 0) ? (1 - barking / BARK) : 0;
+    const barkAntic = (!reducedMotion && !carryingBall && barking > 0 && barkU < .16) ? Math.sin(Math.PI * barkU / .16) : 0;
     const lift = reducedMotion ? 0 : woof;
     const sq = (carryingBall && !reducedMotion) ? squeak : 0;
-    rig.neck.rotateX(-.22 * lift);
-    rig.head.rotateX(-.2 * lift - .09 * sq);
-    if (carryingBall) {
-      rig.jaw.rotateX(.34 - .16 * sq);
-    } else {
-      rig.jaw.rotateX(.5 * woof);
+    if (sq > .08 && !wasSqueaking) squeakSide = -squeakSide;
+    wasSqueaking = sq > .08;
+
+    // ---------- expressive Frenchie bark & ball squeak (keep paws grounded) ----------
+    if (lift > 0 || barkAntic > 0) {
+      turnBone(rig.neck, .22 * lift - .07 * barkAntic, 0, 0);
+      turnBone(rig.head, .20 * lift - .05 * barkAntic, .04 * lift, 0);
+      const earKick = .44 * lift - .06 * barkAntic;
+      rig.earL?.rotateX(earKick);
+      rig.earR?.rotateX(earKick);
+      rig.earL?.rotateZ(-.05 * lift);
+      rig.earR?.rotateZ(.05 * lift);
+      rig.eartipL?.rotateX(.10 * lift);
+      rig.eartipR?.rotateX(.10 * lift);
+      rig.jowlL?.rotateX(.18 * lift);
+      rig.jowlR?.rotateX(.18 * lift);
+      turnBone(rig.tail, .26 * lift, 0, Math.sin(barkU * Math.PI * 4) * .28 * lift);
     }
-    for (const ear of rig.ears) ear.rotateX(.25 * lift - .18 * sq + .32 * earPerk);
     if (sq > 0) {
-      rig.eartipL?.rotateX(-.22 * sq);
-      rig.eartipR?.rotateX(-.22 * sq);
+      turnBone(rig.neck, .16 * sq, .08 * sq * squeakSide, .08 * sq * squeakSide);
+      turnBone(rig.head, .18 * sq, .22 * sq * squeakSide, .10 * sq * squeakSide);
+      rig.earL?.rotateX(.20 * sq);
+      rig.earR?.rotateX(.20 * sq);
+      rig.earL?.rotateZ(-.12 * sq);
+      rig.earR?.rotateZ(.12 * sq);
+      rig.eartipL?.rotateX(.08 * sq);
+      rig.eartipR?.rotateX(.08 * sq);
+      rig.jowlL?.rotateX(.14 * sq);
+      rig.jowlR?.rotateX(.14 * sq);
+    }
+    if (carryingBall) {
+      rig.jaw.rotateX(.36 - .24 * sq);
+    } else {
+      rig.jaw.rotateX((reducedMotion ? .50 : .58) * woof);
+    }
+    if (earPerk) {
+      for (const ear of rig.ears) ear.rotateX(.32 * earPerk);
     }
 
     // A glance, a lifted chin as the insect clears her ears, then a return
     // to the visitor. Keep the dog's feet planted throughout the greeting.
-    const interest = greeting && butterfly && !reducedMotion ? smooth(t,.72,1.66) * (1 - smooth(t,4.44,5.64)) : 0;
+    const interest = greeting && butterfly && !reducedMotion ? smooth(t, .72, 1.66) * (1 - smooth(t, 4.44, 5.64)) : 0;
     // Her eyes find the butterfly just before her head follows.
-    const track = greeting && butterfly && !reducedMotion ? smooth(t,.58,1.14) * (1 - smooth(t,4.48,5.23)) : 0;
+    const track = greeting && butterfly && !reducedMotion ? smooth(t, .58, 1.14) * (1 - smooth(t, 4.48, 5.23)) : 0;
     if (track) fixation.set(.009 * Math.tanh(butterfly.x * 1.86),
       .005 * Math.tanh((butterfly.y - 1.13) * 3)).multiplyScalar(track);
-    else fixation.set(0,0);
-    eyes.lerp(fixation, 1 - Math.exp(-28*dt));
-    const tilt = reducedMotion ? .21 : .18 + .09*Math.cos(t*1.6);
+    else fixation.set(0, 0);
+
+    const tilt = reducedMotion ? .21 : .18 + .09 * Math.cos(t * 1.6);
     wanted.set(0, greeting ? tilt - .21 * interest : 0, greeting ? gazeYaw : 0);
     if (interest) {
       wanted.x = -interest * (butterfly.y - .95) * .36;
@@ -376,10 +495,11 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
       rig.ears[1].rotateX(-.19 * interest);
     }
     // Ease out of the greeting even if a first step interrupts it.
-    gesture.lerp(wanted, reducedMotion ? 1 : 1 - Math.exp(-13*dt));
+    gesture.lerp(wanted, reducedMotion ? 1 : 1 - Math.exp(-13 * dt));
     rig.head.rotateY(gesture.y + listening * .38);
     rig.head.rotateX(gesture.x);
     gazeYaw = (greeting ? 0 : gazeYaw) + gesture.z;
+
     // Her feet follow the grade, but her nose stays closer to the horizon.
     if (normal) {
       const grade = normal.z * Math.cos(player.heading) - normal.x * Math.sin(player.heading);
@@ -388,38 +508,143 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     if (climb && !reducedMotion) {
       const arc = Math.sin(Math.PI * climb.t);
       if (climb.up) {
-        rig.neck.rotateX(-0.18 * arc);
-        for (const ear of rig.ears) ear.rotateX(-0.14 * arc);
+        turnBone(rig.chest, .14 * arc, 0, 0);
+        turnBone(rig.neck, .22 * arc, 0, 0);
+        turnBone(rig.head, .10 * arc, 0, 0);
+        for (const ear of rig.ears) ear.rotateX(.18 * arc);
+        turnBone(rig.tail, -.22 * arc, 0, Math.sin(t * 18) * .25 * arc);
       } else {
-        rig.neck.rotateX(0.20 * arc);
-        for (const ear of rig.ears) ear.rotateX(0.12 * arc);
+        turnBone(rig.chest, -.12 * arc, 0, 0);
+        turnBone(rig.neck, -.22 * arc, 0, 0);
+        for (const ear of rig.ears) ear.rotateX(-.14 * arc);
+        turnBone(rig.tail, .22 * arc, 0, 0);
       }
     }
 
-    // ---------- expressive dog behaviors (disabled under reducedMotion) ----------
+    // ---------- nap pose (sunlit laundry bed; works in reducedMotion too) ----------
     let walkSniffYaw = 0;
+    let idleEyeLeadX = 0;
+    let idleEyeLeadY = 0;
     const isNappingNow = Boolean(wantNap && current === 'sit' && !busy);
     napMix += ((isNappingNow ? 1 : 0) - napMix) * (reducedMotion ? 1 : 1 - Math.exp(-(isNappingNow ? 4.2 : 10) * dt));
-    if (napMix < 0.002) napMix = 0;
-    if (napMix > 0.002) {
-      if (rig.body) rig.body.position.y -= 0.055 * napMix;
-      rig.chest?.rotateX(0.14 * napMix);
-      rig.neck?.rotateX(0.46 * napMix);
-      rig.head?.rotateX(0.28 * napMix);
-      rig.head?.rotateZ(0.24 * napMix);
-      rig.earL?.rotateX(-0.34 * napMix);
-      rig.earR?.rotateX(-0.34 * napMix);
-      rig.eartipL?.rotateX(-0.22 * napMix);
-      rig.eartipR?.rotateX(-0.22 * napMix);
+    if (napMix < .002) napMix = 0;
+    if (napMix > .002) {
+      if (rig.body) rig.body.position.y -= .055 * napMix;
+      rig.chest?.rotateX(.14 * napMix);
+      rig.neck?.rotateX(.46 * napMix);
+      rig.head?.rotateX(.28 * napMix);
+      rig.head?.rotateZ(.24 * napMix);
+      rig.earL?.rotateX(-.34 * napMix);
+      rig.earR?.rotateX(-.34 * napMix);
+      rig.eartipL?.rotateX(-.22 * napMix);
+      rig.eartipR?.rotateX(-.22 * napMix);
       if (!reducedMotion) {
         const snooze = Math.sin(t * 1.45);
-        rig.chest?.rotateX(0.032 * snooze * napMix);
-        rig.neck?.rotateX(0.024 * snooze * napMix);
+        rig.chest?.rotateX(.032 * snooze * napMix);
+        rig.neck?.rotateX(.024 * snooze * napMix);
       }
     }
+
+    // ---------- expressive lifelike dog motion (disabled under reducedMotion) ----------
     if (!reducedMotion) {
-      // 1. Idle seated behind-the-ear scratch + post-scratch ear flick + curious head tilt.
-      const canScratch = !wantNap && napMix < 0.05 && !earPerk && current === 'sit' && !busy && !greeting && !watching && !carryingBall && barking <= 0 && Math.abs(gazeYaw) < 0.05 && player.grounded && speed < 0.35;
+      const moving = current === 'walk' || current === 'trot' || current === 'run';
+      const moveFactor = smooth(speed, .35, 1.5);
+      const turnLeft = -turnRate;
+      const leadLeft = -turnLead;
+      const perkActive = earPerk > .01 || Math.abs(listening) > .02;
+
+      // 1. Spine C-curve, subtle banking & head-lead into turns + acceleration weight transfer.
+      // Keep spine turning in horizontal yaw and banking subtle so planted IK paws stay grounded.
+      if (moving && !climb && player.grounded && moveFactor > .01) {
+        const curve = clamp(turnLeft * .075, -.18, .18) * moveFactor;
+        const bank = clamp(-turnLeft * .018 * smooth(speed, 1.4, 5.5), -.045, .045);
+        turnBone(rig.body, 0, bank, 0);
+        turnBone(rig.chest, 0, 0, curve * .85);
+        turnBone(rig.pelvis, 0, 0, -curve * 1.05);
+        const freeHead = (1 - smooth(Math.abs(gazeYaw), .04, .18)) * (1 - sniffMix);
+        const hLead = clamp(leadLeft * .15, -.36, .36) * moveFactor * freeHead;
+        turnBone(rig.neck, 0, -hLead * .14, hLead * .46);
+        turnBone(rig.head, 0, -hLead * .22, hLead * .54);
+        const surge = clamp(accelRate * .014, -.12, .12);
+        turnBone(rig.neck, -surge * .45, 0, 0);
+        turnBone(rig.head, -surge * .25, 0, 0);
+        if (!perkActive) {
+          const speedWind = smooth(speed, 2.2, 6.0);
+          rig.earL?.rotateX(-0.10 * speedWind - 0.55 * surge);
+          rig.earR?.rotateX(-0.10 * speedWind - 0.55 * surge);
+          rig.earL?.rotateZ(-0.14 * speedWind + clamp(turnLeft * .03, -.08, .08));
+          rig.earR?.rotateZ( 0.14 * speedWind + clamp(turnLeft * .03, -.08, .08));
+        }
+      }
+
+      // 1b. Smoothed directional anticipation during pivots (`turn` / `rise`, no snap on reversal).
+      {
+        const dur = pivot[current] || .3;
+        const pivotTarget = ((current === 'turn' || current === 'rise') && busy)
+          ? clamp(-pivotArc / .85, -1, 1) * Math.sin(Math.PI * clamp(remaining / dur, 0, 1))
+          : 0;
+        const maxStep = 3.5 * dt;
+        pivotLead += clamp((pivotTarget - pivotLead) * (1 - Math.exp(-10 * dt)), -maxStep, maxStep);
+        if (Math.abs(pivotLead) < .002 && Math.abs(pivotTarget) < .002) pivotLead = 0;
+        if (Math.abs(pivotLead) > .002) {
+          const k = pivotLead;
+          turnBone(rig.body, 0, -.035 * k, 0);
+          turnBone(rig.chest, 0, 0, .12 * k);
+          turnBone(rig.pelvis, 0, 0, -.10 * k);
+          turnBone(rig.neck, .04 * Math.abs(k), -.05 * k, .22 * k);
+          turnBone(rig.head, .03 * Math.abs(k), -.07 * k, .26 * k);
+        }
+      }
+
+      // 1c. Airborne arc pitch (nose up rising, paws reaching downward falling).
+      if (!player.grounded) {
+        const airPitch = clamp((player.vy || 0) * .028, -.20, .24);
+        turnBone(rig.body, airPitch, 0, 0);
+        turnBone(rig.neck, -airPitch * .45, 0, 0);
+        rig.earL?.rotateX(-.22 - airPitch * .55);
+        rig.earR?.rotateX(-.22 - airPitch * .55);
+        rig.eartipL?.rotateX(-.25);
+        rig.eartipR?.rotateX(-.25);
+      } else if (current === 'land' && busy) {
+        const landU = 1 - remaining / (actions.get('land')?.getClip().duration || .83);
+        const flap = Math.sin(Math.PI * clamp(landU / .45, 0, 1));
+        rig.earL?.rotateX(.20 * flap);
+        rig.earR?.rotateX(.20 * flap);
+        rig.eartipL?.rotateX(.28 * flap);
+        rig.eartipR?.rotateX(.28 * flap);
+      }
+
+      // 2. Runtime secondary spring for ears, eartips, jowls & tail driven by input accelerations.
+      {
+        const subDt = Math.min(dt, .05);
+        const driveX = clamp(-accelRate * .055, -1.4, 1.4);
+        const driveZ = clamp(turnLeft * .085, -1.2, 1.2);
+        const omega = 24;
+        const damp = .34;
+        earSpringVelX += (omega * omega * (driveX - earSpringX) - 2 * damp * omega * earSpringVelX) * subDt;
+        earSpringX = clamp(earSpringX + earSpringVelX * subDt, -.28, .28);
+        earSpringVelZ += (omega * omega * (driveZ - earSpringZ) - 2 * damp * omega * earSpringVelZ) * subDt;
+        earSpringZ = clamp(earSpringZ + earSpringVelZ * subDt, -.24, .24);
+        const tOmega = 18;
+        const tDrive = clamp(-turnLeft * .14, -.45, .45);
+        tailSpringVel += (tOmega * tOmega * (tDrive - tailSpring) - 2 * .32 * tOmega * tailSpringVel) * subDt;
+        tailSpring = clamp(tailSpring + tailSpringVel * subDt, -.42, .42);
+
+        const earScale = perkActive ? 0 : (1 - napMix);
+        if (earScale > .01) {
+          rig.earL?.rotateX(earSpringX * .38 * earScale);
+          rig.earR?.rotateX(earSpringX * .38 * earScale);
+          rig.eartipL?.rotateX(earSpringX * .62 * earScale);
+          rig.eartipR?.rotateX(earSpringX * .62 * earScale);
+          rig.earL?.rotateZ(earSpringZ * .45 * earScale);
+          rig.earR?.rotateZ(earSpringZ * .45 * earScale);
+        }
+        rig.jowlL?.rotateX(earSpringX * .30 * (1 - napMix));
+        rig.jowlR?.rotateX(earSpringX * .30 * (1 - napMix));
+      }
+
+      // 3. Idle seated behind-the-ear scratch + genuine axial dog head-shake.
+      const canScratch = !wantNap && napMix < .05 && !perkActive && current === 'sit' && !busy && !greeting && !watching && !carryingBall && barking <= 0 && Math.abs(gazeYaw) < .05 && player.grounded && speed < .35;
       if (canScratch) {
         sitQuiet += dt;
         if (!scratch && sitQuiet >= nextScratchAt) {
@@ -427,11 +652,11 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
           lastScratchSide = activeScratchSide;
           scratch = { side: activeScratchSide, t: 0, duration: 2.85 };
           lastScratchBeat = -1;
-          nextScratchAt = sitQuiet + 11.5 + ((t * 3.7) % 4.5);
+          nextScratchAt = sitQuiet + 12.0 + ((t * 3.7) % 5.0);
         }
       } else {
         sitQuiet = 0;
-        nextScratchAt = 3.8;
+        nextScratchAt = 4.6;
         scratch = null;
         lastScratchBeat = -1;
       }
@@ -439,18 +664,18 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
         scratch.t += dt;
         if (scratch.t >= scratch.duration) {
           scratch = null;
-          afterFlick = 0.38;
+          afterFlick = .52;
           lastScratchBeat = -1;
         }
       }
       if (scratch) {
         activeScratchSide = scratch.side;
-        const env = smooth(scratch.t, 0, 0.46) * (1 - smooth(scratch.t, 2.28, 2.85));
+        const env = smooth(scratch.t, 0, .46) * (1 - smooth(scratch.t, 2.28, 2.85));
         scratchWeight += (env - scratchWeight) * (1 - Math.exp(-18 * dt));
-        const pumpEnv = smooth(scratch.t, 0.44, 0.64) * (1 - smooth(scratch.t, 2.10, 2.28));
-        const pumpCycles = Math.max(0, scratch.t - 0.44) * 5.6;
+        const pumpEnv = smooth(scratch.t, .44, .64) * (1 - smooth(scratch.t, 2.10, 2.28));
+        const pumpCycles = Math.max(0, scratch.t - .44) * 5.8;
         scratchPump = Math.sin(pumpCycles * Math.PI * 2) * pumpEnv;
-        if (pumpEnv > 0.5) {
+        if (pumpEnv > .5) {
           const beat = Math.floor(pumpCycles);
           if (beat !== lastScratchBeat) {
             lastScratchBeat = beat;
@@ -459,169 +684,203 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
         }
       } else {
         scratchWeight *= Math.exp(-20 * dt);
-        if (scratchWeight < 0.002) scratchWeight = 0;
+        if (scratchWeight < .002) scratchWeight = 0;
         scratchPump *= Math.exp(-20 * dt);
       }
-      if (scratchWeight > 0.002) {
-        const s = activeScratchSide; // -1 = Right, +1 = Left
+      if (scratchWeight > .002) {
+        const s = activeScratchSide;
         const tag = s < 0 ? 'R' : 'L';
         const opp = s < 0 ? 'L' : 'R';
         const e = scratchWeight;
         const pump = scratchPump;
-        rig.chest?.rotateZ(-s * 0.22 * e);
-        rig['scapula' + opp]?.rotateZ(s * 0.14 * e);
-        rig.neck?.rotateX(0.55 * e);
-        rig.neck?.rotateZ(-s * 0.65 * e);
-        rig.neck?.rotateY(-s * 0.10 * e);
-        rig.head?.rotateX((0.32 + 0.045 * pump) * e);
-        rig.head?.rotateZ(-s * 0.55 * e);
-        rig['ear' + tag]?.rotateX((0.48 + 0.12 * pump) * e);
-        rig['ear' + tag]?.rotateZ(s * 0.22 * e);
-        rig['eartip' + tag]?.rotateX(0.20 * pump * e);
-        rig['ear' + opp]?.rotateX(-0.08 * e);
-        rig.pelvis?.rotateZ(s * 0.16 * e);
-        rig.pelvis?.rotateY(s * 0.14 * e);
-        rig['thigh' + tag]?.rotateX((-0.29 - 0.14 * pump) * e);
-        rig['thigh' + tag]?.rotateZ(-s * 0.27 * e);
-        rig['thigh' + tag]?.rotateY(-s * 0.68 * e);
-        rig['shin' + tag]?.rotateX((-2.07 + 0.30 * pump) * e);
-        rig['shin' + tag]?.rotateZ(-s * 0.19 * e);
-        rig['hindfoot' + tag]?.rotateX((0.97 - 0.22 * pump) * e);
-        rig['hindtoes' + tag]?.rotateX((0.25 + 0.12 * pump) * e);
+        // Keep chest & pelvis neutral so all three supporting paws stay nailed to y=0,
+        // while neck & head lean sideways into the scratching hind paw right behind the ear.
+        turnBone(rig.neck, -.60 * e, -s * .34 * e, s * .66 * e);
+        turnBone(rig.head, (-.24 - .04 * pump) * e, -s * .44 * e, s * .34 * e);
+        rig['ear' + tag]?.rotateX((-.34 - .16 * pump) * e);
+        rig['ear' + tag]?.rotateZ(s * .26 * e);
+        rig['eartip' + tag]?.rotateX(-.24 * pump * e);
+        rig['ear' + opp]?.rotateX(.10 * e);
+        rig['thigh' + tag]?.rotateX((-.22 - .16 * pump) * e);
+        rig['thigh' + tag]?.rotateY(s * .58 * e);
+        rig['thigh' + tag]?.rotateZ(-s * .28 * e);
+        rig['shin' + tag]?.rotateX((-2.62 + .34 * pump) * e);
+        rig['hindfoot' + tag]?.rotateX((1.42 - .24 * pump) * e);
+        rig['hindtoes' + tag]?.rotateX((.34 + .14 * pump) * e);
       }
       if (afterFlick > 0) {
         afterFlick = Math.max(0, afterFlick - dt);
-        const flickEnv = Math.sin((afterFlick / 0.38) * Math.PI);
-        rig.head?.rotateZ(Math.sin(afterFlick * 46) * 0.16 * flickEnv);
-        rig.earL?.rotateX(Math.sin(afterFlick * 52) * 0.22 * flickEnv);
-        rig.earR?.rotateX(Math.sin(afterFlick * 52 + 0.5) * 0.22 * flickEnv);
-        rig.eartipL?.rotateX(Math.sin(afterFlick * 52 - 0.4) * 0.28 * flickEnv);
-        rig.eartipR?.rotateX(Math.sin(afterFlick * 52 + 0.1) * 0.28 * flickEnv);
+        const flickEnv = Math.sin((afterFlick / .52) * Math.PI);
+        const shake = Math.sin(afterFlick * 44) * flickEnv;
+        const shakeLag = Math.sin(afterFlick * 44 - .85) * flickEnv;
+        turnBone(rig.neck, .04 * flickEnv, shake * .24, 0);
+        turnBone(rig.head, .04 * flickEnv, shake * .36, 0);
+        rig.earL?.rotateZ(shakeLag * .32);
+        rig.earR?.rotateZ(shakeLag * .32);
+        rig.earL?.rotateX(shakeLag * .18);
+        rig.earR?.rotateX(-shakeLag * .18);
+        rig.eartipL?.rotateZ(shakeLag * .42);
+        rig.eartipR?.rotateZ(shakeLag * .42);
+        rig.jowlL?.rotateX(shakeLag * .22);
+        rig.jowlR?.rotateX(-shakeLag * .22);
       }
 
-      // Gentle breathing, ear swivels, and curious Frenchie head-tilt while sitting.
-      if (current === 'sit' && !busy && napMix < 0.15) {
+      // 4. Living panting & organic non-repetitive idle/sit curiosity (baked IK owns ribcage).
+      const isCalmPose = (current === 'idle' || current === 'sit') && !busy && napMix < .15;
+      if (isCalmPose) {
         const calm = (1 - scratchWeight) * (1 - napMix);
-        const breath = Math.sin(t * 2.7);
-        rig.neck.rotateX(.026 * breath * calm);
-        rig.head.rotateX(-.016 * Math.sin(t * 2.7 - .62) * calm);
-        rig.ears[0]?.rotateX(.18 * smooth(Math.cos(t * 1.32), .94, 1) * calm);
-        rig.ears[1]?.rotateX(.16 * smooth(Math.cos(t * 0.97 + 2.1), .95, 1) * calm);
-        const tiltWant = (!watching && !greeting && scratchWeight < 0.05 && Math.abs(gazeYaw) < 0.05)
-          ? (Math.sin(t * 0.62) > 0.45 ? (Math.sin(t * 0.31) >= 0 ? 1 : -1) * (curious ? 0.22 : 0.15) : 0)
-          : 0;
-        sitTilt += (tiltWant - sitTilt) * (1 - Math.exp(-4.5 * dt));
-        if (Math.abs(sitTilt) > 0.002) {
-          rig.head?.rotateZ(sitTilt);
-          rig.earL?.rotateX(-Math.max(0, sitTilt) * 0.35);
-          rig.earR?.rotateX(-Math.max(0, -sitTilt) * 0.35);
+        const slowBreath = Math.sin(t * 2.7);
+        const pantPulse = Math.sin(t * 15.2) * exertion;
+        turnBone(rig.neck, (-slowBreath * .018 - pantPulse * .020) * calm, 0, 0);
+        turnBone(rig.head, (slowBreath * .012 + pantPulse * .016) * calm, 0, 0);
+        if (!carryingBall && barking <= 0 && exertion > .12) {
+          rig.jaw?.rotateX((.10 + .06 * Math.sin(t * 15.2)) * exertion * calm);
+        }
+        if (!perkActive) {
+          const radarL = smooth(Math.cos(t * 1.17), .90, 1) * .28;
+          const radarR = smooth(Math.cos(t * .83 + 2.3), .91, 1) * .28;
+          rig.earL?.rotateY(-radarL * calm);
+          rig.earR?.rotateY( radarR * calm);
+          rig.earL?.rotateX(.10 * radarL * calm);
+          rig.earR?.rotateX(.10 * radarR * calm);
+        }
+      }
+      const canCuriosityLook = isCalmPose && !wantNap && !perkActive && !greeting && !watching && scratchWeight < .04 && afterFlick <= 0 && barking <= 0 && Math.abs(gazeYaw) < .05;
+      if (canCuriosityLook) {
+        idleLookTimer -= dt;
+        if (idleLookTimer <= 0) {
+          idleLookIdx = (idleLookIdx + 1) % IDLE_BEATS.length;
+          const beat = IDLE_BEATS[idleLookIdx];
+          const curiosityBoost = curious ? 1.25 : 1.0;
+          idleTarget.yaw = beat.yaw * curiosityBoost;
+          idleTarget.pitch = beat.pitch * curiosityBoost;
+          idleTarget.tilt = beat.tilt * curiosityBoost;
+          idleTarget.earL = beat.earL;
+          idleTarget.earR = beat.earR;
+          idleLookTimer = beat.dur + ((t * 1.37) % 1.4);
         }
       } else {
-        sitTilt *= Math.exp(-10 * dt);
+        idleTarget.yaw = idleTarget.pitch = idleTarget.tilt = idleTarget.earL = idleTarget.earR = 0;
+        if (!isCalmPose) idleLookTimer = 1.4;
+      }
+      const lookEase = 1 - Math.exp(-(canCuriosityLook ? 4.8 : 11) * dt);
+      const earEase = 1 - Math.exp(-(canCuriosityLook ? 8.5 : 14) * dt);
+      idleCur.yaw += (idleTarget.yaw - idleCur.yaw) * lookEase;
+      idleCur.pitch += (idleTarget.pitch - idleCur.pitch) * lookEase;
+      idleCur.tilt += (idleTarget.tilt - idleCur.tilt) * lookEase;
+      idleCur.earL += (idleTarget.earL - idleCur.earL) * earEase;
+      idleCur.earR += (idleTarget.earR - idleCur.earR) * earEase;
+      if (!perkActive && (Math.abs(idleCur.yaw) > .002 || Math.abs(idleCur.pitch) > .002 || Math.abs(idleCur.tilt) > .002)) {
+        turnBone(rig.neck, idleCur.pitch * .42, idleCur.tilt * .26, idleCur.yaw * .42);
+        turnBone(rig.head, idleCur.pitch * .58, idleCur.tilt * .74, idleCur.yaw * .58);
+        idleEyeLeadX = clamp((idleTarget.yaw - idleCur.yaw) * .022 + idleCur.yaw * .010, -.009, .009);
+        idleEyeLeadY = clamp((idleTarget.pitch - idleCur.pitch) * .014 + idleCur.pitch * .006, -.005, .005);
+      }
+      if (!perkActive && (Math.abs(idleCur.earL) > .002 || Math.abs(idleCur.earR) > .002)) {
+        rig.earL?.rotateY(-idleCur.earL * .75);
+        rig.earR?.rotateY( idleCur.earR * .75);
+        rig.earL?.rotateX(idleCur.earL * .45);
+        rig.earR?.rotateX(idleCur.earR * .45);
+        rig.earL?.rotateZ(-Math.max(0, -idleCur.tilt) * .35);
+        rig.earR?.rotateZ( Math.max(0,  idleCur.tilt) * .35);
       }
 
-      // 2. Joyful run prance & happy trot bounce (phase-locked to baked stride).
+      // 5. Joyful upper-body zest during brisk trot/run/excitement (paws stay 100% IK-grounded!).
       const pranceTarget = (!climb && player.grounded)
-        ? (current === 'run' ? 1.0 : current === 'trot' ? (excited ? 0.62 : carryingBall ? 0.52 : 0.36) : 0)
+        ? (current === 'run' ? 1.0 : current === 'trot' ? (excited ? .72 : carryingBall ? .58 : .38) : 0)
         : 0;
       pranceMix += (pranceTarget - pranceMix) * (1 - Math.exp(-8 * dt));
-      if (pranceMix > 0.005 && playing) {
+      if (pranceMix > .005 && playing) {
         const dur = playing.getClip().duration || 1;
         const p = (((playing.time % dur) + dur) % dur) / dur;
-        const isRun = current === 'run';
-        const liftL = isRun
-          ? Math.pow(Math.max(0, Math.cos((p - 0.04) * Math.PI * 2)), 1.6)
-          : Math.pow(Math.max(0, Math.sin((p + 0.15) * Math.PI * 2)), 1.6);
-        const liftR = isRun
-          ? Math.pow(Math.max(0, Math.cos((p - 0.94) * Math.PI * 2)), 1.6)
-          : Math.pow(Math.max(0, Math.sin((p + 0.65) * Math.PI * 2)), 1.6);
-        const susp = isRun
-          ? Math.pow(Math.max(0, Math.cos((p - 0.96) * Math.PI * 2)), 1.8)
-          : Math.abs(Math.sin(p * Math.PI * 2)) * 0.45;
         const w = pranceMix;
-        const sw = Math.sin(p * Math.PI * 2);
-        rig.upperarmL?.rotateX(0.36 * liftL * w);
-        rig.forearmL?.rotateX(-0.38 * liftL * w);
-        rig.forepawL?.rotateX(0.30 * liftL * w);
-        rig.upperarmR?.rotateX(0.36 * liftR * w);
-        rig.forearmR?.rotateX(-0.38 * liftR * w);
-        rig.forepawR?.rotateX(0.30 * liftR * w);
-        if (rig.body) rig.body.position.y += 0.036 * susp * w;
-        rig.chest?.rotateZ(sw * 0.085 * w);
-        rig.chest?.rotateX(-0.07 * susp * w);
-        rig.pelvis?.rotateZ(-sw * 0.095 * w);
-        rig.neck?.rotateX((-0.10 - 0.06 * susp) * w * (1 - sniffMix));
-        rig.head?.rotateZ(sw * 0.065 * w * (1 - sniffMix));
-        rig.earL?.rotateX((Math.sin(p * Math.PI * 2 - 0.7) * 0.22 - 0.06) * w);
-        rig.earR?.rotateX((Math.sin(p * Math.PI * 2 - 0.85) * 0.22 - 0.06) * w);
-        rig.eartipL?.rotateX(Math.sin(p * Math.PI * 2 - 1.1) * 0.28 * w);
-        rig.eartipR?.rotateX(Math.sin(p * Math.PI * 2 - 1.25) * 0.28 * w);
-        rig.jowlL?.rotateX(Math.sin(p * Math.PI * 2 - 0.9) * 0.12 * w);
-        rig.jowlR?.rotateX(Math.sin(p * Math.PI * 2 - 0.9) * 0.12 * w);
+        const zest = excited ? 1.35 : carryingBall ? 1.15 : .85;
+        const beat = Math.sin(p * Math.PI * 2);
+        const dbl = Math.sin(p * Math.PI * 4 - .4);
+        turnBone(rig.neck, (.055 + .035 * dbl) * w * zest * (1 - sniffMix), 0, 0);
+        turnBone(rig.head, .025 * dbl * w * zest * (1 - sniffMix), beat * .055 * w * zest * (1 - sniffMix), 0);
+        if (!perkActive) {
+          rig.earL?.rotateX((Math.sin(p * Math.PI * 2 - .75) * .16 - .05) * w * zest);
+          rig.earR?.rotateX((Math.sin(p * Math.PI * 2 - .90) * .16 - .05) * w * zest);
+          rig.earL?.rotateZ(-.10 * w * zest);
+          rig.earR?.rotateZ( .10 * w * zest);
+          rig.eartipL?.rotateX(Math.sin(p * Math.PI * 2 - 1.15) * .22 * w * zest);
+          rig.eartipR?.rotateX(Math.sin(p * Math.PI * 2 - 1.30) * .22 * w * zest);
+        }
+        rig.jowlL?.rotateX(Math.sin(p * Math.PI * 2 - .9) * .12 * w * zest);
+        rig.jowlR?.rotateX(Math.sin(p * Math.PI * 2 - .9) * .12 * w * zest);
       }
 
-      // 3. Curious on-the-move sniffing (hidden biscuits, flowers, signposts, grass).
+      // 6. Curious on-the-move sniffing (hidden biscuits, flowers, signposts, grass).
       const canSniff = !climb && !greeting && !watching && barking <= 0 && (current === 'walk' || current === 'trot') && sniff && sniff.strength > 0;
       const sniffTarget = canSniff ? sniff.strength : 0;
       sniffMix += (sniffTarget - sniffMix) * (1 - Math.exp(-(sniffTarget > sniffMix ? 7 : 11) * dt));
       if (canSniff) {
-        const wantYaw = T.MathUtils.clamp(sniff.yaw || 0, -0.62, 0.62);
+        const wantYaw = clamp(sniff.yaw || 0, -.62, .62);
         sniffYaw += (wantYaw - sniffYaw) * (1 - Math.exp(-9 * dt));
         sniffKind = sniff.kind || 'scent';
       } else {
         sniffYaw *= Math.exp(-9 * dt);
-        if (sniffMix < 0.02) sniffKind = '';
+        if (sniffMix < .02) sniffKind = '';
       }
-      const isSniffingNow = sniffMix > 0.35;
+      const isSniffingNow = sniffMix > .35;
       if (isSniffingNow && !wasSniffing && onSniff) onSniff();
       wasSniffing = isSniffingNow;
-      if (sniffMix > 0.01) {
+      if (sniffMix > .01) {
         const sb = sniffMix;
-        rig.neck?.rotateX((0.40 + 0.045 * Math.sin(t * 16)) * sb);
-        rig.head?.rotateX((0.20 + 0.055 * Math.sin(t * 16 + 0.4)) * sb);
-        walkSniffYaw = (sniffYaw + Math.sin(t * 6.5) * 0.07) * sb;
-        rig.earL?.rotateX(-0.18 * sb);
-        rig.earR?.rotateX(-0.18 * sb);
-        rig.jowlL?.rotateX(Math.sin(t * 22) * 0.07 * sb);
-        rig.jowlR?.rotateX(Math.sin(t * 22) * 0.07 * sb);
+        // Pure horizontal chest yaw keeps planted forepaws grounded while neck & head dip to the scent.
+        turnBone(rig.chest, 0, 0, clamp(sniffYaw * .14, -.09, .09) * sb);
+        turnBone(rig.neck, (-.46 - .05 * Math.sin(t * 17)) * sb, 0, 0);
+        turnBone(rig.head, (-.24 - .06 * Math.sin(t * 17 + .4)) * sb, Math.sin(t * 6.5) * .08 * sb, 0);
+        walkSniffYaw = (sniffYaw + Math.sin(t * 6.8) * .09) * sb;
+        rig.earL?.rotateX(.18 * sb);
+        rig.earR?.rotateX(.18 * sb);
+        rig.jowlL?.rotateX(Math.sin(t * 24) * .08 * sb);
+        rig.jowlR?.rotateX(Math.sin(t * 24) * .08 * sb);
       }
 
-      // 4. Whole-dog Frenchie stubby-tail & rump wiggle + secondary ear follow-through.
+      // 7. Whole-dog Frenchie stubby-tail & wiggle-butt + perky alert ears when watching/excited.
       let wagAmp = 0;
       let wagFreq = 12;
-      if (excited || current === 'discover' || sq > 0) { wagAmp = sq > 0 ? 0.48 : 0.42; wagFreq = sq > 0 ? 22 : 20; }
-      else if (carryingBall) { wagAmp = 0.34; wagFreq = 17; }
-      else if (pranceMix > 0.1) { wagAmp = 0.34 * pranceMix; wagFreq = 18; }
-      else if (sniffMix > 0.1) { wagAmp = (sniffKind === 'biscuit' ? 0.38 : 0.22) * sniffMix; wagFreq = sniffKind === 'biscuit' ? 19 : 14; }
-      else if (greeting) { wagAmp = 0.24; wagFreq = 14; }
-      else if (current === 'sit' && !busy && scratchWeight < 0.1 && napMix < 0.1) { wagAmp = 0.12 * (0.5 + 0.5 * Math.sin(t * 0.9)); wagFreq = 11; }
-      if (wagAmp > 0.005) {
-        const wag = Math.sin(t * wagFreq);
-        rig.tail?.rotateZ(wag * wagAmp);
-        if (excited && current !== 'sit' && scratchWeight < 0.05) {
-          rig.pelvis?.rotateZ(wag * 0.06);
+      let wiggleRump = 0;
+      if (napMix < .1) {
+        if (excited || current === 'discover' || sq > 0) {
+          wagAmp = sq > 0 ? .52 : .46;
+          wagFreq = sq > 0 ? 23 : 21;
+          wiggleRump = sq > 0 ? 1.0 : .85;
+        } else if (carryingBall) {
+          wagAmp = .38; wagFreq = 18; wiggleRump = .55;
+        } else if (pranceMix > .1) {
+          wagAmp = .36 * pranceMix; wagFreq = 18; wiggleRump = .45 * pranceMix;
+        } else if (sniffMix > .1) {
+          wagAmp = (sniffKind === 'biscuit' ? .44 : .26) * sniffMix;
+          wagFreq = sniffKind === 'biscuit' ? 20 : 15;
+          wiggleRump = (sniffKind === 'biscuit' ? .65 : .25) * sniffMix;
+        } else if (greeting) {
+          wagAmp = .30; wagFreq = 15; wiggleRump = .40;
+        } else if (current === 'sit' && !busy && scratchWeight < .1) {
+          wagAmp = .16 * (.5 + .5 * Math.sin(t * .9)); wagFreq = 12;
+        } else if (current === 'idle' && !busy) {
+          wagAmp = .10 * (.5 + .5 * Math.sin(t * .75)); wagFreq = 10;
         }
       }
-      if (current === 'jump') {
-        rig.earL?.rotateX(0.24);
-        rig.earR?.rotateX(0.24);
-        rig.eartipL?.rotateX(0.22);
-        rig.eartipR?.rotateX(0.22);
-      } else if (current === 'land') {
-        rig.earL?.rotateX(-0.22);
-        rig.earR?.rotateX(-0.22);
-        rig.eartipL?.rotateX(-0.26);
-        rig.eartipR?.rotateX(-0.26);
-      } else if (current === 'walk' && playing) {
-        const wd = playing.getClip().duration || 1;
-        const wp = (((playing.time % wd) + wd) % wd) / wd;
-        const eb = Math.sin(wp * Math.PI * 2 - 0.6) * 0.08;
-        rig.earL?.rotateX(eb);
-        rig.earR?.rotateX(-eb * 0.6);
-        rig.eartipL?.rotateX(eb * 1.2);
-        rig.eartipR?.rotateX(-eb * 0.8);
+      if (wagAmp > .005 || Math.abs(tailSpring) > .005) {
+        const wag = Math.sin(t * wagFreq);
+        turnBone(rig.tail, .10 * wiggleRump, 0, wag * wagAmp + tailSpring * (1 - napMix));
+        if (wiggleRump > .05 && current !== 'sit' && scratchWeight < .05) {
+          turnBone(rig.pelvis, 0, 0, wag * .085 * wiggleRump);
+        }
+      }
+      if (!perkActive && napMix < .05 && scratchWeight < .05) {
+        if (watching && !greeting) {
+          rig.earL?.rotateX(.14);
+          rig.earR?.rotateX(.14);
+        }
       }
     }
+
+    if (!track && !reducedMotion) fixation.set(idleEyeLeadX, idleEyeLeadY);
+    eyes.lerp(fixation, 1 - Math.exp(-26 * dt));
 
     const totalNeckYaw = gazeYaw + walkSniffYaw;
     if (totalNeckYaw) {
@@ -638,31 +897,39 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
       }
     }
     // Quick close and slower opening. An occasional double blink breaks
-    // the rhythm of the short idle loop.
+    // the rhythm of the idle loop.
     const phase = t % 11.8;
     let blink = 0;
     if (!reducedMotion) for (const at of blinks) {
-      blink += smooth(phase-at,-.084,-.015) * (1 - smooth(phase-at,.025,.145));
+      blink += smooth(phase - at, -.084, -.015) * (1 - smooth(phase - at, .025, .145));
     }
     blink = Math.min(1, Math.max(blink, napMix));
     const look = current === 'discover' || current === 'sniff';
-    const effort = current === 'run' ? .86 : current === 'trot' ? .46 : 0;
-    exertion += (effort - exertion) * (reducedMotion ? 1 : 1 - Math.exp(-(effort > exertion ? 6 : .93)*dt));
+    const effort = current === 'run' ? .88 : current === 'trot' ? .48 : 0;
+    exertion += (effort - exertion) * (reducedMotion ? 1 : 1 - Math.exp(-(effort > exertion ? 6 : .85) * dt));
     // Close her mouth in concentration, then greet the visitor again.
-    const smile = greeting ? (1 - interest) * (reducedMotion ? .82 : .82 + .07*Math.sin(t * 9)) : 0;
-    let pant = Math.max(smile, exertion * (reducedMotion ? 1 : .89 + .11*Math.sin(t * 15)));
+    const smile = greeting ? (1 - interest) * (reducedMotion ? .82 : .82 + .07 * Math.sin(t * 9)) : 0;
+    let pant = Math.max(smile, exertion * (reducedMotion ? 1 : .89 + .11 * Math.sin(t * 15)));
     if (!reducedMotion) {
-      pant = Math.max(pant, pranceMix * .62);
-      pant *= 1 - 0.65 * sniffMix;
+      pant = Math.max(pant, pranceMix * .62, excited ? .55 : 0);
+      pant *= 1 - .65 * sniffMix;
     }
-    if (carryingBall) pant *= 0.25;
-    pant *= 1 - napMix * 0.9;
-    const jowlVal = Math.max(smile, pant * .72, carryingBall ? .45 : 0, reducedMotion ? 0 : scratchWeight * .38, reducedMotion ? 0 : pranceMix * .52) * (1 - napMix * 0.85);
-    const attentiveVal = Math.max(look ? .81 : climb?.up ? .85 : interest * .9, reducedMotion ? 0 : sniffMix * .78) * (1 - napMix);
-    const squintVal = Math.max(current === 'land' ? .56 : smile * .18, reducedMotion ? 0 : scratchWeight * .68, napMix * .35);
+    if (carryingBall) pant *= .25;
+    pant *= 1 - napMix * .9;
+    const jowlVal = Math.max(smile, pant * .72, carryingBall ? .45 : 0,
+      reducedMotion ? 0 : scratchWeight * .42,
+      reducedMotion ? 0 : pranceMix * .52,
+      reducedMotion ? 0 : sq * .85) * (1 - napMix * .85);
+    const attentiveVal = Math.max(look ? .81 : climb?.up ? .85 : interest * .9,
+      reducedMotion ? 0 : sniffMix * .78,
+      reducedMotion ? 0 : watching ? .55 : 0) * (1 - napMix);
+    const squintVal = Math.max(current === 'land' ? .56 : smile * .18,
+      reducedMotion ? 0 : scratchWeight * .72,
+      reducedMotion ? 0 : sq * .42,
+      napMix * .35);
     for (const face of faces) {
       const morphs = face.morphTargetDictionary, weights = face.morphTargetInfluences;
-      const blend = reducedMotion ? 1 : 1 - Math.exp(-12*dt);
+      const blend = reducedMotion ? 1 : 1 - Math.exp(-12 * dt);
       if (morphs.Blink_L !== undefined) weights[morphs.Blink_L] = blink;
       if (morphs.Blink_R !== undefined) weights[morphs.Blink_R] = blink;
       for (const [name, value] of [['Pant', pant], ['JowlLift', jowlVal],
@@ -696,13 +963,22 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
   }
   function reset(seated = false) {
     restorePose();
-    eyes.set(0,0);
-    gesture.set(0,0,0);
+    eyes.set(0, 0);
+    gesture.set(0, 0, 0);
     barking = exertion = 0;
+    wasSqueaking = false;
+    squeakSide = 1;
     sitQuiet = 0;
-    nextScratchAt = 3.8;
+    nextScratchAt = 4.6;
     scratch = null;
-    scratchWeight = scratchPump = afterFlick = pranceMix = sniffMix = sniffYaw = sitTilt = napMix = 0;
+    scratchWeight = scratchPump = afterFlick = pranceMix = sniffMix = sniffYaw = napMix = 0;
+    peakMoveSpeed = turnRate = turnLead = accelRate = pivotArc = pivotLead = 0;
+    earSpringX = earSpringVelX = earSpringZ = earSpringVelZ = tailSpring = tailSpringVel = 0;
+    prevHeading = null;
+    idleLookTimer = 1.6;
+    idleLookIdx = 0;
+    idleTarget.yaw = idleTarget.pitch = idleTarget.tilt = idleTarget.earL = idleTarget.earR = 0;
+    idleCur.yaw = idleCur.pitch = idleCur.tilt = idleCur.earL = idleCur.earR = 0;
     sniffKind = '';
     wasSniffing = false;
     lastScratchBeat = -1;

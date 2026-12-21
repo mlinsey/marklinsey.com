@@ -1441,16 +1441,34 @@ def check_bone_hunt(browser):
     assert page.locator("#hud-found").inner_text() == "8/8"
     assert page.evaluate("__play.facts.every(f => !f.node.visible)")
 
-    # Bark still works without a station game and returns to the resting pose.
+    # Bark still works without a station game and returns to the resting pose,
+    # keeping head and body still throughout under reduced motion.
     page.wait_for_function("__play.actor.current === 'sit'", timeout=8000)
     page.wait_for_timeout(300)
     jaw = "__play.actor.hero.getObjectByName('jaw').quaternion.toArray()"
     before = page.evaluate(jaw)
+    page.evaluate("""() => {
+        const head = __play.actor.hero.getObjectByName('head');
+        const body = __play.actor.hero.getObjectByName('body');
+        const h0 = head.quaternion.toArray(), b0 = body.quaternion.toArray();
+        window.__barkDrift = 0;
+        const orig = __play.actor.pose;
+        __play.actor.pose = (...args) => {
+            orig(...args);
+            if (__play.actor.barking) {
+                const h = head.quaternion.toArray(), b = body.quaternion.toArray();
+                for (let k = 0; k < 4; k++) {
+                    window.__barkDrift = Math.max(window.__barkDrift, Math.abs(h[k] - h0[k]), Math.abs(b[k] - b0[k]));
+                }
+            }
+        };
+    }""")
     page.locator(".bark-fab").tap()
     page.wait_for_function("__play.actor.barking")
     page.wait_for_function("!__play.actor.barking")
     page.wait_for_timeout(200)
     after = page.evaluate(jaw)
+    assert page.evaluate("window.__barkDrift") < 1e-6
     assert max(abs(a - b) for a, b in zip(before, after)) < 1e-6, (before, after)
     assert not errors, errors
 
@@ -1837,6 +1855,23 @@ def check_pointer_focus(browser):
     page.mouse.click(x, y)
     page.wait_for_function("__play.target?.landmarkId === 'crossboard'", timeout=3000)
     assert page.evaluate("document.activeElement === document.body")
+    # Double-clicking open ground sends Tsuki straight into a zoomie gallop.
+    page.keyboard.down("ArrowLeft")
+    page.wait_for_function("!__play.target")
+    page.keyboard.up("ArrowLeft")
+    page.evaluate("""() => {
+        Object.assign(__play.player, {x: 0, z: 24, heading: 0, idle: 0, vx: 0, vz: 0});
+        Object.assign(__play.cam, {yaw: 0, hold: 20, face: null});
+    }""")
+    page.wait_for_function(
+        "Math.abs(__play.actor.hero.position.z - 24) < .05 && Math.abs(__play.camera.position.x) < .2 && __play.player.idle > .45"
+    )
+    gx, gy = page.evaluate("""() => {
+        const v = new THREE.Vector3(0, __play.height(0, 14), 14).project(__play.camera);
+        return [(1 + v.x) * innerWidth / 2, (1 - v.y) * innerHeight / 2];
+    }""")
+    page.mouse.dblclick(gx, gy)
+    page.wait_for_function("__play.target?.gallop && __play.actor.current === 'run' && __play.player.speed > 5.0", timeout=3000)
 
 
 def check_terrain_grass_rocks(browser):
