@@ -92,13 +92,13 @@ window.Kit = (() => {
   // layer 1, where the renderer skips them, so they can still be animated, hidden and picked.
   // Instanced props marked userData.still never move, so they are packed once.
   function batchScene(scene, sun) {
-    const batches = [], painted = new Map(), casting = new Map(), still = new Map();
+    const batches = [], painted = new Map(), casting = new Map(), fixed = new Map();
     const group = G(scene), casters = G(scene);
     const put = (map, key, node) => map.has(key) ? map.get(key).push(node) : map.set(key, [node]);
     scene.updateMatrixWorld();
     scene.traverse(node => {
       const {geometry, material} = node, paints = [].concat(material || []);
-      if (node.isInstancedMesh && node.userData.still) put(still, [geometry.id, material.id, node.castShadow].join(), node);
+      if (node.isInstancedMesh && node.userData.still) put(fixed, [geometry.id, material.id, node.castShadow].join(), node);
       if (!node.isMesh || node.isInstancedMesh || node.isSkinnedMesh || node.renderOrder || !rigid(node.matrixWorld) ||
           paints.some(paint => paint.transparent || paint.isShaderMaterial || paint.side !== paints[0].side)) return;
       if (material.isMaterial) put(painted, [geometry.id, material.id, node.receiveShadow].join(), node);
@@ -118,7 +118,7 @@ window.Kit = (() => {
       for (let at = node; at; at = at.parent) if (!at.visible) return false;
       return true;
     };
-    for (const nodes of still.values()) {
+    for (const nodes of fixed.values()) {
       const {geometry, material, castShadow, receiveShadow, instanceColor} = nodes[0];
       const copies = nodes.flatMap(node => Array.from({length: node.count}, (_, i) => [node, i]));
       const matrix = new T.Matrix4(), tint = new T.Color();
@@ -626,6 +626,11 @@ window.Kit = (() => {
     parent.add(g);
     return g;
   };
+  // Say that a group never moves on its own, so batchScenery can join it to its parent.
+  const still = (group) => {
+    group.userData.still = true;
+    return group;
+  };
   const prism = (w, h, d) => {
     const s = new T.Shape();
     s.moveTo(-w / 2, 0);
@@ -863,7 +868,7 @@ window.Kit = (() => {
   // The project's painting in a frame: every building wears one as its sign.
   function plaque(g, mark, w, x, y, z, ry = 0, frame = '#ffd15c') {
     const h = w * 0.75;
-    const p = G(g, x, y, z, ry);
+    const p = still(G(g, x, y, z, ry));
     const picture = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: pixelTexture(painting(mark)) }));
     picture.position.z = 0.09;
     p.add(picture);
@@ -878,7 +883,7 @@ window.Kit = (() => {
   }
   // The same, on its own post: for projects without a wall to hang it on.
   function easel(g, mark, x, z, ry = 0, w = 1.5) {
-    const e = G(g, x, 0, z, ry);
+    const e = still(G(g, x, 0, z, ry));
     B(e, '#8a5a3a', 0.12, 1.5, 0.12, -w * 0.3, 0.75, -0.1).rotation.z = 0.1;
     B(e, '#8a5a3a', 0.12, 1.5, 0.12, w * 0.3, 0.75, -0.1).rotation.z = -0.1;
     B(e, '#8a5a3a', 0.12, 1.6, 0.12, 0, 0.75, -0.5).rotation.x = 0.4;
@@ -1055,19 +1060,22 @@ window.Kit = (() => {
     anim((t) => { s.rotation.z = Math.sin(t * 1.7 + x * 3) * 0.14; });
     return s;
   }
-  const pennants = (g, x0, y0, z0, x1, y1, z1, n = 7, sag = 0.4, drop = .34) => {
+  // Bunting on one or more strings, each running from [x0, y0, z0] to [x1, y1, z1].
+  const pennants = (g, strings, n = 7, sag = 0.4, drop = .34) => {
     const colors = ['#e2433f', '#ffd15c', '#3b6fd6', '#7ee787', '#ff9bce'];
     const verts = [];
     const cols = [];
     const pts = [];
-    const at = (t) => new T.Vector3(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - sag * 4 * t * (1 - t), z0 + (z1 - z0) * t);
-    for (let i = 0; i < n; i++) {
-      const a = at((i + 0.15) / n);
-      const b = at((i + 0.85) / n);
-      verts.push(a.x, a.y, a.z, b.x, b.y, b.z, (a.x + b.x) / 2, (a.y + b.y) / 2 - drop, (a.z + b.z) / 2);
-      const c = new T.Color(colors[i % colors.length]);
-      for (let k = 0; k < 3; k++) cols.push(c.r, c.g, c.b);
-      pts.push(at(i / n), at((i + 1) / n));
+    for (const [x0, y0, z0, x1, y1, z1] of strings) {
+      const at = (t) => new T.Vector3(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - sag * 4 * t * (1 - t), z0 + (z1 - z0) * t);
+      for (let i = 0; i < n; i++) {
+        const a = at((i + 0.15) / n);
+        const b = at((i + 0.85) / n);
+        verts.push(a.x, a.y, a.z, b.x, b.y, b.z, (a.x + b.x) / 2, (a.y + b.y) / 2 - drop, (a.z + b.z) / 2);
+        const c = new T.Color(colors[i % colors.length]);
+        for (let k = 0; k < 3; k++) cols.push(c.r, c.g, c.b);
+        pts.push(at(i / n), at((i + 1) / n));
+      }
     }
     const geoF = new T.BufferGeometry();
     geoF.setAttribute('position', new T.Float32BufferAttribute(verts, 3));
@@ -1075,26 +1083,26 @@ window.Kit = (() => {
     // The free corners follow a wave down the string. Rotate around the
     // sewn edge so the flags keep their length as they lift.
     const cloth = geoF.attributes.position;
-    const heading = Math.atan2(z1-z0,x1-x0);
     const pennantMesh = new T.Mesh(geoF, memo('pennant', () => new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })));
     g.add(pennantMesh);
     g.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(pts), memo('string', () => new T.LineBasicMaterial({ color: '#5a3a2a' }))));
-    let penAnchor = null;
+    let anchors = null;
     anim(t => {
-      if (penAnchor) {
-        const dx = penAnchor.x - playerPos.x, dz = penAnchor.z - playerPos.z;
-        if (dx * dx + dz * dz > 68 * 68) return;
-      } else {
-        penAnchor = new T.Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
-        g.localToWorld(penAnchor);
-      }
-      for (let i = 2; i < cloth.count; i += 3) {
-        const wind = .28 + .38 * Math.sin(t*2.3 - i*.44 + x0) + .14 * Math.sin(t*5.7 - i*.6);
-        const sway = Math.sin(wind) * drop;
-        cloth.setXYZ(i,verts[i*3] - sway * Math.sin(heading),
-          verts[i*3+1] + drop * (1-Math.cos(wind)),verts[i*3+2] + sway * Math.cos(heading));
-      }
-      cloth.needsUpdate = true;
+      const start = !anchors;
+      anchors = anchors || strings.map(([x0, y0, z0, x1, y1, z1]) =>
+        g.localToWorld(new T.Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5)));
+      strings.forEach(([x0, , z0, x1, , z1], s) => {
+        const dx = anchors[s].x - playerPos.x, dz = anchors[s].z - playerPos.z;
+        if (!start && dx * dx + dz * dz > 68 * 68) return;
+        const heading = Math.atan2(z1 - z0, x1 - x0), first = s * n * 3;
+        for (let i = 2; i < n * 3; i += 3) {
+          const wind = .28 + .38 * Math.sin(t*2.3 - i*.44 + x0) + .14 * Math.sin(t*5.7 - i*.6);
+          const sway = Math.sin(wind) * drop, k = first + i;
+          cloth.setXYZ(k,verts[k*3] - sway * Math.sin(heading),
+            verts[k*3+1] + drop * (1-Math.cos(wind)),verts[k*3+2] + sway * Math.cos(heading));
+        }
+        cloth.needsUpdate = true;
+      });
     });
   };
 
@@ -1174,6 +1182,11 @@ window.Kit = (() => {
     whole.setIndex(new T.BufferAttribute(index, 1));
     return whole;
   }
+  // A picture on the front and back of a board, set out from its middle.
+  const twoFaced = (w, h, z) => {
+    const plane = new T.PlaneGeometry(w, h), front = new T.Matrix4().makeTranslation(0, 0, z);
+    return fuse([[plane, new T.Matrix4().makeRotationY(Math.PI).multiply(front)], [plane, front]]);
+  };
   // Add one mesh for many [mesh, matrix] parts. Casters come first, and userData.casts tells
   // batchScene how far into the index the sun has to draw. Without a tint, the parts share a paint.
   function join(group, parts, paint, tinted = true) {
@@ -1188,9 +1201,10 @@ window.Kit = (() => {
 
   // Bake direct, solid-colour siblings into their pivot's local coordinates.
   // Named GLB instances retain their shared geometry and original vertex paint.
-  // A group marked userData.still never moves on its own, so its parts join its parent's.
-  const batchPaint = cutaway(toon({vertexColors: true}));
-  function batchScenery(group, paint = batchPaint) {
+  // The parts of a still group join its parent's.
+  // Parts under 30 cm give up their shadow unless told otherwise.
+  const batchPaint = cutaway(toon({vertexColors: true})), vertexPaint = toon({vertexColors: true});
+  function batchScenery(group, paint = batchPaint, trim = true) {
     const big = [], small = [];
     function collect(node, place) {
       for (const m of node.children.slice()) {
@@ -1198,14 +1212,14 @@ window.Kit = (() => {
         const matrix = place ? place.clone().multiply(m.matrix) : m.matrix;
         if (m.isGroup) {
           if (m.userData.still) collect(m, matrix);
-          else batchScenery(m, paint);
+          else batchScenery(m, paint, trim);
           continue;
         }
         if (!m.isMesh || m.isInstancedMesh || m.children.length || m.name) continue;
         const geo = m.geometry;
         if (!geo.boundingBox) geo.computeBoundingBox();
         const extent = geo.boundingBox.getSize(new T.Vector3()).multiply(m.scale);
-        if (Math.max(extent.x, extent.y, extent.z) < .3) m.castShadow = false;
+        if (trim && Math.max(extent.x, extent.y, extent.z) < .3) m.castShadow = false;
         if (!m.material.isMeshToonMaterial || m.material.map || m.material.vertexColors ||
             m.material.transparent || m.material.userData.groundAO || m.scale.x * m.scale.y * m.scale.z <= 0) continue;
         (m.castShadow ? big : small).push([m, matrix]);
@@ -1216,5 +1230,5 @@ window.Kit = (() => {
       if (parts.length > 1) join(group, parts, paint);
     }
   }
-  return { T, isMobile, playerPos, packCopies, batchScene, fuse, join, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
+  return { T, isMobile, playerPos, packCopies, batchScene, fuse, join, twoFaced, vertexPaint, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, still, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
 })();

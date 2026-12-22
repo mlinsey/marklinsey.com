@@ -335,7 +335,7 @@ window.buildGate = function buildGate(arch) {
 // share the local coordinates of the carved fingerpost and turn with it.
 window.crownJunction = function (post, workshop) {
   'use strict';
-  const {T, add, G, B, R, S, C, PL, anim, pixelTexture, batchScenery} = Kit;
+  const {T, add, G, B, R, S, C, PL, still, anim, pixelTexture, batchScenery} = Kit;
   const jade = '#204c45', brass = '#edae54', bright = '#ffe294', oak = '#744329', red = '#b93928';
   const wood = workshop ? jade : red;
   const frame = G(post);

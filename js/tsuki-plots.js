@@ -396,12 +396,7 @@ window.TsukiPlots = (() => {
     B(frame, gold, 1.16,.89,.115, 0,-.59,0);
     batchScenery(frame);
     const face = Kit.cutaway(new T.MeshBasicMaterial({map: pixelTexture(mark.picture)}));
-    const art = new T.PlaneGeometry(1.06,.795);
-    for (const side of [-1,1]) {
-      const print = add(frame, art, face, 0,-.59,side * .06);
-      print.rotation.y = side > 0 ? 0 : Math.PI;
-      print.castShadow = false;
-    }
+    add(frame, Kit.twoFaced(1.06,.795,.06), face, 0,-.59,0).castShadow = false;
     anim(t => {
       const wind = t * 1.83 + mark.x * .16 + mark.z * .1;
       frame.rotation.x = .09 * Math.sin(wind) + .041 * Math.cos(wind * 2.6);

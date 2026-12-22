@@ -5,7 +5,6 @@
   const {B, C, S, R, G, add, mat} = K;
   const ink = '#334344', wood = '#84523b', gold = '#d6a35d', ivory = '#fff0cf';
   const teal = '#36837d', red = '#b84d3a', stone = '#c4ae8e', blue = '#4c6984';
-  const paint = K.toon({vertexColors: true});
   const labels = new Map();
   const moving = new WeakSet();
   function pivot(g, x, y, z) {
@@ -15,7 +14,7 @@
   }
   // Bake rigid parts in the coordinates of their nearest moving joint.
   // r149's packaged glTF loader keeps BufferGeometryUtils inside its closure.
-  function batch(root, material = paint) {
+  function batch(root, material = K.vertexPaint) {
     root.updateWorldMatrix(true, true);
     function bake(joint) {
       const inverse = joint.matrixWorld.clone().invert(), parts = [], size = new T.Vector3();

@@ -1009,7 +1009,7 @@ window.TsukiGarden = (() => {
         const [a,b] = points;
         if (x === 74) continue;
         if (!x) {
-          pennants(garlands,a.x,a.y,a.z,b.x,b.y,b.z,14,.84,.66);
+          pennants(garlands,[[...a.toArray(),...b.toArray()]],14,.84,.66);
           continue;
         }
         const c = new T.QuadraticBezierCurve3(a, new T.Vector3(x, Math.min(a.y, b.y) - 2.1, z), b);

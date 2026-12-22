@@ -3,7 +3,7 @@
 window.TsukiVillage = function (scene, terrain, reserved) {
   'use strict';
   const K = window.Kit;
-  const {T, G, B, C, N, S, solids, add, mat, batchScenery} = K;
+  const {T, G, B, C, N, S, still, solids, add, mat, batchScenery} = K;
   const {sin, cos, PI} = Math;
   const random = Play.kit.mulberry(227);
   const root = G(scene);
@@ -21,8 +21,7 @@ window.TsukiVillage = function (scene, terrain, reserved) {
     const roof = water ? '#35777e' : workshop ? '#43597b' : tiles[style % tiles.length];
     const wood = water ? '#933f33' : workshop ? '#b85a2f' : '#266358';
     const h = floors * 2.35 + .45;
-    const g = G(row, x, terrain(x,z) + terrace, z, yaw);
-    g.userData.still = true;
+    const g = still(G(row, x, terrain(x,z) + terrace, z, yaw));
     solids.push({x,z,r:2.35,tall:true});
     const landing = terrain(x+sin(yaw)*2.2,z+cos(yaw)*2.2)-g.position.y;
     const foot = terrace + 2.8;
@@ -130,8 +129,7 @@ window.TsukiVillage = function (scene, terrain, reserved) {
   for (const y of [5.4,9,12,15.8]) B(tower,'#803c30',4.66,.39,4.66,0,y,0);
   B(tower,'#ffdfa1',4.22,3.65,4.22,0,13.9,0);
   for (let i=0;i<4;i++) {
-    const face = G(tower,0,13.9,0,i*PI/2);
-    face.userData.still = true;
+    const face = still(G(tower,0,13.9,0,i*PI/2));
     for (const [color,r,z] of [[glass,1.63,2.13],[brass,1.49,2.2],[butter,1.34,2.26]])
       C(face,color,r,r,.11,0,0,z,32).rotation.x=PI/2;
     for (let k=0;k<12;k++) {

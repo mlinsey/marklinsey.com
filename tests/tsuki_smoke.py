@@ -824,6 +824,7 @@ def check_wayfinding(page):
             if (east * aim.x <= 0 || Math.abs(aim.z / aim.x) > .20)
                 throw Error(name + ' is outside the crossroads view');
             const ray = new THREE.Raycaster(eye, aim.clone().normalize(), .1, aim.length() - 4);
+            ray.layers.enable(1); // Kit.batchScene keeps the originals of repeated props there.
             const scenery = [];
             scene.traverseVisible(mesh => {
                 if (mesh.isMesh && !mesh.isInstancedMesh && mesh.material.depthWrite) scenery.push(mesh);

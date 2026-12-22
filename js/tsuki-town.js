@@ -4,7 +4,7 @@
 window.Town = (() => {
   'use strict';
   const K = window.Kit;
-  const { T, anim, mat, glow, glass, dark, light, skin, art, text, add, B, C, S, N, PL, R, G, prism, block, roof, hip, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line } = K;
+  const { T, anim, mat, glow, glass, dark, light, skin, art, text, add, B, C, S, N, PL, R, G, prism, still, block, roof, hip, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line } = K;
   const WOOD = '#997351';
   const DWOOD = '#6f4a32';
   const INK = '#2a2440';
@@ -320,6 +320,7 @@ window.Town = (() => {
       lamp(g, 3.0, 2.9, 2.2);
       if (blockScenery) blockScenery(3.0, 2.9, 0.28);
       bush(g, -2.9, 0.5, 0.5);
+      K.batchScenery(g, K.vertexPaint, false);
       return 7.2;
     },
 
@@ -337,7 +338,7 @@ window.Town = (() => {
       const airSign = PL(g, onAir, 1.0, 0.42, 1.2, 2.35, 0.08);
       anim((t) => { airSign.material.color.setScalar(Math.sin(t * 3) > -0.3 ? 1.6 : 0.5); });
       // The mast, its blinking tip and the signal going out.
-      const mast = G(g, 1.2, 3.1, -2.2);
+      const mast = still(G(g, 1.2, 3.1, -2.2));
       for (let i = 0; i < 4; i++) tilt(B(mast, '#c9c2d8', 0.07, 4.6, 0.07, Math.cos(i * 1.57 + 0.78) * 0.3, 2.3, Math.sin(i * 1.57 + 0.78) * 0.3), Math.sin(i * 1.57 + 0.78) * -0.12, 0, Math.cos(i * 1.57 + 0.78) * 0.12);
       for (let i = 0; i < 5; i++) B(mast, '#c9c2d8', 0.6 - i * 0.1, 0.05, 0.6 - i * 0.1, 0, 0.6 + i * 0.9, 0);
       const tip = add(mast, new T.IcosahedronGeometry(0.14, 1), new T.MeshBasicMaterial({ color: RED }), 0, 4.7, 0);
@@ -388,6 +389,7 @@ window.Town = (() => {
         blockScenery(-1.6, 2.8, 0.45);
         blockScenery(2.3, 2.7, 0.30);
       }
+      K.batchScenery(g, K.vertexPaint, false);
       return 6.6;
     },
 
@@ -453,7 +455,7 @@ window.Town = (() => {
         rect(c, GOLD, 2, 11, 10, 2);
       });
       // Bistro table with two steaming espresso cups on the sunny side.
-      const table = G(g, 2.35, 0, 1.75);
+      const table = still(G(g, 2.35, 0, 1.75));
       C(table, INK, 0.42, 0.48, 0.08, 0, 0.04, 0, 10);
       C(table, INK, 0.06, 0.08, 0.72, 0, 0.4, 0, 8);
       C(table, '#efe5cf', 0.62, 0.62, 0.07, 0, 0.78, 0, 16);
@@ -475,7 +477,7 @@ window.Town = (() => {
       }));
       // Two café chairs and burlap sacks of roasted beans.
       for (const [x, z, ry] of [[1.55, 2.15, 0.5], [3.15, 1.45, -2.5]]) {
-        const ch = G(g, x, 0, z, ry);
+        const ch = still(G(g, x, 0, z, ry));
         C(ch, WOOD, 0.24, 0.24, 0.05, 0, 0.45, 0, 10);
         for (const [lx, lz] of [[-0.14, -0.14], [0.14, -0.14], [-0.14, 0.14], [0.14, 0.14]]) B(ch, INK, 0.04, 0.45, 0.04, lx, 0.225, lz);
         B(ch, WOOD, 0.42, 0.4, 0.05, 0, 0.72, -0.2);
@@ -484,7 +486,7 @@ window.Town = (() => {
         S(g, i % 2 ? '#c49d6b' : '#b28858', 0.32, 2.65 - (i % 2) * 0.48, 0.26 + (i === 2 ? 0.38 : 0), 0.55 + (i === 1 ? 0.22 : 0), 1.15, 0.85, 0.9);
       }
       // A chalkboard A-frame with today's house espresso.
-      const board = G(g, 1.45, 0, 2.85, -0.35);
+      const board = still(G(g, 1.45, 0, 2.85, -0.35));
       tilt(B(board, DWOOD, 0.78, 1.05, 0.06, 0, 0.52, -0.1), 0.18);
       tilt(B(board, DWOOD, 0.78, 1.05, 0.06, 0, 0.52, 0.1), -0.18);
       tilt(PL(board, art(64, 74, (c) => {
@@ -515,7 +517,7 @@ window.Town = (() => {
       win(g, 1.7, 1.65, 0.05, 0, 1.05, '#ffe8b8', true);
       plaque(g, mark, 1.35, 0, 3.05, 0.25);
       // Cupola and golden hilltop weathervane.
-      const cup = G(g, 0, 4.85, -2.2);
+      const cup = still(G(g, 0, 4.85, -2.2));
       C(cup, '#f1e7cf', 0.65, 0.72, 0.75, 0, 0.38, 0, 8);
       N(cup, '#3b736c', 0.86, 0.65, 0, 1.05, 0, 8);
       const vane = G(cup, 0, 1.45, 0);
@@ -525,7 +527,7 @@ window.Town = (() => {
       S(vane, GOLD, 0.11, 0.46, 0.65, 0);
       anim((t) => { vane.rotation.y = Math.sin(t * 0.45) * 0.9; });
       // Architect's drafting table with blueprints on the left side.
-      const draft = G(g, -2.35, 0, 1.65, 0.45);
+      const draft = still(G(g, -2.35, 0, 1.65, 0.45));
       for (const [x, z] of [[-0.5, -0.35], [0.5, -0.35], [-0.5, 0.35], [0.5, 0.35]]) B(draft, DWOOD, 0.08, 0.8, 0.08, x, 0.4, z);
       tilt(B(draft, WOOD, 1.35, 0.08, 0.95, 0, 0.86, 0), 0.24);
       tilt(PL(draft, art(24, 16, (c) => {
@@ -725,7 +727,7 @@ window.Town = (() => {
         B(g, silk, 1.33, 3.91, .08, s*2.72, 2.66, .22);
         PL(g, art(128,128,c => text(c, s < 0 ? '♞' : '歩',64,68,'#ffdc86',94),false),1.14,1.14,s*2.72,4.09,.27);
         // Ribbed paper lanterns hanging beneath the swept tips of the roof.
-        const lamp = G(g, s*4.62,4.06,.32);
+        const lamp = still(G(g, s*4.62,4.06,.32));
         C(lamp, DWOOD,.035,.035,1.28,0,.52,0);
         const frontGlobe = S(lamp, K.toon({ color: '#ff7a3e', emissive: '#8f300a' }), .35, 0, 0, 0, 1, 1.43, 1);
         frontGlobe.name = 'CrossboardLanternGlobe';
@@ -1027,7 +1029,7 @@ window.Town = (() => {
       B(g, DWOOD, 0.36, 0.6, 0.3, 2.25, 0.3, 2.95, -0.4);
       B(g, glow('#79c0ff'), 0.24, 0.46, 0.02, 2.24, 0.9, 2.98, -0.4);
       void phone;
-      pennants(g, -2.6, 3.0, 0.25, 2.6, 3.0, 0.25, 8, 0.25);
+      pennants(g, [[-2.6, 3.0, 0.25, 2.6, 3.0, 0.25]], 8, 0.25);
       // A mortarboard on the gatepost.
       B(g, '#fff6dc', 0.2, 1.0, 0.2, 1.3, 0.5, 3.0);
       B(g, INK, 0.5, 0.05, 0.5, 1.3, 1.1, 3.0, 0.4);

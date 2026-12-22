@@ -1,7 +1,7 @@
 // The west bank mill. In this frame +z faces the river, -x is downstream.
 window.buildMill = function buildMill(scene, reducedMotion, sluice) {
   'use strict';
-  const {T, G, B, C, R, add, mat, glow, skin, solids, anim, batchScenery, door, win, prism, roof} = window.Kit;
+  const {T, G, B, C, R, still, add, mat, glow, skin, solids, anim, batchScenery, door, win, prism, roof} = window.Kit;
   const place = window.TownModels.place;
   const random = window.Play.kit.mulberry(72);
   const mill = G(scene, -47, -1.3, 36, Math.PI / 2);
@@ -104,7 +104,7 @@ window.buildMill = function buildMill(scene, reducedMotion, sluice) {
 
   // The little rose window echoes the spokes of the wheel.
   for (const s of sides) {
-    const gable = G(mill, 0, 0, s * 3.7, s < 0 ? Math.PI : 0);
+    const gable = still(G(mill, 0, 0, s * 3.7, s < 0 ? Math.PI : 0));
     for (const d of sides) {
       B(gable, beam, .21, 5.37, .19, d * 1.41, 5.76, .04);
       B(gable, oak, .2, 1.74, .18, d * 2.08, 6.57, .04).rotation.z = -d * .80;
@@ -126,7 +126,7 @@ window.buildMill = function buildMill(scene, reducedMotion, sluice) {
     for (let i = 0; i < 4; i++) B(gable, beam, .075, 1.9, .08, 0, 7.49, .34).rotation.z = i * tau / 8;
     disc(gable, gold, .19, .12, 0, 7.49, .4, 8);
 
-    const wall = G(mill, s * 4, 0, 0, s * Math.PI / 2);
+    const wall = still(G(mill, s * 4, 0, 0, s * Math.PI / 2));
     door(wall, 0, teal, .08, 1.35);
     for (const d of sides) {
       B(wall, beam, .17, 2.79, .26, d * 1.14, 4.55, .1);

@@ -1560,15 +1560,17 @@ Promise.resolve().then(async () => {
     add(crest, new T.ShapeGeometry(swallowtail), K.toon({color: '#aa4839', side: T.DoubleSide}));
     S(crest, '#cf964f', .23, 0, 2.13, 0);
     solids.push({ x: WORK.x, z: WORK.z, r: 1.4, tall: true });
+    const strings = [];
     for (let i = 0; i < 7; i++) {
       // Fan out around the plaza's far side, leaving the cross-street and its turn open.
       const a = (-24 + i * 38) * Math.PI / 180;
       const px = -8.4 * Math.cos(a);
       const pz = 8.4 * Math.sin(a);
       C(g, '#8a5a3a', 0.08, 0.1, 4.4, px, 2.2, pz, 6);
-      K.pennants(g, 0, 6.4, 0, px, 4.4, pz, 8, 0.5, .72);
+      strings.push([0, 6.4, 0, px, 4.4, pz]);
       solids.push({ x: WORK.x + px, z: WORK.z + pz, r: 0.3 });
     }
+    K.pennants(g, strings, 8, 0.5, .72);
   }
   let ducks, updateWater;
   {
@@ -1898,11 +1900,7 @@ Promise.resolve().then(async () => {
     Object.assign(post.userData, destination);
     signboards.push(post);
     const face = K.cutaway(new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
-    for (const side of [-1, 1]) {
-      const label = add(post, new T.PlaneGeometry(2.59, .65), face, -.07, 2.23, side * .155);
-      label.rotation.y = side > 0 ? 0 : Math.PI;
-      label.castShadow = false;
-    }
+    add(post, K.twoFaced(2.59, .65, .155), face, -.07, 2.23, 0).castShadow = false;
     solids.push({ x, z, r: scale > 1 ? scale * .89 : .4 });
     return post;
   }

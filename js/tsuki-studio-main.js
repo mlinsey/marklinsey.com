@@ -915,7 +915,6 @@
   }
   // Bake parts into the coordinates of their pivot, one mesh per paint. Solid colours share a
   // mesh painted by vertex, in the order of their paints where the parts share a plane.
-  const solid=Kit.toon({vertexColors:true});
   function batch(root, moving) {
     root.updateWorldMatrix(true,true);
     const pivots=new Set([root,...moving]), size=new T.Vector3();
@@ -929,7 +928,7 @@
           geo.boundingBox.clone().applyMatrix4(node.matrixWorld).getSize(size);
           if(Math.max(size.x,size.y,size.z)<.3 || node.material.transparent) node.castShadow=false;
           if(node!==pivot){
-            const paint=node.material.userData.solid?solid:node.material;
+            const paint=node.material.userData.solid?Kit.vertexPaint:node.material;
             if(!bins.has(paint)) bins.set(paint,[]);
             bins.get(paint).push([node,inverse.clone().multiply(node.matrixWorld)]);
           }
@@ -940,7 +939,7 @@
       for(const [paint,parts] of bins){
         if(parts.length<2) continue;
         parts.sort(([a],[b])=>a.material.id-b.material.id);
-        Kit.join(pivot,parts,paint,paint===solid);
+        Kit.join(pivot,parts,paint,paint===Kit.vertexPaint);
       }
     }
   }

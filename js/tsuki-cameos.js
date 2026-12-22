@@ -6,7 +6,7 @@
 window.TsukiCameos = (() => {
   'use strict';
   const K = window.Kit, T = K.T;
-  const { G, B, C, S, N, R, PL, add, mat, toon, glow, glass, skin, art, cutaway, solids, batchScenery, lanternHalo } = K;
+  const { G, B, C, S, N, R, PL, still, add, mat, toon, glow, glass, skin, art, cutaway, solids, batchScenery, lanternHalo } = K;
   const { sin, cos, PI, atan2, hypot } = Math;
 
   function smooth(a, b, x) {
