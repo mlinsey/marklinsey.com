@@ -121,6 +121,7 @@ window.Kit = (() => {
       const {receiveShadow} = nodes[0], [material] = [].concat(nodes[0].material);
       const mesh = new T.InstancedMesh(geometry, material, nodes.length);
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      if (nodes.length === 1) mesh.setMatrixAt(0, new T.Matrix4());
       mesh.castShadow = casts;
       mesh.receiveShadow = receiveShadow;
       mesh.raycast = () => {};
@@ -165,7 +166,10 @@ window.Kit = (() => {
       }
     }
     for (const nodes of painted.values()) {
-      if (nodes.length < 3) continue;
+      // Instance even a single skinned wall or merged batch, so its paint needs only one shader.
+      const {isMeshToonMaterial, map, vertexColors, userData} = nodes[0].material;
+      const lone = isMeshToonMaterial && !userData.groundAO && (map && !vertexColors || userData.cutaway);
+      if (nodes.length < 3 && !lone) continue;
       batch(nodes, false);
       for (const node of nodes) node.layers.set(1);
     }
@@ -175,7 +179,7 @@ window.Kit = (() => {
       if (casts) {
         shape = new T.BufferGeometry().setAttribute('position', geometry.attributes.position).setIndex(geometry.index);
         shape.setDrawRange(0, casts);
-      } else if (nodes.length < 3 && !nodes.some(node => node.layers.mask === 2)) continue;
+      }
       batch(nodes, true, shape);
       for (const node of nodes) node.castShadow = false;
     }
@@ -209,7 +213,9 @@ window.Kit = (() => {
             node.layers.set(node.material === material ? 1 : 0);
             if (node.material !== material) continue;
           }
-          for (let k = 0; k < 16; k++) {
+          // A lone copy can place the mesh itself, which is more exact and needs no upload.
+          if (copies.length === 1) mesh.matrixWorld.fromArray(e);
+          else for (let k = 0; k < 16; k++) {
             const value = Math.fround(e[k]);
             if (matrices[count * 16 + k] === value) continue;
             matrices[count * 16 + k] = value;
