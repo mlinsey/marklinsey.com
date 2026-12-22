@@ -92,8 +92,43 @@ window.TownModels = (() => {
       entry.onerror = err => reject(err);
     });
   }
+  // Undo art/pack_glb.py: sum the zigzag steps and put each number's bytes back
+  // together. Separate loops per size halve the time spent on these five megabytes.
+  function unplane(src, size, width) {
+    const row = size * width, count = src.length / row;
+    const out = new Uint8Array(src.length);
+    for (let c = 0; c < width; c++) {
+      const p = c * size * count, q = p + count, r = q + count, s = r + count;
+      let at = c * size, value = 0;
+      if (size === 1) for (let i = 0; i < count; i++, at += row) {
+        const step = src[p + i];
+        out[at] = value += (step >>> 1) ^ -(step & 1);
+      } else if (size === 2) for (let i = 0; i < count; i++, at += row) {
+        const step = src[p + i] | src[q + i] << 8;
+        value += (step >>> 1) ^ -(step & 1);
+        out[at] = value;
+        out[at + 1] = value >> 8;
+      } else for (let i = 0; i < count; i++, at += row) {
+        const step = src[p + i] | src[q + i] << 8 | src[r + i] << 16 | src[s + i] << 24;
+        value = value + ((step >>> 1) ^ -(step & 1)) | 0;
+        out[at] = value;
+        out[at + 1] = value >> 8;
+        out[at + 2] = value >> 16;
+        out[at + 3] = value >> 24;
+      }
+    }
+    return out.buffer;
+  }
+  const planes = parser => ({name: 'TSUKI_planes', loadBufferView(index) {
+    const {bufferViews, extensions} = parser.json;
+    const code = extensions?.TSUKI_planes?.views[index];
+    if (!code) return null;
+    const {byteOffset, byteLength} = bufferViews[index];
+    return parser.getDependency('buffer', 0).then(buffer =>
+      unplane(new Uint8Array(buffer, byteOffset, byteLength), Math.floor(code / 10), code % 10));
+  }});
   async function fetchGLB(name, byteKey) {
-    const loader = new window.TsukiGLTFLoader();
+    const loader = new window.TsukiGLTFLoader().register(planes);
     if (location.protocol !== 'file:') {
       try {
         const preloaded = consumePreload(name);

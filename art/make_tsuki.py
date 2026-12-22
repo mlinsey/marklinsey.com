@@ -1776,11 +1776,14 @@ bpy.ops.object.select_all(action='DESELECT')
 bpy.ops.wm.save_as_mainfile(filepath=BLEND_OUT)
 bpy.ops.export_scene.gltf(
     filepath=GLB_OUT, export_format='GLB', export_yup=True, export_extras=True, export_apply=False,
-    export_image_format='WEBP', export_image_webp_fallback=False, export_image_quality=85,
+    export_image_format='WEBP', export_image_quality=85,
     export_skins=True, export_morph=True, export_morph_normal=False,
     export_animations=True, export_animation_mode='ACTIONS', export_force_sampling=False,
     export_optimize_animation_size=True)
 optimize_glb(GLB_OUT)
+sys.path.insert(0, os.path.join(ROOT, "art"))
+import pack_glb
+pack_glb.pack(GLB_OUT)
 print("TSUKI_OK blend=%s glb=%s bytes=%d" % (BLEND_OUT, GLB_OUT, os.path.getsize(GLB_OUT)))
 
 # ================================================================ review renders

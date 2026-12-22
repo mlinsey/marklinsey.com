@@ -1,12 +1,17 @@
-import json
 import struct
+import sys
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-GLB = Path(__file__).resolve().parents[1] / 'assets/tsuki.glb'
+ROOT = Path(__file__).resolve().parents[1]
+GLB = ROOT / 'assets/tsuki.glb'
+sys.path.insert(0, str(ROOT / 'art'))
+
+import pack_glb  # noqa: E402
+
 CLIPS = ['idle', 'walk', 'trot', 'run', 'brake', 'turn', 'sit', 'rise', 'jump', 'land', 'sniff', 'discover']
 COMPONENTS = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 TYPES = {5126: np.float32, 5125: np.uint32, 5123: np.uint16, 5122: np.int16, 5121: np.uint8, 5120: np.int8}
@@ -16,22 +21,15 @@ class Model:
     """A small glTF reader that poses the skinned mesh the way three.js does."""
 
     def __init__(self, path):
-        data = path.read_bytes()
-        size = struct.unpack_from('<I', data, 12)[0]
-        self.gltf = json.loads(data[20:20 + size])
-        self.binary = data[28 + size:]
+        self.gltf, self.views = pack_glb.read(path)
         self.nodes = self.gltf['nodes']
         self.parent = {child: i for i, node in enumerate(self.nodes) for child in node.get('children', [])}
         self.clips = {a['name']: a for a in self.gltf['animations']}
 
     def accessor(self, index):
         info = self.gltf['accessors'][index]
-        view = self.gltf['bufferViews'][info['bufferView']]
         kind, width = TYPES[info['componentType']], COMPONENTS[info['type']]
-        start = view.get('byteOffset', 0) + info.get('byteOffset', 0)
-        stride = view.get('byteStride', 0) or np.dtype(kind).itemsize * width
-        rows = np.frombuffer(self.binary, np.uint8, info['count'] * stride, start).reshape(info['count'], stride)
-        values = rows[:, :np.dtype(kind).itemsize * width].copy().view(kind).reshape(info['count'], width)
+        values = np.frombuffer(self.views[info['bufferView']], kind).reshape(info['count'], width)
         if info.get('normalized'):
             values = np.maximum(values / np.iinfo(kind).max, -1.0)
         return values.astype(np.float64)
@@ -165,6 +163,15 @@ def test_rig_contract(model):
     assert nose > .4 and abs(rest[:, 0].mean()) < .02
 
 
+def test_committed_models_are_packed(tmp_path):
+    for name in ('town', 'tsuki'):
+        committed = (ROOT / f'assets/{name}.glb').read_bytes()
+        copy = tmp_path / f'{name}.glb'
+        copy.write_bytes(committed)
+        pack_glb.pack(copy)
+        assert copy.read_bytes() == committed, f'run uv run art/pack_glb.py assets/{name}.glb, then uv run build.py'
+
+
 def image_dimensions(data, mime_type):
     if mime_type == 'image/png':
         return struct.unpack_from('>II', data, 16)
@@ -190,10 +197,8 @@ def test_forehead_preserves_portrait_texel_density(model):
     tex = model.gltf['textures'][paint['index']]
     src = tex.get('extensions', {}).get('EXT_texture_webp', {}).get('source', tex.get('source'))
     image = model.gltf['images'][src]
-    view = model.gltf['bufferViews'][image['bufferView']]
     assert image['mimeType'] in ('image/png', 'image/webp')
-    start = view.get('byteOffset', 0)
-    width, height = image_dimensions(model.binary[start:start + view['byteLength']], image['mimeType'])
+    width, height = image_dimensions(model.views[image['bufferView']], image['mimeType'])
     points = model.accessor(part['attributes']['POSITION'])
     uv = model.accessor(part['attributes']['TEXCOORD_0'])
     front = np.flatnonzero(points[:, 2] > .65)

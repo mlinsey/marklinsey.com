@@ -1,7 +1,11 @@
 """Export art/town.blend after editing: blender -b art/town.blend -P art/export_town.py."""
 
+import sys
 from pathlib import Path
 import bpy
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pack_glb
 
 assets = Path(bpy.data.filepath).resolve().parent.parent / "assets"
 # Ignore the model sheet layout; keep each pivot at its mesh's local origin.
@@ -16,3 +20,4 @@ bpy.ops.export_scene.gltf(
     export_cameras=False,
     export_lights=False,
 )
+pack_glb.pack(assets / "town.glb")
