@@ -1242,6 +1242,24 @@
           osc.start(t);
           osc.stop(t + 0.12);
         });
+      } else if (kind === 'bicycle') {
+        // Two rings of the pelican's thumb bell, each a bright strike with an inharmonic overtone.
+        [0, 0.19].forEach(offset => {
+          const t = now + offset;
+          [[2093, 0.05, 0.42], [5650, 0.016, 0.2]].forEach(([freq, level, ring]) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, t);
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.linearRampToValueAtTime(level, t + 0.004);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + ring);
+            osc.connect(g);
+            g.connect(sfxBus);
+            osc.start(t);
+            osc.stop(t + ring + 0.01);
+          });
+        });
       }
     } catch (_) {}
   }

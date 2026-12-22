@@ -1462,6 +1462,73 @@ def check_cameos(browser, motion="no-preference"):
     page.close()
 
 
+def check_pelican(browser, motion):
+    """Ownbench's easter egg: a pelican rides a bicycle around the building, only where the building is."""
+    page = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion=motion)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("https://**/*", lambda route: route.abort())
+    page.goto((ROOT / "index.html").as_uri())
+    page.wait_for_function("window.__play?.fps > 0")
+    assert page.evaluate("!__play.cameos.pelican && !__play.actor.hero.parent.getObjectByName('PelicanCyclist')")
+
+    page.goto((ROOT / "index.html").as_uri() + "?preview=bench")
+    page.wait_for_function("window.__play?.active?.id === 'bench' && __play.fps > 0")
+    bubble = page.locator(".tsuki-thought-text")
+    page.wait_for_function("document.querySelector('.tsuki-thought-text')?.textContent === 'A pelican riding a bicycle?!'", timeout=20000)
+
+    # Ride simulated laps in one go. Tsuki stands far away, then in the lane.
+    ride = page.evaluate("""still => {
+        const {pelican} = __play.cameos, {solid} = pelican, mark = __play.active;
+        const others = __play.solids.filter(s => s !== solid);
+        const seat = () => ({x: solid.x - mark.x, z: solid.z - mark.z});
+        const far = {x: mark.x + 60, z: mark.z};
+        let clock = 1000, gap = Infinity, turns = 0, travelled = 0, last = seat();
+        const start = pelican.state.rolled;
+        const step = player => {
+            pelican.update(clock += 1/30, 1/30, player, 0, still);
+            const now = seat();
+            travelled += Math.hypot(now.x - last.x, now.z - last.z);
+            // The yard's origin is the doorstep, so step back to the middle of the building.
+            const [ax, az, bx, bz] = [last.x + 1.7*mark.nx, last.z + 1.7*mark.nz, now.x + 1.7*mark.nx, now.z + 1.7*mark.nz];
+            turns += Math.atan2(ax*bz - az*bx, ax*bx + az*bz) / (2*Math.PI);
+            for (const s of others) gap = Math.min(gap, Math.hypot(s.x - solid.x, s.z - solid.z) - s.r);
+            last = now;
+        };
+        for (let i = 0; i < 30 * 40; i++) step(far);
+        const lap = {turns: Math.abs(turns), gap, travelled, rolled: pelican.state.rolled - start};
+        pelican.root.updateWorldMatrix(true, true);
+        pelican.root.traverse(node => {
+            if (!node.matrixWorld.elements.every(Number.isFinite)) throw Error('Non-finite pelican transform');
+        });
+        // Put Tsuki in the lane just ahead. He stops short of her, then sets off once she leaves.
+        const {angle} = pelican.state;
+        const inLane = a => {
+            const lx = 6.9 * Math.sin(a), lz = .7 + 6.5 * Math.cos(a);
+            return {x: mark.x + mark.nz*lx + mark.nx*lz, z: mark.z - mark.nx*lx + mark.nz*lz};
+        };
+        const dog = inLane(angle + .5);
+        for (let i = 0; i < 30 * 5; i++) step(dog);
+        const stopped = {speed: pelican.state.speed, gap: Math.hypot(dog.x - solid.x, dog.z - solid.z)};
+        for (let i = 0; i < 30 * 3; i++) step(far);
+        return {lap, stopped, resumed: pelican.state.speed};
+    }""", motion == "reduce")
+    if motion == "reduce":
+        assert ride["lap"]["travelled"] == 0 and ride["lap"]["gap"] > .45, ride
+    else:
+        assert 1.8 < ride["lap"]["turns"] < 2.3 and ride["lap"]["gap"] > .45, ride
+        assert abs(ride["lap"]["travelled"] - ride["lap"]["rolled"]) < .5, ride
+        assert ride["stopped"]["speed"] < .05 and ride["stopped"]["gap"] > .88, ride
+        assert abs(ride["resumed"] - 2.2) < .1, ride
+
+    page.keyboard.press("b")
+    page.wait_for_function("document.querySelector('.tsuki-thought-text')?.textContent === 'Both wheels are round! It passes!'", timeout=3000)
+    assert "Pelican on a bicycle" in page.locator("#town-announcement").text_content()
+    assert bubble.evaluate("el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight")
+    assert not errors, errors
+    page.close()
+
+
 def check_bone_hunt(browser):
     page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
                             reduced_motion="reduce")
@@ -2545,6 +2612,8 @@ if __name__ == "__main__":
         for motion in ("no-preference", "reduce"):
             with launch() as browser:
                 check_cameos(browser, motion)
+            with launch() as browser:
+                check_pelican(browser, motion)
         with launch() as browser:
             check_bone_hunt(browser)
         for motion in ("no-preference", "reduce"):

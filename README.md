@@ -86,6 +86,7 @@ A honeypot and in-memory limits (5 attempts per IP and 20 sends total per minute
 | Town buildings | `js/tsuki-town.js` | nothing |
 | Crossboard’s bear, fox, panda and rabbit | `js/tsuki-captains.js` | nothing |
 | Cameos (sushi cart, Llama Zorco, Helper, laundry) | `js/tsuki-cameos.js` | nothing |
+| Ownbench’s pelican on a bicycle | `js/tsuki-pelican.js` | nothing |
 | Courtyard exhibits | `js/tsuki-studio-*.js` | nothing |
 | Directory and blog styling | `css/site.css` | nothing |
 
