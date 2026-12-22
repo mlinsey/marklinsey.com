@@ -379,6 +379,47 @@ Promise.resolve().then(async () => {
   sun.shadow.bias = -0.00035;
   sun.shadow.normalBias = 0.024;
   scene.add(sun);
+  // three reads each program's uniforms as soon as it links, so a first frame links
+  // them one at a time. Link what is built so far in the background instead, shadows
+  // included. Keep only 16 in flight: Safari loses the context with all 85.
+  const queue = [], queued = new Set(), linking = {};
+  let linked = 0;
+  function queuePrograms() {
+    scene.traverse(({material: paint = [], castShadow, geometry, isInstancedMesh, instanceColor, isSkinnedMesh, layers}) => {
+      const add = (look, make, fog) => {
+        const key = [look, isInstancedMesh, !!instanceColor, isSkinnedMesh, geometry.morphAttributes.position?.length].join();
+        // A stand-in, because giving the real object a child would slow three's later reads of it.
+        if (!queued.has(key)) queue.push({fog, mesh: {material: make(), geometry, isInstancedMesh, instanceColor, isSkinnedMesh}});
+        queued.add(key);
+      };
+      for (const material of [paint].flat()) {
+        if (layers.test(camera.layers)) add(material.uuid, () => material, scene.fog);
+        if (!castShadow) continue;
+        const {map, alphaTest} = material, side = [T.BackSide, T.FrontSide, T.DoubleSide][material.side];
+        add([!!map, alphaTest > 0, side], () => Object.assign(new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking}), {map, alphaTest, side}), null);
+      }
+    });
+  }
+  function linkPrograms(polling = true) {
+    const gl = renderer.getContext(), {getProgramParameter} = gl, {traverse, fog} = scene, {programs} = renderer.info;
+    const parallel = gl.getExtension('KHR_parallel_shader_compile');
+    const ready = ({program}) => !parallel || !polling || gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR);
+    while (linked < programs.length && ready(programs[linked])) programs[linked++].getUniforms();
+    gl.getProgramParameter = () => { throw linking; }; // three's first question about a new program
+    scene.traverse = visit => {
+      while (queue.length && programs.length < linked + 16) {
+        const next = queue.shift();
+        scene.fog = next.fog;
+        const {material} = next.mesh, {side} = material;
+        try { visit(next.mesh); }
+        catch (error) { if (error !== linking) throw error; }
+        material.side = side; // three flips it while linking a see-through two-sided material
+      }
+    };
+    try { renderer.compile(scene, camera); }
+    finally { Object.assign(gl, {getProgramParameter}); Object.assign(scene, {traverse, fog}); } // deleting them would slow every later frame
+    return linked < programs.length;
+  }
   // Only the street scenery can stand between a visitor and a sign.
   // Keep the sky, mountain ranges and distant forest out of pointer tests.
   const streets = G(scene);
@@ -4444,6 +4485,16 @@ Promise.resolve().then(async () => {
     target = null;
     resize();
   }
+  setLoadStage(44, 'Lighting the streets…');
+  await paintTick();
+  K.batchScene(scene, sun);
+  queuePrograms();
+  // Chrome stops reporting links while another page keeps the GPU busy. After a quiet second, block on them.
+  let patience = performance.now() + 1000;
+  for (let before = linked; linkPrograms(performance.now() < patience); before = linked) {
+    if (linked > before && performance.now() < patience) patience = performance.now() + 1000;
+    await new Promise(resolve => setTimeout(resolve));
+  }
   updateHud();
   function watchDensity() {
     matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => {
@@ -4461,9 +4512,6 @@ Promise.resolve().then(async () => {
       frameId = null;
     } else begin();
   });
-  setLoadStage(44, 'Lighting the streets…');
-  await paintTick();
-  K.batchScene(scene, sun);
   route(true); // resize() draws the first frame.
   setLoadStage(51, 'Opening the gate…');
   $('#loading').hidden = true;
