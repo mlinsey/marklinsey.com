@@ -2343,6 +2343,81 @@ def check_preview_areas(browser):
     assert not errors, errors
 
 
+def check_visit_events(browser):
+    """One visit on the live address, with every request to PostHog recorded instead of sent."""
+    context = browser.new_context(viewport={"width": 1280, "height": 800}, reduced_motion="reduce")
+    events = []
+
+    def serve(route):
+        parts = urlsplit(route.request.url)
+        file = ROOT / (parts.path.lstrip("/") or "index.html")
+        if parts.hostname == "us.i.posthog.com":
+            sent = json.loads(route.request.post_data)
+            events.append((sent["event"], sent["properties"]))
+            route.fulfill(json={"status": "Ok"}, headers={"Access-Control-Allow-Origin": "*"})
+        elif parts.hostname == "marklinsey.com" and file.is_file():
+            route.fulfill(path=file)
+        else:
+            route.fulfill(content_type="text/html", body="<title>Another site</title>")
+
+    context.route("**/*", serve)
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("console", lambda message: errors.append(message.text) if "Content Security Policy" in message.text else None)
+
+    def wait_for(name, count=1):
+        for _ in range(100):
+            found = [properties for event, properties in events if event == name]
+            if len(found) >= count:
+                return found[count - 1]
+            page.wait_for_timeout(100)
+        raise AssertionError((name, count, events))
+
+    page.goto("https://marklinsey.com/?utm_source=linkedin", referer="https://www.linkedin.com/")
+    page.wait_for_function("window.__play?.fps > 0")
+    landing = wait_for("$pageview")
+    assert (landing["$pathname"], landing["$referring_domain"], landing["utm_source"]) == ("/", "www.linkedin.com", "linkedin")
+    page.wait_for_timeout(1500)
+    assert len(events) == 1, events  # Tsuki waits at the gate until the visitor acts.
+
+    # Barking sends her to Ownthread. The map jumps to Ebb.
+    page.keyboard.press("b")
+    wait_for("started_moving")
+    first = wait_for("place_reached")
+    assert (first["place"], first["how"]) == ("ownthread", "bark"), first
+    page.evaluate("location.hash = 'ebb'")
+    second = wait_for("place_reached", 2)
+    assert (second["place"], second["how"]) == ("ebb", "jump"), second
+    # Leaving and walking back in is still one visit to Ebb.
+    page.keyboard.down("ArrowDown")
+    page.wait_for_function("__play.active?.id !== 'ebb'")
+    page.keyboard.up("ArrowDown")
+
+    page.evaluate("location.hash = 'ownthread'")
+    page.wait_for_function("__play.active?.id === 'ownthread'")
+    with context.expect_page() as opened:
+        page.locator("#talk .talk-links a").first.click()
+    opened.value.close()
+    assert wait_for("link_opened")["link"] == "www.ownthread.com/"
+
+    # Playwright can't record a request from a closing page, so hide the tab while it stays open.
+    page.evaluate("""() => {
+        Object.defineProperty(document, 'hidden', { value: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    left = wait_for("page_left")
+    assert left["seconds"] >= 1 and left["places"] == 2, left
+
+    page.get_by_role("link", name="CV", exact=True).click()
+    page.get_by_role("heading", name="Mark Linsey").wait_for()
+    cv = wait_for("$pageview", 2)
+    assert (cv["$pathname"], cv["$referrer"]) == ("/cv.html", "https://marklinsey.com/")
+    assert [event for event, _ in events].count("started_moving") == 1
+    assert not errors, errors
+    context.close()
+
+
 def check_no_script(browser):
     context = browser.new_context(java_script_enabled=False)
     page = context.new_page()
@@ -2364,9 +2439,12 @@ if __name__ == "__main__":
     # Each scenario gets its own browser: in Chrome 157 with Playwright 1.65,
     # closing one page can take a shared browser down with it.
     with sync_playwright() as playwright:
-        def launch(**options):
+        def launch(args=(), **options):
             # Playwright turns Chrome's sandbox off unless asked; these pages run in Mark's own Chrome.
-            return playwright.chromium.launch(channel="chrome", chromium_sandbox=True, **options)
+            # Page routes miss what a closing page sends, so keep page_left out of the live PostHog project.
+            return playwright.chromium.launch(
+                channel="chrome", chromium_sandbox=True,
+                args=["--host-resolver-rules=MAP us.i.posthog.com ~NOTFOUND", *args], **options)
 
         for motion in ("no-preference", "reduce"):
             with launch() as browser:
@@ -2461,6 +2539,8 @@ if __name__ == "__main__":
             check_terrain_grass_rocks(browser)
         with launch() as browser:
             check_preview_areas(browser)
+        with launch() as browser:
+            check_visit_events(browser)
         with launch() as browser:
             check_no_script(browser)
         with launch() as browser:

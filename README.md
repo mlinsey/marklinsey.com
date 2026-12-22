@@ -26,13 +26,26 @@ Every project and post in town is also in a plain, zero-JavaScript directory at 
 
 Static HTML, CSS, and JavaScript. Open `index.html` in a browser; there is no server.
 
-## Homepage analytics
+## Analytics
 
-The town sends one cookieless pageview to the PostHog project shared with Espresso Map.
-Keep cookieless tracking enabled in that project's Web Analytics settings.
-Filter by `app = tsukiland` or `$host = marklinsey.com`. Visits to `/`, `/index` and
-`/index.html` all count as `/`. Project fragments, queries and contact drafts stay
-out of analytics. The plain list, CV, contact page and blog do not load the counter.
+The town and the CV send cookieless events from `js/pageview.js` to the PostHog project
+shared with Espresso Map. Keep cookieless tracking enabled in that project's Web Analytics
+settings. Filter by `app = tsukiland` or `$host = marklinsey.com`.
+
+| Event | Sent when | Properties |
+| --- | --- | --- |
+| `$pageview` | The town (`$pathname` is `/`) or the CV (`/cv.html`) opens | `$referrer`, `$referring_domain`, `utm_source`, `utm_medium`, `utm_campaign` |
+| `started_moving` | Tsuki first moves | |
+| `place_reached` | Tsuki first enters a project's grounds | `place`; `how` is `walk`, `jump` (map, compass or deep link) or `bark` (the walk she takes after barking at the gate) |
+| `link_opened` | A link to another site is clicked in the town or on the CV | `link` |
+| `page_left` | The tab is closed, hidden or navigated away | `seconds` on screen and `places` reached since the last `page_left` |
+
+`page_left` repeats each time the tab is hidden, so add up its `seconds` and `places` for a
+session. To see where the CV was opened from, break its pageviews down by `$referrer`. Add
+`?utm_source=` to a link shared in an app, since many apps hide the referrer.
+
+Other queries, fragments and contact drafts stay out of analytics. The plain list, contact page
+and blog send nothing.
 
 ## Contact form backend
 

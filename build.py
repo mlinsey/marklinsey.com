@@ -200,23 +200,27 @@ def load_posts(root: Path = ROOT) -> list[dict]:
     return sorted(posts, key=lambda post: (post["date"], post["slug"]), reverse=True)
 
 
-def page(title: str, description: str, body: str, *, root_prefix: str = "../", footer: str | None = None) -> str:
+def page(title: str, description: str, body: str, *, root_prefix: str = "../", footer: str | None = None,
+         counted: bool = False) -> str:
     foot = footer or (
         f'<a href="{root_prefix}index.html">Back to TsukiLand</a>'
         f' · <a href="{root_prefix}blog/index.html">The Gazette</a>'
         f' · <a href="{root_prefix}list.html">Plain list of projects</a>'
     )
+    # Only a counted page runs script: the visit counter in js/pageview.js.
+    policy = "script-src 'self'; connect-src https://us.i.posthog.com" if counted else "script-src 'none'"
+    counter = f'\n  <script async src="{root_prefix}js/pageview.js"></script>' if counted else ""
     return f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="{policy}; object-src 'none'; base-uri 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{html.escape(title)}</title>
   <meta name="description" content="{html.escape(description, quote=True)}">
   <link rel="icon" href="{root_prefix}assets/icon.svg">
-  <link rel="stylesheet" href="{root_prefix}css/site.css">
+  <link rel="stylesheet" href="{root_prefix}css/site.css">{counter}
 </head>
 <body>
   <main class="paper">
@@ -377,6 +381,7 @@ def render_cv(site: dict, root: Path = ROOT) -> str:
         body,
         root_prefix="",
         footer='<a href="contact.html">Contact Mark</a> · <a href="index.html">Back to TsukiLand</a>',
+        counted=True,
     )
 
 

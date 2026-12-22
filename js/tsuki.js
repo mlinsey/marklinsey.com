@@ -2942,6 +2942,8 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     active = mark;
     state.active = mark;
     if (mark) {
+      // Barking at the gate walks Tsuki to her first stop on her own.
+      window.TownVisit?.reached(mark.id, routing ? 'jump' : target?.tour ? 'bark' : 'walk');
       mark.button.classList.add('is-near');
       // The exhibit moves on its own, without taking over the walk.
       mark.enteredAt = clock;
@@ -3281,6 +3283,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     if (!moved && (ax || az)) {
       moved = true;
       stage.classList.add('has-moved');
+      window.TownVisit?.moved();
     }
 
     if (player.climb) {

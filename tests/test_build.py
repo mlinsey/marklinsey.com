@@ -57,7 +57,7 @@ def assert_css_is_local(css, base, where):
 
 
 def test_page_assets_are_self_hosted():
-    # Scripts, styles and fonts are local. The town sends a separate pageview to PostHog.
+    # Scripts, styles and fonts are local. js/pageview.js sends its events to PostHog.
     pages = [*ROOT.glob("*.html"), *(ROOT / "blog").glob("*.html")]
     for page in pages:
         found = PageResources(page.read_text())
@@ -236,7 +236,8 @@ def test_generated_pages_escape_post_and_project_text():
         "items": [{"name": hostile, "blurb": hostile, "url": "https://example.com/?q=" + hostile}],
     }
     pages = [build.render_post(post), build.render_blog_index([post]), build.render_list({"landmarks": [mark]}, [post])]
-    pages.append(build.render_cv({"landmarks": [mark]}))
+    # The CV's one script is the visit counter.
+    pages.append(build.render_cv({"landmarks": [mark]}).replace('<script async src="js/pageview.js"></script>', "", 1))
     for page in pages:
         assert "<script" not in page
         assert '"&gt;' not in page  # a quote left raw would end the attribute early
@@ -327,9 +328,13 @@ def test_base_card_is_not_a_base_element(tmp_path):
     assert "<base-card>" in build.parse_post(post)["body"]
 
 
-def test_generated_pages_cannot_run_script():
-    # Markdown passes raw HTML through, so every page build.py writes forbids script, plugins and <base>.
+def test_generated_pages_cannot_run_script(site):
+    # Markdown passes raw HTML through, so every page build.py writes forbids inline script, plugins and <base>.
+    # Only the CV may load a script file, for the visit counter.
+    cv = build.render_cv(site).split("</head>")[0]
+    assert """content="script-src 'self'; connect-src https://us.i.posthog.com; object-src 'none'; base-uri 'none'">""" in cv
     head = build.page("T", "d", "").split("</head>")[0]
+    assert "<script" not in head
     assert """<meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; base-uri 'none'">""" in head
 
 
