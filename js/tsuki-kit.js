@@ -228,16 +228,23 @@ window.Kit = (() => {
   }
   const mat = (color) => memo('m' + color, () => toon({ color }));
   // The WebP art is embedded so this static scene also opens directly from disk.
+  // Materials take their images straight away; only the first frame needs the pixels.
   const images = {};
-  const artReady = Promise.all(Object.entries(window.TsukiArt).map(([name, url]) => {
-    const image = new Image();
+  const imageFor = name => images[name] || (images[name] = new Image());
+  const artReady = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.onload = resolve;
+    script.onerror = reject;
+    script.src = 'assets/tsuki-art.js';
+    document.head.append(script);
+  }).then(() => Promise.all(Object.entries(window.TsukiArt).map(([name, url]) => {
+    const image = imageFor(name);
     image.src = url;
-    images[name] = image;
     return image.decode();
-  }));
+  })));
   // Share one uploaded Texture.source per painted image across different UV repeats.
   const paintedBase = (name) => memo('paint-base-' + name, () => {
-    const texture = new T.Texture(images[name]);
+    const texture = new T.Texture(imageFor(name));
     texture.wrapS = texture.wrapT = T.MirroredRepeatWrapping;
     if (name === 'slate' || name === 'masonry') texture.wrapT = T.RepeatWrapping;
     texture.anisotropy = texAniso;
@@ -252,7 +259,20 @@ window.Kit = (() => {
     return texture;
   });
   const seamlessSkyTexture = (name) => memo('sky-' + name, () => {
-    const img = images[name];
+    const tex = new T.Texture();
+    tex.wrapS = T.RepeatWrapping;
+    tex.wrapT = T.ClampToEdgeWrapping;
+    tex.magFilter = T.LinearFilter;
+    tex.minFilter = T.LinearMipmapLinearFilter;
+    tex.anisotropy = texAniso;
+    // tsuki.js reports a failed download.
+    artReady.then(() => {
+      tex.image = seamlessSky(images[name]);
+      tex.needsUpdate = true;
+    }, () => {});
+    return tex;
+  });
+  function seamlessSky(img) {
     const W = img.naturalWidth || img.width;
     const H = img.naturalHeight || img.height;
     const pad = Math.round(W * 0.22);
@@ -271,15 +291,8 @@ window.Kit = (() => {
     sg.fillStyle = fade;
     sg.fillRect(0, 0, pad, H);
     g.drawImage(seam, S - pad, 0);
-    const tex = new T.CanvasTexture(c);
-    tex.wrapS = T.RepeatWrapping;
-    tex.wrapT = T.ClampToEdgeWrapping;
-    tex.magFilter = T.LinearFilter;
-    tex.minFilter = T.LinearMipmapLinearFilter;
-    tex.anisotropy = texAniso;
-    tex.needsUpdate = true;
-    return tex;
-  });
+    return c;
+  }
   const glow = (color) => memo('g' + color, () => new T.MeshBasicMaterial({ color }));
   const glass = (color, opacity = 0.4) => new T.MeshBasicMaterial({ color, transparent: true, opacity, side: T.DoubleSide, depthWrite: false, forceSinglePass: true });
   const asMat = c => (typeof c === 'string' ? mat(c) : c);

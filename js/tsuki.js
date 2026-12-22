@@ -1,6 +1,6 @@
 // Tsuki's town: a third-person walk round a hilltop town through the grounds of each project.
 // The kit is in tsuki-kit.js and the buildings in tsuki-town.js.
-Promise.resolve().then(() => window.Kit.artReady).then(async () => {
+Promise.resolve().then(async () => {
   'use strict';
   const T = window.THREE;
   const SITE = window.SITE;
@@ -105,8 +105,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     });
   };
 
-  // Kick off GLB parsing, actor prep, and optional preview catalog in parallel with terrain setup.
-  const modelsPromise = Promise.all([window.loadTsukiActor(K, reducedMotion), props.load()]);
+  // The town builds while Tsuki, the largest download, and the painted textures
+  // are still arriving. Neither is needed until the first frame.
+  const actorReady = window.loadTsukiActor(K, reducedMotion);
+  const townReady = props.load();
   const previewPromise = loadPreviewData();
   const setLoadStage = (weight, label) => {
     if (props && typeof props.setStage === 'function') props.setStage(weight, label);
@@ -1262,10 +1264,10 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     scene.add(paving);
   }
 
-  // Load both libraries together before building the walkable scene.
   setLoadStage(14, 'Unpacking Tsuki & town…');
   await paintTick();
-  const [actor] = await modelsPromise;
+  await townReady;
+  let actor = null, hero, body, head, tail, legs, ears, tongue;
   setLoadStage(18, 'Building the shops…');
   await paintTick();
 
@@ -2172,9 +2174,6 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
 
   // ---------- Tsuki ----------
 
-  const { hero, body, head, tail, legs, ears, tongue } = actor || window.createTsuki(K);
-  scene.add(hero);
-
   // A soft contact shadow anchors the feet and marks the landing point in a jump.
   const contactShadow = (() => {
     const [stamp, context] = canvasOf(64, 64);
@@ -2213,7 +2212,11 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     scene.add(shade);
   }
   const paws = [];
-  if (actor) {
+  async function meetTsuki() {
+    actor = state.actor = await actorReady;
+    ({ hero, body, head, tail, legs, ears, tongue } = actor || window.createTsuki(K));
+    scene.add(hero);
+    if (!actor) return;
     for (const name of ['foretoesL', 'foretoesR', 'hindtoesL', 'hindtoesR']) {
       const joint = hero.getObjectByName(name);
       if (!joint) continue;
@@ -2493,7 +2496,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
   const keys = new Set();
   let mobileDprCap = 1.5;
   const state = {
-    player, cam, camera, actor, marks, cameos, preview: marks.filter(m => m.hidden).map(m => m.id), facts: FACTS, found, active: null, target: null,
+    player, cam, camera, actor: null, marks, cameos, preview: marks.filter(m => m.hidden).map(m => m.id), facts: FACTS, found, active: null, target: null,
     solids, height, terrain, rocks, trample: window.TsukiGarden.trampleState,
     setMood, isMobile, showThought, interactExhibit: interactActiveExhibit, sound: Sound,
   };
@@ -4064,6 +4067,9 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
     last = performance.now();
     frameId = requestAnimationFrame(frame);
   }
+
+  // Input can draw a frame, so wait for Tsuki and the textures before listening.
+  await Promise.all([meetTsuki(), K.artReady]);
 
   // ---------- input ----------
 
