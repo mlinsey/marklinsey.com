@@ -92,40 +92,34 @@ window.TownModels = (() => {
       entry.onerror = err => reject(err);
     });
   }
-  // Undo art/pack_glb.py: sum the zigzag steps and put each number's bytes back
-  // together. Separate loops per size halve the time spent on these five megabytes.
-  function unplane(src, size, width) {
-    const row = size * width, count = src.length / row;
-    const out = new Uint8Array(src.length);
+  // Undo art/pack_glb.py: put the byte planes back together and add up the zigzag
+  // steps. Rounded floats arrive as whole numbers of 2 ** -bits. A loop for each
+  // number size saves a third of the time spent on these megabytes.
+  function unplane(src, {size, width, bits = 0}) {
+    const count = src.length / size / width, scale = 2 ** -bits;
+    const out = new (bits ? Float32Array : size === 1 ? Uint8Array : size === 2 ? Uint16Array : Int32Array)(count * width);
     for (let c = 0; c < width; c++) {
       const p = c * size * count, q = p + count, r = q + count, s = r + count;
-      let at = c * size, value = 0;
-      if (size === 1) for (let i = 0; i < count; i++, at += row) {
+      let at = c, value = 0;
+      if (size === 1) for (let i = 0; i < count; i++, at += width) {
         const step = src[p + i];
         out[at] = value += (step >>> 1) ^ -(step & 1);
-      } else if (size === 2) for (let i = 0; i < count; i++, at += row) {
+      } else if (size === 2) for (let i = 0; i < count; i++, at += width) {
         const step = src[p + i] | src[q + i] << 8;
-        value += (step >>> 1) ^ -(step & 1);
-        out[at] = value;
-        out[at + 1] = value >> 8;
-      } else for (let i = 0; i < count; i++, at += row) {
+        out[at] = value += (step >>> 1) ^ -(step & 1);
+      } else for (let i = 0; i < count; i++, at += width) {
         const step = src[p + i] | src[q + i] << 8 | src[r + i] << 16 | src[s + i] << 24;
         value = value + ((step >>> 1) ^ -(step & 1)) | 0;
-        out[at] = value;
-        out[at + 1] = value >> 8;
-        out[at + 2] = value >> 16;
-        out[at + 3] = value >> 24;
+        out[at] = value * scale;
       }
     }
     return out.buffer;
   }
   const planes = parser => ({name: 'TSUKI_planes', loadBufferView(index) {
-    const {bufferViews, extensions} = parser.json;
-    const code = extensions?.TSUKI_planes?.views[index];
-    if (!code) return null;
-    const {byteOffset, byteLength} = bufferViews[index];
-    return parser.getDependency('buffer', 0).then(buffer =>
-      unplane(new Uint8Array(buffer, byteOffset, byteLength), Math.floor(code / 10), code % 10));
+    const {byteOffset, byteLength, extensions} = parser.json.bufferViews[index];
+    const plan = extensions?.TSUKI_planes;
+    return plan ? parser.getDependency('buffer', 0).then(buffer =>
+      unplane(new Uint8Array(buffer, byteOffset, byteLength), plan)) : null;
   }});
   async function fetchGLB(name, byteKey) {
     const loader = new window.TsukiGLTFLoader().register(planes);
