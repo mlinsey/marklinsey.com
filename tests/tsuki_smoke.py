@@ -5,6 +5,7 @@
 """Render the standalone town in Chrome: uv run tests/tsuki_smoke.py."""
 from io import BytesIO
 import json
+import math
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -1478,7 +1479,7 @@ def check_pelican(browser, motion):
     page.wait_for_function("document.querySelector('.tsuki-thought-text')?.textContent === 'A pelican riding a bicycle?!'", timeout=20000)
 
     # Ride simulated laps in one go. Tsuki stands far away, then in the lane.
-    ride = page.evaluate("""still => {
+    ride = page.evaluate("""() => {
         const {pelican} = __play.cameos, {solid} = pelican, mark = __play.active;
         const others = __play.solids.filter(s => s !== solid);
         const seat = () => ({x: solid.x - mark.x, z: solid.z - mark.z});
@@ -1486,7 +1487,7 @@ def check_pelican(browser, motion):
         let clock = 1000, gap = Infinity, turns = 0, travelled = 0, last = seat();
         const start = pelican.state.rolled;
         const step = player => {
-            pelican.update(clock += 1/30, 1/30, player, 0, still);
+            pelican.update(clock += 1/30, 1/30, player);
             const now = seat();
             travelled += Math.hypot(now.x - last.x, now.z - last.z);
             // The yard's origin is the doorstep, so step back to the middle of the building.
@@ -1512,9 +1513,27 @@ def check_pelican(browser, motion):
         const stopped = {speed: pelican.state.speed, gap: Math.hypot(dog.x - solid.x, dog.z - solid.z)};
         for (let i = 0; i < 30 * 3; i++) step(far);
         return {lap, stopped, resumed: pelican.state.speed};
-    }""", motion == "reduce")
+    }""")
     if motion == "reduce":
         assert ride["lap"]["travelled"] == 0 and ride["lap"]["gap"] > .45, ride
+        # Tap the ground beyond the parked bike from three sides. Tsuki walks around it and arrives.
+        for heading in (math.pi / 2, 5 * math.pi / 4, 7 * math.pi / 4):
+            goal = page.evaluate("""heading => {
+                const {player, cam, cameos} = __play, {x, z} = cameos.pelican.solid;
+                const dx = Math.sin(heading), dz = -Math.cos(heading);
+                Object.assign(player, {x: x - 2.4*dx, z: z - 2.4*dz, vx: 0, vz: 0, speed: 0, heading});
+                Object.assign(cam, {yaw: heading, face: null, hold: 20});
+                return {x: x + 1.9*dx, z: z + 1.9*dz};
+            }""", heading)
+            page.wait_for_timeout(350)
+            page.mouse.click(*page.evaluate("""({x, z}) => {
+                const v = new THREE.Vector3(x, __play.height(x, z), z).project(__play.camera);
+                return [(1+v.x)*innerWidth/2, (1-v.y)*innerHeight/2];
+            }""", goal))
+            assert page.evaluate("({x, z}) => __play.target && Math.hypot(__play.target.x - x, __play.target.z - z) < .1", goal), heading
+            page.wait_for_function("!__play.target", timeout=8000)
+            miss = page.evaluate("({x, z}) => Math.hypot(__play.player.x - x, __play.player.z - z)", goal)
+            assert miss < .4, (heading, miss)
     else:
         assert 1.8 < ride["lap"]["turns"] < 2.3 and ride["lap"]["gap"] > .45, ride
         assert abs(ride["lap"]["travelled"] - ride["lap"]["rolled"]) < .5, ride

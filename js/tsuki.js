@@ -1726,7 +1726,7 @@ Promise.resolve().then(async () => {
       cameos.laundry = window.TsukiCameos.laundryNest(ownMark, -3.25, 5.35, 0.62);
     }
     const benchMark = marks.find(m => m.id === 'bench');
-    if (benchMark?.group) cameos.pelican = window.TsukiPelican.pelicanCyclist(benchMark);
+    if (benchMark?.group) cameos.pelican = window.TsukiPelican.pelicanCyclist(benchMark, reducedMotion);
   }
   window.TsukiGarden.festival(streets, height);
   const clear = (x, z, pad = 0) =>
@@ -3197,7 +3197,7 @@ Promise.resolve().then(async () => {
     showCameoThought(cameos.helper?.update(clock, dt, player, dusk, reducedMotion));
     showCameoThought(cameos.zorco?.update(clock, dt, player, dusk, reducedMotion));
     showCameoThought(cameos.laundry?.update(clock, dt, player, isOnLaundry(), reducedMotion));
-    showCameoThought(cameos.pelican?.update(clock, dt, player, dusk, reducedMotion));
+    showCameoThought(cameos.pelican?.update(clock, dt, player));
   }
   function reactCameosOnBark(handledByExhibit) {
     const cues = [

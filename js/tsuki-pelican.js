@@ -211,19 +211,27 @@
   // and the scales, and passes a few steps in front of Tsuki's stop.
   const LANE = { rx: 6.9, rz: 6.5, z: 0.7 }, CRUISE = 2.2, SPRINT = 4;
 
-  function pelicanCyclist(mark) {
+  function pelicanCyclist(mark, reducedMotion) {
     const { x, z, nx, nz } = mark;
     const { root, pose } = pelicanBicycle(mark.group);
     root.name = 'PelicanCyclist';
-    const solid = { x, z, r: 0.48 };
-    solids.push(solid);
-
-    // Start behind the building, so the first pass is a surprise. Reduced motion parks beside the doorstep.
-    let angle = PI + 0.7, speed = CRUISE, rolled = 0;
+    // Start behind the building, so the first pass is a surprise. Reduced motion parks him in front of
+    // the owls' desk, in view on a phone too.
+    let angle = reducedMotion ? 0.1 : PI + 0.7, speed = CRUISE, rolled = 0;
     let sprintUntil = -1, greeted = false;
 
-    function update(time, dt, player, dusk, reducedMotion) {
-      if (reducedMotion) angle = 0.42;
+    const solid = { r: 0.48 };
+    function place(lx, lz) {
+      solid.x = x + nz * lx + nx * lz;
+      solid.z = z - nx * lx + nz * lz;
+    }
+    // Walking routes are planned once, around the colliders as the town is built. They have to go
+    // around a parked bike. A moving one starts inside the building, where the ground is closed already.
+    if (reducedMotion) place(LANE.rx * sin(angle), LANE.z + LANE.rz * cos(angle));
+    else place(0, -1.7);
+    solids.push(solid);
+
+    function update(time, dt, player) {
       // Tsuki's offset in courtyard coordinates.
       const dx = player.x - x, dz = player.z - z;
       const across = dx * nz - dz * nx, along = dx * nx + dz * nz;
@@ -244,12 +252,11 @@
       // Lean gently into the constant left turn.
       root.rotation.set(0, atan2(tx, tz), reducedMotion ? 0 : -0.016 * speed * speed);
       pose(rolled / WHEEL / 2.1, rolled / WHEEL, reducedMotion ? 0 : time);
-      solid.x = x + nz * lx + nx * lz;
-      solid.z = z - nx * lx + nz * lz;
+      place(lx, lz);
 
       if (hypot(dx, dz) > 17) greeted = false;
       // Wait until he has ridden past, so the thought bubble doesn't cover him.
-      if (!greeted && ahead < -1.8 && hypot(px, pz) < 5.4) {
+      if (!greeted && (reducedMotion || ahead < -1.8) && hypot(px, pz) < 5.4) {
         return {
           thought: 'A pelican riding a bicycle?!',
           key: 'cameo-pelican',
