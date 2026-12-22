@@ -10,6 +10,19 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
   }
 
   const hero = gltf.scene;
+  // Every part hangs on the one skeleton in the same rest pose. Join the parts that share a
+  // material and facial shapes. The ears stay apart from the harness to keep their fur.
+  const parts = new Map();
+  hero.traverse(node => {
+    if (!node.isSkinnedMesh) return;
+    const key = [node.material.uuid, ...Object.keys(node.morphTargetDictionary || {}), /^Pinna/.test(node.name)].join();
+    parts.set(key, [...(parts.get(key) || []), node]);
+  });
+  for (const [first, ...others] of parts.values()) {
+    if (!others.length) continue;
+    first.geometry = kit.fuse([first, ...others].map(node => [node.geometry]));
+    for (const node of others) node.removeFromParent();
+  }
   const mixer = new T.AnimationMixer(hero);
   const actions = new Map(gltf.animations.map(clip => [clip.name.toLowerCase(), mixer.clipAction(clip)]));
   const cycles = new Set(['idle', 'walk', 'trot', 'run']);

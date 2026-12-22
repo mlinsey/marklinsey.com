@@ -243,7 +243,8 @@ def check_welcome(browser, motion):
     page.evaluate("""() => {
         const {actor, player, cam, camera} = __play;
         if (Math.cos(player.heading - cam.yaw) > -.8) throw Error('Tsuki should greet the visitor');
-        for (const name of ['Tsuki', 'Cranium,_stop_and_cheek_folds', 'Pinna_L_1', 'Pinna_R_1']) {
+        // Both ears are joined into the left one.
+        for (const name of ['Tsuki', 'Cranium,_stop_and_cheek_folds', 'Pinna_L_1']) {
             const skin = actor.hero.getObjectByName(name), fur = skin.getObjectByName(name + ' fur');
             if (!fur.isSkinnedMesh || fur.skeleton !== skin.skeleton ||
                 fur.geometry.instanceCount !== skin.geometry.attributes.position.count ||
