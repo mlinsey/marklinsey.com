@@ -90,10 +90,11 @@ window.Kit = (() => {
   // Draw the finished scene in few calls. Meshes that share a shape and a paint become copies in
   // one instanced draw, and shadow casters only have to share the shape. The originals move to
   // layer 1, where the renderer skips them, so they can still be animated, hidden and picked.
-  // Instanced props marked userData.still never move, so they are packed once.
+  // Layer 2 holds the casters that only the sun sees. Instanced props marked userData.still never
+  // move, so they are packed once.
   function batchScene(scene, sun) {
     const batches = [], painted = new Map(), casting = new Map(), fixed = new Map();
-    const group = G(scene), casters = G(scene);
+    const group = G(scene);
     const put = (map, key, node) => map.has(key) ? map.get(key).push(node) : map.set(key, [node]);
     scene.updateMatrixWorld();
     scene.traverse(node => {
@@ -107,14 +108,15 @@ window.Kit = (() => {
       }
       if (node.castShadow) put(casting, [geometry.id, paints[0].alphaTest > 0 ? paints[0].uuid : paints[0].side].join(), node);
     });
-    const batch = (nodes, parent, geometry = nodes[0].geometry) => {
+    const batch = (nodes, casts, geometry = nodes[0].geometry) => {
       const {receiveShadow} = nodes[0], [material] = [].concat(nodes[0].material);
       const mesh = new T.InstancedMesh(geometry, material, nodes.length);
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-      mesh.castShadow = parent === casters;
+      mesh.castShadow = casts;
       mesh.receiveShadow = receiveShadow;
       mesh.raycast = () => {};
-      parent.add(mesh);
+      mesh.layers.set(casts ? 2 : 0);
+      group.add(mesh);
       batches.push({mesh, nodes, material});
     };
     const shown = node => {
@@ -126,19 +128,20 @@ window.Kit = (() => {
       const copies = nodes.flatMap(node => Array.from({length: node.count}, (_, i) => [node, i]));
       const matrix = new T.Matrix4(), tint = new T.Color();
       const patches = new Map(nodes.map(node => [node, {get near() { return shown(node); }}]));
-      for (const parent of castShadow ? [group, casters] : [group]) {
+      for (const casts of castShadow ? [false, true] : [false]) {
         const mesh = new T.InstancedMesh(geometry, material, copies.length);
         copies.forEach(([node, i], n) => {
           node.getMatrixAt(i, matrix);
           mesh.setMatrixAt(n, matrix.premultiply(node.matrixWorld));
-          if (!instanceColor || parent === casters) return;
+          if (!instanceColor || casts) return;
           node.getColorAt(i, tint);
           mesh.setColorAt(n, tint);
         });
-        mesh.castShadow = parent === casters;
+        mesh.castShadow = casts;
         mesh.receiveShadow = receiveShadow;
         mesh.raycast = () => {};
-        parent.add(mesh);
+        mesh.layers.set(casts ? 2 : 0);
+        group.add(mesh);
         packCopies(mesh, 12, 0, copies.map(([node]) => patches.get(node)));
       }
       for (const node of nodes) {
@@ -148,7 +151,7 @@ window.Kit = (() => {
     }
     for (const nodes of painted.values()) {
       if (nodes.length < 3) continue;
-      batch(nodes, group);
+      batch(nodes, false);
       for (const node of nodes) node.layers.set(1);
     }
     for (const nodes of casting.values()) {
@@ -158,19 +161,22 @@ window.Kit = (() => {
         shape = new T.BufferGeometry().setAttribute('position', geometry.attributes.position).setIndex(geometry.index);
         shape.setDrawRange(0, casts);
       } else if (nodes.length < 3 && !nodes.some(node => node.layers.mask === 2)) continue;
-      batch(nodes, casters, shape);
+      batch(nodes, true, shape);
       for (const node of nodes) node.castShadow = false;
     }
     const view = new T.Frustum(), projection = new T.Matrix4();
-    // The renderer lists the meshes in view, then aims the sun and lists the casters.
+    // The renderer lists the meshes in view, then aims the sun and lists the casters. Both lists
+    // go by the layers of the camera, so open layer 2 in between.
     const {shadow} = sun, aim = shadow.updateMatrices;
+    let eye;
     shadow.updateMatrices = light => {
       aim.call(shadow, light);
-      casters.visible = true;
+      eye.layers.enable(2);
     };
     scene.onBeforeRender = (_, __, camera) => {
+      eye = camera;
       shadow.updateMatrices(sun);
-      casters.visible = false;
+      camera.layers.disable(2);
       view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       const sunlit = shadow.getFrustum();
       for (const pack of packs) pack(view, sunlit);
