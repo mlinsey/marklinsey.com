@@ -17,6 +17,14 @@ window.Kit = (() => {
 
   // ---------- culling ----------
 
+  // Does a sphere reach into the frustum? The loops below ask a few thousand times a frame.
+  function sees({planes}, x, y, z, radius) {
+    for (const {normal, constant} of planes) {
+      if (normal.x * x + normal.y * y + normal.z * z + constant < -radius) return false;
+    }
+    return true;
+  }
+
   // Draw many copies of one shape in a single call. The copies are sorted into ground
   // cells, and the buffer is repacked, nearest first, when a cell enters or leaves the view.
   // Each copy can name the patch it belongs to. The cells of a patch show while it is near.
@@ -48,7 +56,7 @@ window.Kit = (() => {
     const cells = [...grid.values()];
     for (const cell of cells) {
       const {copies} = cell;
-      cell.center = cell.box.getCenter(new T.Vector3());
+      Object.assign(cell, cell.box.getBoundingSphere(new T.Sphere()));
       cell.matrices = new Float32Array(copies.length * 16);
       if (tints) cell.tints = new Float32Array(copies.length * 3);
       copies.forEach((i, n) => {
@@ -63,7 +71,8 @@ window.Kit = (() => {
       const frustum = mesh.castShadow ? sunlit : view;
       let changed = false;
       for (const cell of cells) {
-        const seen = (!cell.patch || cell.patch.near) && frustum.intersectsBox(cell.box);
+        const {x, y, z} = cell.center;
+        const seen = sees(frustum, x, y, z, cell.radius) && (!cell.patch || cell.patch.near);
         if (seen !== cell.seen) changed = true;
         cell.seen = seen;
       }
@@ -117,7 +126,13 @@ window.Kit = (() => {
       mesh.raycast = () => {};
       mesh.layers.set(casts ? 2 : 0);
       group.add(mesh);
-      batches.push({mesh, nodes, material});
+      if (!nodes[0].geometry.boundingSphere) nodes[0].geometry.computeBoundingSphere();
+      const {center: {x, y, z}, radius} = nodes[0].geometry.boundingSphere;
+      batches.push({mesh, material, x, y, z, radius, copies: nodes.map(node => {
+        const line = [];
+        for (let at = node; at; at = at.parent) line.push(at);
+        return {node, line, e: node.matrixWorld.elements};
+      })});
     };
     const shown = node => {
       for (let at = node; at; at = at.parent) if (!at.visible) return false;
@@ -142,7 +157,7 @@ window.Kit = (() => {
         mesh.raycast = () => {};
         mesh.layers.set(casts ? 2 : 0);
         group.add(mesh);
-        packCopies(mesh, 12, 0, copies.map(([node]) => patches.get(node)));
+        packCopies(mesh, 16, 0, copies.map(([node]) => patches.get(node)));
       }
       for (const node of nodes) {
         node.layers.set(1);
@@ -180,20 +195,22 @@ window.Kit = (() => {
       view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       const sunlit = shadow.getFrustum();
       for (const pack of packs) pack(view, sunlit);
-      for (const {mesh, nodes, material} of batches) {
+      for (const {mesh, material, x, y, z, radius, copies} of batches) {
         const frustum = mesh.castShadow ? sunlit : view, matrices = mesh.instanceMatrix.array;
         let count = 0, changed = false;
-        for (const node of nodes) {
-          if (!shown(node)) continue;
+        next: for (const {node, line, e} of copies) {
+          const scale = Math.sqrt(Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2],
+            e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10]));
+          if (!sees(frustum, e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13],
+            e[2] * x + e[6] * y + e[10] * z + e[14], radius * scale)) continue;
+          for (const at of line) if (!at.visible) continue next;
           if (!mesh.castShadow) {
             // An exhibit that lights up swaps its paint. Let it draw itself until it changes back.
             node.layers.set(node.material === material ? 1 : 0);
             if (node.material !== material) continue;
           }
-          if (!frustum.intersectsObject(node)) continue;
-          const {elements} = node.matrixWorld;
           for (let k = 0; k < 16; k++) {
-            const value = Math.fround(elements[k]);
+            const value = Math.fround(e[k]);
             if (matrices[count * 16 + k] === value) continue;
             matrices[count * 16 + k] = value;
             changed = true;
