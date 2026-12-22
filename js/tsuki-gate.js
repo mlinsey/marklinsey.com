@@ -279,6 +279,7 @@ window.buildGate = function buildGate(arch) {
     depthWrite: false,
     blending: T.AdditiveBlending,
     side: T.DoubleSide,
+    forceSinglePass: true,
     toneMapped: false,
   });
   const shaftSpecs = [

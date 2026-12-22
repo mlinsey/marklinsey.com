@@ -1324,7 +1324,7 @@ Promise.resolve().then(async () => {
     // Shimmering caustic/ripple fountain water surfaces (mood-reactive via Kit.atmosphere).
     const makeFountainWater = (radius, tier) => {
       const m = new T.MeshLambertMaterial({ color: '#ffffff', emissive: '#0c2426' });
-      K.composeShader(m, 'fountain-water-' + tier, shader => {
+      K.composeShader(m, 'fountain-water', shader => {
         shader.uniforms.uTime = ATMO.uTime;
         shader.uniforms.uSunDir = ATMO.uSunDir;
         shader.uniforms.uSunTint = ATMO.uSunTint;

@@ -734,7 +734,7 @@ window.TsukiGarden = (() => {
       side: T.DoubleSide,
       alphaTest: 0.45,
     });
-    composeShader(material, key ? 'volumetric-canopy-amber' : 'volumetric-canopy-green', shader => {
+    composeShader(material, 'volumetric-canopy', shader => {
       shader.uniforms.breeze = breeze;
       shader.uniforms.trampleHeading = { value: trampleHeading };
       shader.uniforms.uAmber = { value: key ? 1.0 : 0.0 };
