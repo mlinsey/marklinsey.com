@@ -228,23 +228,36 @@ window.Kit = (() => {
   }
   const mat = (color) => memo('m' + color, () => toon({ color }));
   // The WebP art is embedded so this static scene also opens directly from disk.
-  // Materials take their images straight away; only the first frame needs the pixels.
-  const images = {};
-  const imageFor = name => images[name] || (images[name] = new Image());
+  // Materials share each painting's source straight away; only the first frame needs its pixels.
+  const paintings = {};
+  const sourceOf = name => paintings[name] || (paintings[name] = new T.Source(null));
+  // WebGL decodes an <img> again, on the main thread, to upload it. Chrome and Firefox can decode
+  // a bitmap in the background instead, already upside down because WebGL never flips one.
+  const usesBitmaps = !!window.createImageBitmap && !/^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+  async function decode(url) {
+    if (usesBitmaps) {
+      const webp = new Blob([window.TownModels.decodeBase64(url.slice(url.indexOf(',') + 1))]);
+      return createImageBitmap(webp, {imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none'});
+    }
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return image;
+  }
   const artReady = new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.onload = resolve;
     script.onerror = reject;
     script.src = 'assets/tsuki-art.js';
     document.head.append(script);
-  }).then(() => Promise.all(Object.entries(window.TsukiArt).map(([name, url]) => {
-    const image = imageFor(name);
-    image.src = url;
-    return image.decode();
+  }).then(() => Promise.all(Object.entries(window.TsukiArt).map(async ([name, url]) => {
+    sourceOf(name).data = await decode(url);
   })));
   // Share one uploaded Texture.source per painted image across different UV repeats.
   const paintedBase = (name) => memo('paint-base-' + name, () => {
-    const texture = new T.Texture(imageFor(name));
+    const texture = new T.Texture();
+    texture.source = sourceOf(name);
+    texture.flipY = !usesBitmaps;
     texture.wrapS = texture.wrapT = T.MirroredRepeatWrapping;
     if (name === 'slate' || name === 'masonry') texture.wrapT = T.RepeatWrapping;
     texture.anisotropy = texAniso;
@@ -265,16 +278,16 @@ window.Kit = (() => {
     tex.magFilter = T.LinearFilter;
     tex.minFilter = T.LinearMipmapLinearFilter;
     tex.anisotropy = texAniso;
+    tex.flipY = !usesBitmaps;
     // tsuki.js reports a failed download.
     artReady.then(() => {
-      tex.image = seamlessSky(images[name]);
+      tex.image = seamlessSky(sourceOf(name).data);
       tex.needsUpdate = true;
     }, () => {});
     return tex;
   });
   function seamlessSky(img) {
-    const W = img.naturalWidth || img.width;
-    const H = img.naturalHeight || img.height;
+    const W = img.width, H = img.height;
     const pad = Math.round(W * 0.22);
     const S = W - pad;
     const [c, g] = canvasOf(S, H);

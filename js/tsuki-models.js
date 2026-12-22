@@ -255,5 +255,5 @@ window.TownModels = (() => {
     }
     return mesh;
   }
-  return {loadGLB, load, place, cloth, setStage};
+  return {loadGLB, load, place, cloth, setStage, decodeBase64};
 })();
