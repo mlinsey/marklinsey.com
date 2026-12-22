@@ -15,6 +15,72 @@ window.Kit = (() => {
   const anim = (fn) => ticks.push(fn);
   const solids = []; // { x, z, r, tall } circles nobody can walk into
 
+  // ---------- culling ----------
+
+  // Draw many copies of one shape in a single call. The copies are sorted into ground
+  // cells, and the buffer is repacked, nearest first, when a cell enters or leaves the view.
+  // A copy can name a patch, which hides its cells until it is near.
+  const packs = [];
+  function packCopies(mesh, size, margin = 0, patches = null) {
+    const {instanceMatrix, instanceColor, geometry} = mesh;
+    const matrices = instanceMatrix.array.slice(), tints = instanceColor && instanceColor.array.slice();
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+    mesh.updateWorldMatrix(true, false);
+    const grid = new Map(), matrix = new T.Matrix4(), reach = new T.Sphere(), extent = new T.Box3();
+    for (let i = 0; i < mesh.count; i++) {
+      matrix.fromArray(matrices, i * 16).premultiply(mesh.matrixWorld);
+      reach.copy(geometry.boundingSphere).applyMatrix4(matrix).radius += margin;
+      const key = Math.floor(matrix.elements[12] / size) + ',' + Math.floor(matrix.elements[14] / size);
+      if (!grid.has(key)) grid.set(key, {box: new T.Box3(), copies: [], patch: patches && patches[i]});
+      const cell = grid.get(key);
+      cell.box.union(reach.getBoundingBox(extent));
+      cell.copies.push(i);
+    }
+    const cells = [...grid.values()];
+    for (const cell of cells) cell.center = cell.box.getCenter(new T.Vector3());
+    instanceMatrix.setUsage(T.DynamicDrawUsage);
+    if (instanceColor) instanceColor.setUsage(T.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    packs.push((view, sunlit) => {
+      let changed = false;
+      for (const cell of cells) {
+        const seen = (!cell.patch || cell.patch.near) &&
+          (view.intersectsBox(cell.box) || mesh.castShadow && sunlit.intersectsBox(cell.box));
+        if (seen !== cell.seen) changed = true;
+        cell.seen = seen;
+      }
+      if (!changed) return;
+      for (const cell of cells) cell.distance = cell.center.distanceToSquared(playerPos);
+      cells.sort((a, b) => a.distance - b.distance);
+      let count = 0;
+      for (const {seen, copies} of cells) {
+        if (!seen) continue;
+        for (const i of copies) {
+          for (let k = 0; k < 16; k++) instanceMatrix.array[count * 16 + k] = matrices[i * 16 + k];
+          if (tints) for (let k = 0; k < 3; k++) instanceColor.array[count * 3 + k] = tints[i * 3 + k];
+          count++;
+        }
+      }
+      mesh.count = count;
+      mesh.visible = count > 0;
+      for (const attr of [instanceMatrix, instanceColor]) {
+        if (!attr || !count) continue;
+        attr.updateRange.count = count * attr.itemSize;
+        attr.needsUpdate = true;
+      }
+    });
+  }
+  // Call once the scene is built. The renderer runs this hook before it lists the meshes to
+  // draw, for the walking camera and the atlas alike.
+  function cullPacks(scene, sun) {
+    const view = new T.Frustum(), projection = new T.Matrix4();
+    scene.onBeforeRender = (_, __, camera) => {
+      sun.shadow.updateMatrices(sun);
+      view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      for (const pack of packs) pack(view, sun.shadow.getFrustum());
+    };
+  }
+
   // ---------- materials ----------
 
   const cache = new Map();
@@ -974,5 +1040,5 @@ window.Kit = (() => {
       add(group, geo, paint).castShadow = shadow;
     }
   }
-  return { T, isMobile, playerPos, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
+  return { T, isMobile, playerPos, packCopies, cullPacks, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
 })();

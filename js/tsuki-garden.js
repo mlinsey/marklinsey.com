@@ -487,107 +487,51 @@ window.TsukiGarden = (() => {
     });
   }
 
-  // Give each patch its own origin. Three r149 can then cull it using a
-  // shared local bounding sphere, including from the atlas.
-  function plantPatches(scene, geometry, material, matrices, name) {
-    const cells = new Map(), size = 32;
-    const local = new T.Vector3();
-    for (const matrix of matrices) {
-      local.setFromMatrixPosition(matrix);
-      const key = Math.floor(local.x / size) + ',' + Math.floor(local.z / size);
-      if (!cells.has(key)) cells.set(key, {bounds:new T.Box3(), plants:[]});
-      const {bounds,plants} = cells.get(key);
-      bounds.expandByPoint(local);
-      plants.push(matrix);
-    }
-    const sphere = geometry.boundingSphere = new T.Sphere();
-    for (const {bounds,plants} of cells.values()) {
-      const mesh = new T.InstancedMesh(geometry, material, plants.length);
-      bounds.getCenter(mesh.position);
-      // Leave room for tall stems, flower heads and motion in the wind.
-      sphere.radius = Math.max(sphere.radius, mesh.position.distanceTo(bounds.max) + 2);
-      plants.forEach((matrix,i) => {
-        local.setFromMatrixPosition(matrix).sub(mesh.position);
-        mesh.setMatrixAt(i, matrix.setPosition(local));
-      });
-      mesh.name = name;
-      mesh.frustumCulled = mesh.receiveShadow = true;
-      scene.add(mesh);
-    }
-  }
-
+  // One draw call per kind of plant. Whole patches fade in with distance, and
+  // Kit.packCopies skips the smaller cells of a patch that lie out of view.
   const foliagePatches = [];
   let lastCullX = NaN, lastCullZ = NaN, lastCullDist = -1;
 
   function cullFoliage(px, pz, maxDist) {
-    if (!foliagePatches.length) return;
-    if (Number.isFinite(lastCullX) && maxDist === lastCullDist) {
+    if (maxDist === lastCullDist) {
       const mx = px - lastCullX, mz = pz - lastCullZ;
       if (mx * mx + mz * mz < 2.25) return;
     }
     lastCullX = px;
     lastCullZ = pz;
     lastCullDist = maxDist;
-    for (let i = 0; i < foliagePatches.length; i++) {
-      const p = foliagePatches[i];
-      const dx = p.cx - px, dz = p.cz - pz;
-      const lim = maxDist + p.r;
-      p.mesh.visible = (dx * dx + dz * dz) <= lim * lim;
+    for (const p of foliagePatches) {
+      p.near = (p.cx - px) ** 2 + (p.cz - pz) ** 2 <= (maxDist + p.r) ** 2;
     }
   }
 
-  function setAllFoliageVisible(visible) {
-    for (let i = 0; i < foliagePatches.length; i++) foliagePatches[i].mesh.visible = visible;
-    lastCullX = NaN;
-  }
-
-  function plantPatchesFlat(scene, geometry, material, matArray, count, name, noRaycast = false, cellSize = 32) {
+  function plantPatches(scene, geometry, material, matrices, count, name, size = 32) {
     if (!count) return;
-    const cells = new Map(), size = cellSize;
+    const patches = new Map(), home = [];
     for (let i = 0; i < count; i++) {
-      const off = i * 16;
-      const x = matArray[off + 12], y = matArray[off + 13], z = matArray[off + 14];
+      const x = matrices[i * 16 + 12], z = matrices[i * 16 + 14];
       const key = (Math.floor(x / size) + 512) * 1024 + (Math.floor(z / size) + 512);
-      let cell = cells.get(key);
-      if (!cell) {
-        cell = { minX: x, maxX: x, minY: y, maxY: y, minZ: z, maxZ: z, indices: [] };
-        cells.set(key, cell);
-      } else {
-        if (x < cell.minX) cell.minX = x; else if (x > cell.maxX) cell.maxX = x;
-        if (y < cell.minY) cell.minY = y; else if (y > cell.maxY) cell.maxY = y;
-        if (z < cell.minZ) cell.minZ = z; else if (z > cell.maxZ) cell.maxZ = z;
-      }
-      cell.indices.push(i);
+      let patch = patches.get(key);
+      if (!patch) patches.set(key, patch = {near: true, minX: x, maxX: x, minZ: z, maxZ: z});
+      patch.minX = Math.min(patch.minX, x);
+      patch.maxX = Math.max(patch.maxX, x);
+      patch.minZ = Math.min(patch.minZ, z);
+      patch.maxZ = Math.max(patch.maxZ, z);
+      home.push(patch);
     }
-    const sphere = geometry.boundingSphere || (geometry.boundingSphere = new T.Sphere());
-    for (const cell of cells.values()) {
-      const n = cell.indices.length;
-      const mesh = new T.InstancedMesh(geometry, material, n);
-      const cx = (cell.minX + cell.maxX) * 0.5;
-      const cy = (cell.minY + cell.maxY) * 0.5;
-      const cz = (cell.minZ + cell.maxZ) * 0.5;
-      mesh.position.set(cx, cy, cz);
-      const hx = cell.maxX - cx, hy = cell.maxY - cy, hz = cell.maxZ - cz;
-      const r = Math.sqrt(hx * hx + hy * hy + hz * hz) + 2;
-      if (r > sphere.radius) sphere.radius = r;
-      const dst = mesh.instanceMatrix.array;
-      const indices = cell.indices;
-      for (let i = 0; i < n; i++) {
-        const srcOff = indices[i] * 16, dstOff = i * 16;
-        for (let k = 0; k < 12; k++) dst[dstOff + k] = matArray[srcOff + k];
-        dst[dstOff + 12] = matArray[srcOff + 12] - cx;
-        dst[dstOff + 13] = matArray[srcOff + 13] - cy;
-        dst[dstOff + 14] = matArray[srcOff + 14] - cz;
-        dst[dstOff + 15] = matArray[srcOff + 15];
-      }
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.name = name;
-      mesh.castShadow = false;
-      mesh.frustumCulled = mesh.receiveShadow = true;
-      if (noRaycast) mesh.raycast = () => {};
-      scene.add(mesh);
-      foliagePatches.push({ mesh, cx, cz, r: Math.hypot(hx, hz) + 2 });
+    for (const patch of patches.values()) {
+      const {minX, maxX, minZ, maxZ} = patch;
+      foliagePatches.push(Object.assign(patch, {cx: (minX + maxX) / 2, cz: (minZ + maxZ) / 2,
+        r: Math.hypot(maxX - minX, maxZ - minZ) / 2 + 2}));
     }
+    const mesh = new T.InstancedMesh(geometry, material, count);
+    mesh.instanceMatrix.array.set(matrices.length > count * 16 ? matrices.subarray(0, count * 16) : matrices);
+    mesh.name = name;
+    mesh.receiveShadow = true;
+    mesh.raycast = () => {};
+    scene.add(mesh);
+    // Leave room for stems swaying in the wind or bending around Tsuki.
+    window.Kit.packCopies(mesh, size / 4, 1, home);
   }
 
   // Build a rosette, a spire of blue flowers or a single cupped bloom. Local
@@ -771,7 +715,7 @@ window.TsukiGarden = (() => {
     const material = plantMaterial();
     const borderCell = mobile ? 44 : 32;
     for (const [kind, flat] of Object.entries(beds)) {
-      plantPatchesFlat(scene, borderPlant(kind), material, flat, flat.length / 16, 'Roadside ' + kind, false, borderCell);
+      plantPatches(scene, borderPlant(kind), material, flat, flat.length / 16, 'Roadside ' + kind, borderCell);
     }
   }
 
@@ -1512,7 +1456,7 @@ window.TsukiGarden = (() => {
         count++;
       }
       if (!count) return null;
-      plantPatchesFlat(scene, geo, stalkMat, mats, count, name, true, 56);
+      plantPatches(scene, geo, stalkMat, mats, count, name, 56);
       return count;
     };
 
@@ -1706,5 +1650,5 @@ window.TsukiGarden = (() => {
     };
   }
 
-  return { plantGeometry, plantMaterial, bindFoliageTrample, plantPatches, plantPatchesFlat, cullFoliage, setAllFoliageVisible, crown, borders, paperLantern, festival, drift, meadowStalks, fireflies, trample, trampleBurst, trampleState };
+  return { plantGeometry, plantMaterial, bindFoliageTrample, plantPatches, cullFoliage, crown, borders, paperLantern, festival, drift, meadowStalks, fireflies, trample, trampleBurst, trampleState };
 })();

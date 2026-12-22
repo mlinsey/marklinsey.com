@@ -1959,9 +1959,15 @@ def check_terrain_grass_rocks(browser):
         const scene = actor.hero.parent;
         if (!scene.getObjectByName('ClimbableRocks')) throw Error('Missing ClimbableRocks mesh');
         // Verify zero meadow grass instances spawned inside climbable rock interiors.
+        // The renderer only keeps the plants in view, so look at the whole town first.
         const pos = new THREE.Vector3(), mat = new THREE.Matrix4();
+        const wide = new THREE.OrthographicCamera(-400, 400, 400, -400, -400, 400);
+        TsukiGarden.cullFoliage(0, 0, Infinity);
+        scene.onBeforeRender(null, scene, wide);
+        let tufts = 0;
         scene.traverse(obj => {
             if (!obj.isInstancedMesh || obj.name !== 'Meadow') return;
+            tufts += obj.count;
             for (let i = 0; i < obj.count; i++) {
                 obj.getMatrixAt(i, mat);
                 pos.setFromMatrixPosition(mat).add(obj.position);
@@ -1970,6 +1976,7 @@ def check_terrain_grass_rocks(browser):
                 }
             }
         });
+        if (tufts < 5000) throw Error('Expected the whole meadow, got ' + tufts);
     }""")
 
     # Verify all four paws sit cleanly planted on a rolling hillside slope.

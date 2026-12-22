@@ -1836,7 +1836,7 @@ Promise.resolve().then(async () => {
         n++;
         if (keep) keep.push({ x, z });
       }
-      if (n > 500) return window.TsukiGarden.plantPatchesFlat(scene, geo, material, mats, n, 'Meadow');
+      if (n > 500) return window.TsukiGarden.plantPatches(scene, geo, material, mats, n, 'Meadow');
       const mesh = new T.InstancedMesh(geo, material, n);
       mesh.instanceMatrix.array.set(mats.subarray(0, n * 16));
       mesh.instanceMatrix.needsUpdate = true;
@@ -2612,9 +2612,7 @@ Promise.resolve().then(async () => {
       bridge.reveal(player, player);
       for (const {node} of crowns) node.visible = true;
       setAllTownPropsVisible(true);
-      if (window.TsukiGarden && typeof window.TsukiGarden.setAllFoliageVisible === 'function') {
-        window.TsukiGarden.setAllFoliageVisible(true);
-      }
+      window.TsukiGarden.cullFoliage(0, 0, Infinity);
       scene.fog.far = 850;
       hero.visible = false;
       for (const mark of marks) mark.group.visible = true;
@@ -2627,9 +2625,6 @@ Promise.resolve().then(async () => {
       scene.fog.far = far;
       hero.visible = true;
       cullTownProps(player.x, player.z);
-      if (window.TsukiGarden && typeof window.TsukiGarden.cullFoliage === 'function') {
-        window.TsukiGarden.cullFoliage(player.x, player.z, foliageCullDist);
-      }
       const ink = atlas.getContext('2d');
       ink.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), atlas.width, atlas.height), 0, 0);
       // Hang the junction paintings over the same projected footprints
@@ -3951,9 +3946,7 @@ Promise.resolve().then(async () => {
   function draw(dt) {
     K.playerPos.set(player.x, player.y, player.z);
     cullTownProps(player.x, player.z);
-    if (window.TsukiGarden && typeof window.TsukiGarden.cullFoliage === 'function') {
-      window.TsukiGarden.cullFoliage(player.x, player.z, foliageCullDist);
-    }
+    window.TsukiGarden.cullFoliage(player.x, player.z, foliageCullDist);
     updateMood(dt);
     walkFeedback.update(dt);
     pawPuffs.update(dt);
@@ -4468,6 +4461,7 @@ Promise.resolve().then(async () => {
   });
   setLoadStage(44, 'Lighting the streets…');
   await paintTick();
+  K.cullPacks(scene, sun);
   route(true); // resize() draws the first frame.
   setLoadStage(51, 'Opening the gate…');
   $('#loading').hidden = true;
