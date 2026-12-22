@@ -108,7 +108,7 @@ window.Kit = (() => {
     scene.updateMatrixWorld();
     scene.traverse(node => {
       const {geometry, material} = node, paints = [].concat(material || []);
-      if (node.isInstancedMesh && node.userData.still) put(fixed, [geometry.id, material.id, node.castShadow].join(), node);
+      if (node.isInstancedMesh && node.userData.still) put(fixed, [geometry.id, material.id, node.castShadow, node.receiveShadow, !!node.instanceColor].join(), node);
       if (!node.isMesh || node.isInstancedMesh || node.isSkinnedMesh || node.renderOrder || !rigid(node.matrixWorld) ||
           paints.some(paint => paint.transparent || paint.isShaderMaterial || paint.side !== paints[0].side)) return;
       // Few props have cards or cloth. Leave those alone, because each needs another shader.

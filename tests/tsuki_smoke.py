@@ -2588,6 +2588,12 @@ if __name__ == "__main__":
             missing_art.goto((ROOT / "index.html").as_uri())
             missing_art.locator("#nogl a").wait_for(state="visible")
             assert "Something went wrong" in missing_art.locator("#nogl").inner_text()
+            # The project buttons are built before the art arrives. None may stay in the tab order.
+            assert missing_art.evaluate("""() => {
+                const button = document.querySelector('#world button');
+                button.focus();
+                return document.activeElement !== button;
+            }""")
         with launch(args=["--disable-webgl", "--disable-3d-apis"]) as browser:
             page = browser.new_page()
             page.route("https://**/*", lambda route: route.abort())

@@ -4522,7 +4522,7 @@ Promise.resolve().then(async () => {
   window.__play = state; // for driving the page from tests
 }).catch(error => {
   console.error("Could not draw Tsuki's town", error);
-  for (const selector of ['#loading', '.controls', '.hud-found', '#scene', '#tour-cta', '#sound-toggle', '#tsuki-thought']) {
+  for (const selector of ['#loading', '.controls', '.hud-found', '#scene', '#world', '#tour-cta', '#sound-toggle', '#tsuki-thought']) {
     const node = document.querySelector(selector);
     if (node) node.hidden = true;
   }
