@@ -531,7 +531,7 @@ window.TsukiGarden = (() => {
     mesh.raycast = () => {};
     scene.add(mesh);
     // Leave room for stems swaying in the wind or bending around Tsuki.
-    window.Kit.packCopies(mesh, size / 4, 1, home);
+    window.Kit.packCopies(mesh, size / 2, 1, home);
   }
 
   // Build a rosette, a spire of blue flowers or a single cupped bloom. Local
@@ -749,7 +749,11 @@ window.TsukiGarden = (() => {
       ` + shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         vCanopy = aCanopy;
-        vec3 _wp0 = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        mat4 _tree = modelMatrix;
+        #ifdef USE_INSTANCING
+          _tree = modelMatrix * instanceMatrix;
+        #endif
+        vec3 _wp0 = (_tree * vec4(transformed, 1.0)).xyz;
         float _swayW = smoothstep(0.16, 1.0, aCanopy.x) * (1.0 - trampleHeading.w);
         if (_swayW > 0.001) {
           float _wPhase = dot(_wp0.xz, vec2(0.42, 0.31)) + _wp0.y * 0.65 - breeze * 1.85;
@@ -758,8 +762,8 @@ window.TsukiGarden = (() => {
           transformed.y += cos(_wPhase * 1.3 + 0.7) * 0.045 * _swayW;
           transformed.z += cos(_wPhase * 0.92 - 0.5) * 0.062 * _swayW;
         }
-        vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vCanopyN = normalize(mat3(modelMatrix) * objectNormal);
+        vWorldPos = (_tree * vec4(transformed, 1.0)).xyz;
+        vCanopyN = normalize(mat3(_tree) * objectNormal);
       `);
       shader.fragmentShader = `
         uniform float uTime;
@@ -823,16 +827,16 @@ window.TsukiGarden = (() => {
   }
   function crown(parent, amber) {
     if (crownTemplates.has(amber)) {
-      parent.add(crownTemplates.get(amber).clone());
+      const crown = crownTemplates.get(amber).clone();
+      crown.children[0].raycast = () => {};
+      parent.add(crown);
       return;
     }
-    const { mat } = window.Kit;
+    const { mat, fuse } = window.Kit;
     const random = window.Play.kit.mulberry(amber ? 27 : 41);
     const positions = [], normals = [], uvs = [], canopies = [], indices = [];
     const twig = new T.CylinderGeometry(0.095, 0.2, 1.7, 9);
-    const forks = new T.InstancedMesh(twig, mat('#735544'), 7);
-    twig.boundingSphere = new T.Sphere(new T.Vector3(), 2.5);
-    forks.frustumCulled = true;
+    const twigs = [];
     const transform = new T.Object3D();
     const up = new T.Vector3(0, 1, 0);
     const centerY = 0.45;
@@ -866,7 +870,7 @@ window.TsukiGarden = (() => {
       transform.quaternion.setFromUnitVectors(up, new T.Vector3(x, 1.25, z).normalize());
       transform.scale.setScalar(1);
       transform.updateMatrix();
-      forks.setMatrixAt(i, transform.matrix);
+      twigs.push([twig, transform.matrix.clone()]);
       for (let j = 0; j < 2; j++) {
         pushCard(
           i, x, y, z,
@@ -890,13 +894,14 @@ window.TsukiGarden = (() => {
     geometry.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
     geometry.setAttribute('aCanopy', new T.Float32BufferAttribute(canopies, 2));
     geometry.setIndex(indices);
+    const forks = new T.Mesh(fuse(twigs), mat('#735544'));
     const spray = new T.Mesh(geometry, crownMaterial(amber));
     forks.castShadow = true;
     spray.castShadow = !window.Kit.isMobile;
     const template = new T.Group();
     template.add(forks, spray);
     crownTemplates.set(amber, template);
-    parent.add(template.clone());
+    crown(parent, amber);
   }
   // Turn the whole paper lantern, from tassel to hook, around its axis.
   // The folded ribs catch light on both sides of the string.

@@ -1261,6 +1261,7 @@ Promise.resolve().then(async () => {
     }
     paving.count = count;
     paving.receiveShadow = true;
+    paving.userData.still = true;
     scene.add(paving);
   }
 
@@ -1842,6 +1843,7 @@ Promise.resolve().then(async () => {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.castShadow = cast;
       mesh.receiveShadow = true;
+      mesh.userData.still = true;
       scene.add(mesh);
     };
     const plants = window.TsukiGarden.plantMaterial();
@@ -2004,6 +2006,7 @@ Promise.resolve().then(async () => {
   const mouthPos = new T.Vector3();
   const mouthQuat = new T.Quaternion();
   const ballSight = new T.Raycaster();
+  ballSight.layers.enable(1);
   function syncCarriedBall(dt = 0) {
     if (!carryingBall) {
       ball.scale.setScalar(1);
@@ -4109,6 +4112,7 @@ Promise.resolve().then(async () => {
   window.addEventListener('blur', () => keys.clear());
 
   const ray = new T.Raycaster();
+  ray.layers.enable(1); // Kit.batchScene moves repeated props there.
   const worldSurface = '#scene, .mark';
   let press = null;
   let mouse = null;
@@ -4461,7 +4465,7 @@ Promise.resolve().then(async () => {
   });
   setLoadStage(44, 'Lighting the streets…');
   await paintTick();
-  K.cullPacks(scene, sun);
+  K.batchScene(scene, sun);
   route(true); // resize() draws the first frame.
   setLoadStage(51, 'Opening the gate…');
   $('#loading').hidden = true;

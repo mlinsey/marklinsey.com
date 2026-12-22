@@ -277,5 +277,6 @@ window.buildHighlands = function (scene, height, edge, bounds, reserved) {
   });
   trees.castShadow = false;
   trees.receiveShadow = !window.Kit.isMobile;
+  trees.userData.still = true;
   group.add(trees);
 };

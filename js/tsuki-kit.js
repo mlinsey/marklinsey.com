@@ -19,33 +19,51 @@ window.Kit = (() => {
 
   // Draw many copies of one shape in a single call. The copies are sorted into ground
   // cells, and the buffer is repacked, nearest first, when a cell enters or leaves the view.
-  // A copy can name a patch, which hides its cells until it is near.
+  // Each copy can name the patch it belongs to. The cells of a patch show while it is near.
   const packs = [];
   function packCopies(mesh, size, margin = 0, patches = null) {
-    const {instanceMatrix, instanceColor, geometry} = mesh;
-    const matrices = instanceMatrix.array.slice(), tints = instanceColor && instanceColor.array.slice();
+    const {instanceMatrix, instanceColor, geometry, count: total} = mesh;
+    const matrices = instanceMatrix.array, tints = instanceColor && instanceColor.array;
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-    mesh.updateWorldMatrix(true, false);
-    const grid = new Map(), matrix = new T.Matrix4(), reach = new T.Sphere(), extent = new T.Box3();
-    for (let i = 0; i < mesh.count; i++) {
-      matrix.fromArray(matrices, i * 16).premultiply(mesh.matrixWorld);
-      reach.copy(geometry.boundingSphere).applyMatrix4(matrix).radius += margin;
-      const key = Math.floor(matrix.elements[12] / size) + ',' + Math.floor(matrix.elements[14] / size);
-      if (!grid.has(key)) grid.set(key, {box: new T.Box3(), copies: [], patch: patches && patches[i]});
-      const cell = grid.get(key);
-      cell.box.union(reach.getBoundingBox(extent));
+    const {center: {x: gx, y: gy, z: gz}, radius} = geometry.boundingSphere;
+    const grid = new Map(), ids = new Map();
+    for (let i = 0, m = 0; i < total; i++, m += 16) {
+      const patch = patches && patches[i];
+      if (!ids.has(patch)) ids.set(patch, ids.size);
+      const key = (ids.get(patch) * 4096 + Math.floor(matrices[m + 12] / size) + 2048) * 4096 + Math.floor(matrices[m + 14] / size) + 2048;
+      let cell = grid.get(key);
+      if (!cell) grid.set(key, cell = {box: new T.Box3(), copies: [], patch});
       cell.copies.push(i);
+      const x = matrices[m] * gx + matrices[m + 4] * gy + matrices[m + 8] * gz + matrices[m + 12];
+      const y = matrices[m + 1] * gx + matrices[m + 5] * gy + matrices[m + 9] * gz + matrices[m + 13];
+      const z = matrices[m + 2] * gx + matrices[m + 6] * gy + matrices[m + 10] * gz + matrices[m + 14];
+      const scale = Math.max(matrices[m] ** 2 + matrices[m + 1] ** 2 + matrices[m + 2] ** 2,
+        matrices[m + 4] ** 2 + matrices[m + 5] ** 2 + matrices[m + 6] ** 2,
+        matrices[m + 8] ** 2 + matrices[m + 9] ** 2 + matrices[m + 10] ** 2) ** .5;
+      const reach = radius * scale + margin, {min, max} = cell.box;
+      min.set(Math.min(min.x, x - reach), Math.min(min.y, y - reach), Math.min(min.z, z - reach));
+      max.set(Math.max(max.x, x + reach), Math.max(max.y, y + reach), Math.max(max.z, z + reach));
     }
+    // Keep each cell's copies together, ready to go into the buffer in one piece.
     const cells = [...grid.values()];
-    for (const cell of cells) cell.center = cell.box.getCenter(new T.Vector3());
+    for (const cell of cells) {
+      const {copies} = cell;
+      cell.center = cell.box.getCenter(new T.Vector3());
+      cell.matrices = new Float32Array(copies.length * 16);
+      if (tints) cell.tints = new Float32Array(copies.length * 3);
+      copies.forEach((i, n) => {
+        for (let k = 0; k < 16; k++) cell.matrices[n * 16 + k] = matrices[i * 16 + k];
+        if (tints) for (let k = 0; k < 3; k++) cell.tints[n * 3 + k] = tints[i * 3 + k];
+      });
+    }
     instanceMatrix.setUsage(T.DynamicDrawUsage);
-    if (instanceColor) instanceColor.setUsage(T.DynamicDrawUsage);
+    if (tints) instanceColor.setUsage(T.DynamicDrawUsage);
     mesh.frustumCulled = false;
     packs.push((view, sunlit) => {
+      const frustum = mesh.castShadow ? sunlit : view;
       let changed = false;
       for (const cell of cells) {
-        const seen = (!cell.patch || cell.patch.near) &&
-          (view.intersectsBox(cell.box) || mesh.castShadow && sunlit.intersectsBox(cell.box));
+        const seen = (!cell.patch || cell.patch.near) && frustum.intersectsBox(cell.box);
         if (seen !== cell.seen) changed = true;
         cell.seen = seen;
       }
@@ -53,13 +71,11 @@ window.Kit = (() => {
       for (const cell of cells) cell.distance = cell.center.distanceToSquared(playerPos);
       cells.sort((a, b) => a.distance - b.distance);
       let count = 0;
-      for (const {seen, copies} of cells) {
-        if (!seen) continue;
-        for (const i of copies) {
-          for (let k = 0; k < 16; k++) instanceMatrix.array[count * 16 + k] = matrices[i * 16 + k];
-          if (tints) for (let k = 0; k < 3; k++) instanceColor.array[count * 3 + k] = tints[i * 3 + k];
-          count++;
-        }
+      for (const cell of cells) {
+        if (!cell.seen) continue;
+        instanceMatrix.array.set(cell.matrices, count * 16);
+        if (tints) instanceColor.array.set(cell.tints, count * 3);
+        count += cell.copies.length;
       }
       mesh.count = count;
       mesh.visible = count > 0;
@@ -70,15 +86,125 @@ window.Kit = (() => {
       }
     });
   }
-  // Call once the scene is built. The renderer runs this hook before it lists the meshes to
-  // draw, for the walking camera and the atlas alike.
-  function cullPacks(scene, sun) {
-    const view = new T.Frustum(), projection = new T.Matrix4();
-    scene.onBeforeRender = (_, __, camera) => {
-      sun.shadow.updateMatrices(sun);
-      view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      for (const pack of packs) pack(view, sun.shadow.getFrustum());
+
+  // Draw the finished scene in few calls. Meshes that share a shape and a paint become copies in
+  // one instanced draw, and shadow casters only have to share the shape. The originals move to
+  // layer 1, where the renderer skips them, so they can still be animated, hidden and picked.
+  // Instanced props marked userData.still never move, so they are packed once.
+  function batchScene(scene, sun) {
+    const batches = [], painted = new Map(), casting = new Map(), still = new Map();
+    const group = G(scene), casters = G(scene);
+    const put = (map, key, node) => map.has(key) ? map.get(key).push(node) : map.set(key, [node]);
+    scene.updateMatrixWorld();
+    scene.traverse(node => {
+      const {geometry, material} = node, paints = [].concat(material || []);
+      if (node.isInstancedMesh && node.userData.still) put(still, [geometry.id, material.id, node.castShadow].join(), node);
+      if (!node.isMesh || node.isInstancedMesh || node.isSkinnedMesh || node.renderOrder || !rigid(node.matrixWorld) ||
+          paints.some(paint => paint.transparent || paint.isShaderMaterial || paint.side !== paints[0].side)) return;
+      if (material.isMaterial) put(painted, [geometry.id, material.id, node.receiveShadow].join(), node);
+      if (node.castShadow) put(casting, [geometry.id, paints[0].alphaTest > 0 ? paints[0].uuid : paints[0].side].join(), node);
+    });
+    const batch = (nodes, parent, geometry = nodes[0].geometry) => {
+      const {receiveShadow} = nodes[0], [material] = [].concat(nodes[0].material);
+      const mesh = new T.InstancedMesh(geometry, material, nodes.length);
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      mesh.castShadow = parent === casters;
+      mesh.receiveShadow = receiveShadow;
+      mesh.raycast = () => {};
+      parent.add(mesh);
+      batches.push({mesh, nodes, material});
     };
+    const shown = node => {
+      for (let at = node; at; at = at.parent) if (!at.visible) return false;
+      return true;
+    };
+    for (const nodes of still.values()) {
+      const {geometry, material, castShadow, receiveShadow, instanceColor} = nodes[0];
+      const copies = nodes.flatMap(node => Array.from({length: node.count}, (_, i) => [node, i]));
+      const matrix = new T.Matrix4(), tint = new T.Color();
+      const patches = new Map(nodes.map(node => [node, {get near() { return shown(node); }}]));
+      for (const parent of castShadow ? [group, casters] : [group]) {
+        const mesh = new T.InstancedMesh(geometry, material, copies.length);
+        copies.forEach(([node, i], n) => {
+          node.getMatrixAt(i, matrix);
+          mesh.setMatrixAt(n, matrix.premultiply(node.matrixWorld));
+          if (!instanceColor || parent === casters) return;
+          node.getColorAt(i, tint);
+          mesh.setColorAt(n, tint);
+        });
+        mesh.castShadow = parent === casters;
+        mesh.receiveShadow = receiveShadow;
+        mesh.raycast = () => {};
+        parent.add(mesh);
+        packCopies(mesh, 12, 0, copies.map(([node]) => patches.get(node)));
+      }
+      for (const node of nodes) {
+        node.layers.set(1);
+        node.castShadow = false;
+      }
+    }
+    for (const nodes of painted.values()) {
+      if (nodes.length < 3) continue;
+      batch(nodes, group);
+      for (const node of nodes) node.layers.set(1);
+    }
+    for (const nodes of casting.values()) {
+      const {geometry, userData: {casts}} = nodes[0];
+      let shape = geometry;
+      if (casts) {
+        shape = new T.BufferGeometry().setAttribute('position', geometry.attributes.position).setIndex(geometry.index);
+        shape.setDrawRange(0, casts);
+      } else if (nodes.length < 3 && !nodes.some(node => node.layers.mask === 2)) continue;
+      batch(nodes, casters, shape);
+      for (const node of nodes) node.castShadow = false;
+    }
+    const view = new T.Frustum(), projection = new T.Matrix4();
+    // The renderer lists the meshes in view, then aims the sun and lists the casters.
+    const {shadow} = sun, aim = shadow.updateMatrices;
+    shadow.updateMatrices = light => {
+      aim.call(shadow, light);
+      casters.visible = true;
+    };
+    scene.onBeforeRender = (_, __, camera) => {
+      shadow.updateMatrices(sun);
+      casters.visible = false;
+      view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      const sunlit = shadow.getFrustum();
+      for (const pack of packs) pack(view, sunlit);
+      for (const {mesh, nodes, material} of batches) {
+        const frustum = mesh.castShadow ? sunlit : view, matrices = mesh.instanceMatrix.array;
+        let count = 0, changed = false;
+        for (const node of nodes) {
+          if (!shown(node)) continue;
+          if (!mesh.castShadow) {
+            // An exhibit that lights up swaps its paint. Let it draw itself until it changes back.
+            node.layers.set(node.material === material ? 1 : 0);
+            if (node.material !== material) continue;
+          }
+          if (!frustum.intersectsObject(node)) continue;
+          const {elements} = node.matrixWorld;
+          for (let k = 0; k < 16; k++) {
+            const value = Math.fround(elements[k]);
+            if (matrices[count * 16 + k] === value) continue;
+            matrices[count * 16 + k] = value;
+            changed = true;
+          }
+          count++;
+        }
+        mesh.count = count;
+        mesh.visible = count > 0;
+        if (!changed) continue;
+        mesh.instanceMatrix.updateRange.count = count * 16;
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    };
+  }
+  // Instancing rebuilds normals from the matrix, which must not shear or mirror.
+  function rigid(matrix) {
+    const [a, b, c, , d, e, f, , g, h, i] = matrix.elements;
+    const x = Math.hypot(a, b, c), y = Math.hypot(d, e, f), z = Math.hypot(g, h, i);
+    return matrix.determinant() > 0 && Math.abs(a * d + b * e + c * f) < 1e-4 * x * y &&
+      Math.abs(d * g + e * h + f * i) < 1e-4 * y * z && Math.abs(g * a + h * b + i * c) < 1e-4 * z * x;
   }
 
   // ---------- materials ----------
@@ -474,6 +600,7 @@ window.Kit = (() => {
     const transform = new T.Matrix4();
     for (let i = 0; i < count; i++)
       strip.setMatrixAt(i, transform.makeTranslation((i - (count - 1)/2) * spacing, y, z));
+    strip.userData.still = true;
     g.add(strip);
   }
   const N = (g, c, r, h, x, y, z, sides = 4) => {
@@ -785,6 +912,7 @@ window.Kit = (() => {
     }
     tuft.castShadow = !isMobile;
     tuft.receiveShadow = true;
+    tuft.userData.still = true;
     g.add(tuft);
   };
   const haloTexture = () => memo('lantern-halo-tex', () => {
@@ -962,6 +1090,83 @@ window.Kit = (() => {
     });
   };
 
+  // Join [geometry, matrix, tint] parts into one geometry. The matrix places a part and the tint
+  // paints all of it. Both are optional.
+  function fuse(parts) {
+    const [[first, placed, tinted]] = parts, whole = new T.BufferGeometry(), turn = new T.Matrix3();
+    const shared = name => parts.every(([geometry]) => geometry.attributes[name]);
+    const joined = (attributes, Type) =>
+      new Type(attributes.reduce((n, {array}) => n + array.length, 0));
+    for (const name of tinted ? ['position', 'normal'] : Object.keys(first.attributes).filter(shared)) {
+      const attributes = parts.map(([geometry]) => geometry.attributes[name]);
+      const {itemSize, normalized, array: {constructor}} = attributes[0];
+      const moves = placed && (name === 'position' || name === 'normal');
+      const out = joined(attributes, moves ? Float32Array : constructor);
+      let at = 0;
+      attributes.forEach(({array}, p) => {
+        const matrix = parts[p][1];
+        if (!moves) out.set(array, at);
+        else if (name === 'position') {
+          const e = matrix.elements;
+          for (let i = 0; i < array.length; i += 3) {
+            const x = array[i], y = array[i + 1], z = array[i + 2];
+            out[at + i] = e[0] * x + e[4] * y + e[8] * z + e[12];
+            out[at + i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+            out[at + i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+          }
+        } else {
+          const e = turn.getNormalMatrix(matrix).elements;
+          for (let i = 0; i < array.length; i += 3) {
+            const x = array[i], y = array[i + 1], z = array[i + 2];
+            const u = e[0] * x + e[3] * y + e[6] * z, v = e[1] * x + e[4] * y + e[7] * z, w = e[2] * x + e[5] * y + e[8] * z;
+            const length = Math.sqrt(u * u + v * v + w * w) || 1;
+            out[at + i] = u / length;
+            out[at + i + 1] = v / length;
+            out[at + i + 2] = w / length;
+          }
+        }
+        at += array.length;
+      });
+      whole.setAttribute(name, new T.BufferAttribute(out, itemSize, normalized && !moves));
+    }
+    if (tinted) {
+      const colors = new Float32Array(whole.attributes.position.array.length);
+      let at = 0;
+      for (const [{attributes: {position: {count}}}, , {r, g, b}] of parts) {
+        for (let i = 0; i < count; i++) {
+          colors[at++] = r;
+          colors[at++] = g;
+          colors[at++] = b;
+        }
+      }
+      whole.setAttribute('color', new T.BufferAttribute(colors, 3));
+    }
+    for (const [name, targets] of Object.entries(first.morphAttributes)) {
+      whole.morphAttributes[name] = targets.map(({array, itemSize}, i) => {
+        const attributes = parts.map(([geometry]) => geometry.morphAttributes[name][i]);
+        const out = joined(attributes, array.constructor);
+        let at = 0;
+        for (const {array} of attributes) {
+          out.set(array, at);
+          at += array.length;
+        }
+        return new T.BufferAttribute(out, itemSize);
+      });
+    }
+    whole.morphTargetsRelative = first.morphTargetsRelative;
+    const orders = parts.map(([geometry]) => geometry.index || geometry.attributes.position);
+    const {count} = whole.attributes.position;
+    const index = new (count > 65535 ? Uint32Array : Uint16Array)(orders.reduce((n, order) => n + order.count, 0));
+    let base = 0, at = 0;
+    for (const [{index: order, attributes: {position}}] of parts) {
+      if (order) for (let i = 0, {array} = order; i < array.length; i++) index[at++] = base + array[i];
+      else for (let i = 0; i < position.count; i++) index[at++] = base + i;
+      base += position.count;
+    }
+    whole.setIndex(new T.BufferAttribute(index, 1));
+    return whole;
+  }
+
   // Bake direct, solid-colour siblings into their pivot's local coordinates.
   // Named GLB instances retain their shared geometry and original vertex paint.
   const batchPaint = cutaway(toon({vertexColors: true}));
@@ -1040,5 +1245,5 @@ window.Kit = (() => {
       add(group, geo, paint).castShadow = shadow;
     }
   }
-  return { T, isMobile, playerPos, packCopies, cullPacks, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
+  return { T, isMobile, playerPos, packCopies, batchScene, fuse, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
 })();

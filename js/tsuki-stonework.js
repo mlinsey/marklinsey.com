@@ -159,22 +159,19 @@ window.TsukiStonework = (() => {
   }
   function scatter(group, geometry, cells, material = paint) {
     if (!cells.length) return null;
-    const mesh = new T.InstancedMesh(geometry.clone(), material, cells.length);
-    const bounds = new T.Box3();
+    const mesh = new T.InstancedMesh(geometry, material, cells.length);
     const transform = new T.Object3D();
     const col = new T.Color();
     cells.forEach(([x, y, z, sx, sy, sz, yaw, tint], i) => {
       transform.position.set(x, y, z);
-      bounds.expandByPoint(transform.position);
       transform.scale.set(sx, sy, sz);
       transform.rotation.set(0, yaw, 0);
       transform.updateMatrix();
       mesh.setMatrixAt(i, transform.matrix);
       mesh.setColorAt(i, col.set(tint));
     });
-    // The small meshes in each yard fit within a metre of their centres.
-    mesh.geometry.boundingSphere = bounds.expandByScalar(1).getBoundingSphere(new T.Sphere());
-    mesh.frustumCulled = mesh.receiveShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData.still = true;
     group.add(mesh);
     return mesh;
   }
@@ -338,6 +335,7 @@ window.TsukiStonework = (() => {
     timber.count = used;
     timber.castShadow = !K.isMobile;
     timber.receiveShadow = true;
+    timber.userData.still = true;
     scene.add(timber);
     return verge;
   }
