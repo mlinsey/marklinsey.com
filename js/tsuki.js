@@ -4082,6 +4082,7 @@ Promise.resolve().then(() => window.Kit.artReady).then(async () => {
         player.climb = null;
         player.grounded = false;
         player.vy = 8.6;
+        window.TownVisit?.moved();
       }
       event.preventDefault();
     } else if ((key === 'q' || key === 'e') && !onControl) {

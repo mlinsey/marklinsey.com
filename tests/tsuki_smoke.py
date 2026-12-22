@@ -2389,11 +2389,11 @@ def check_visit_events(browser):
     page.evaluate("location.hash = 'ebb'")
     second = wait_for("place_reached", 2)
     assert (second["place"], second["how"]) == ("ebb", "jump"), second
-    # Leaving and walking back in is still one visit to Ebb.
-    page.keyboard.down("ArrowDown")
-    page.wait_for_function("__play.active?.id !== 'ebb'")
-    page.keyboard.up("ArrowDown")
+    page.locator('.mark[data-id="beanmap"]').focus()
+    third = wait_for("place_reached", 3)
+    assert (third["place"], third["how"]) == ("beanmap", "walk"), third
 
+    # A second look at Ownthread doesn't count again.
     page.evaluate("location.hash = 'ownthread'")
     page.wait_for_function("__play.active?.id === 'ownthread'")
     with context.expect_page() as opened:
@@ -2407,13 +2407,25 @@ def check_visit_events(browser):
         document.dispatchEvent(new Event('visibilitychange'));
     }""")
     left = wait_for("page_left")
-    assert left["seconds"] >= 1 and left["places"] == 2, left
+    assert left["seconds"] >= 1 and left["places"] == 3, left
 
     page.get_by_role("link", name="CV", exact=True).click()
     page.get_by_role("heading", name="Mark Linsey").wait_for()
     cv = wait_for("$pageview", 2)
     assert (cv["$pathname"], cv["$referrer"]) == ("/cv.html", "https://marklinsey.com/")
     assert [event for event, _ in events].count("started_moving") == 1
+
+    # A jump at the gate counts as moving, once, and reaches no project.
+    page.goto("https://marklinsey.com/")
+    page.wait_for_function("window.__play?.fps > 0")
+    reached = [event for event, _ in events].count("place_reached")
+    page.keyboard.press("Space")
+    wait_for("started_moving", 2)
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("__play.player.speed > 1")
+    page.keyboard.up("ArrowUp")
+    assert [event for event, _ in events].count("started_moving") == 2
+    assert [event for event, _ in events].count("place_reached") == reached
     assert not errors, errors
     context.close()
 

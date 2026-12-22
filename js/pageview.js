@@ -35,11 +35,11 @@
     });
   }
 
-  // Where the visitor came from: the last page, and the campaign tags on a link Mark shared.
+  // Where the visitor came from: the last site, or the page on this one, and the campaign tags on a link Mark shared.
   const source = { $referrer: '$direct', $referring_domain: '$direct' };
   if (document.referrer) {
     const { protocol, host, pathname } = new URL(document.referrer);
-    source.$referrer = protocol + '//' + host + pathname;
+    source.$referrer = protocol + '//' + host + (host === location.host ? pathname : '/');
     source.$referring_domain = host;
   }
   const query = new URLSearchParams(location.search);

@@ -35,7 +35,7 @@ settings. Filter by `app = tsukiland` or `$host = marklinsey.com`.
 | Event | Sent when | Properties |
 | --- | --- | --- |
 | `$pageview` | The town (`$pathname` is `/`) or the CV (`/cv.html`) opens | `$referrer`, `$referring_domain`, `utm_source`, `utm_medium`, `utm_campaign` |
-| `started_moving` | Tsuki first moves | |
+| `started_moving` | Tsuki first walks or jumps | |
 | `place_reached` | Tsuki first enters a project's grounds | `place`; `how` is `walk`, `jump` (map, compass or deep link) or `bark` (the walk she takes after barking at the gate) |
 | `link_opened` | A link to another site is clicked in the town or on the CV | `link` |
 | `page_left` | The tab is closed, hidden or navigated away | `seconds` on screen and `places` reached since the last `page_left` |

@@ -37,6 +37,9 @@ def run(script):
 def test_town_and_cv_send_a_pageview():
     for page in ("index.html", "cv.html"):
         assert (ROOT / page).read_text().count('src="js/pageview.js"') == 1
+    # The game reports to the counter, so the counter runs first.
+    town = (ROOT / "index.html").read_text()
+    assert 0 < town.find('<script src="js/pageview.js"></script>') < town.find('<script src="js/tsuki.js"></script>')
     run("""
         for (const url of ['file:///index.html', 'https://localhost/', site + '/#list', site + '/contact.html']) {
           const { calls, town } = visit(url);
@@ -74,11 +77,11 @@ def test_town_and_cv_send_a_pageview():
 def test_pageview_says_where_the_visitor_came_from():
     run("""
         const source = (url, referrer) => visit(site + url, { referrer }).events()[0][1];
-        assert.deepEqual(source('/', 'https://www.linkedin.com/'),
+        assert.deepEqual(source('/', 'https://www.linkedin.com/messaging/thread/private/'),
           { $referrer: 'https://www.linkedin.com/', $referring_domain: 'www.linkedin.com' });
         assert.deepEqual(source('/', 'android-app://com.linkedin.android/'),
           { $referrer: 'android-app://com.linkedin.android/', $referring_domain: 'com.linkedin.android' });
-        // The page that led to the CV, without its query or fragment.
+        // On this site, the page that led to the CV, without its query or fragment.
         assert.deepEqual(source('/cv.html', site + '/list.html?q=private#x'),
           { $referrer: site + '/list.html', $referring_domain: 'marklinsey.com' });
         assert.deepEqual(source('/?utm_source=linkedin&utm_medium=social&utm_campaign=launch&utm_term=x&preview=likeso', ''), {
