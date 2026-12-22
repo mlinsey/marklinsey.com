@@ -13,6 +13,7 @@ window.TsukiVillage = function (scene, terrain, reserved) {
   const tiles = ['#b44b3a', '#803e37', '#cb6241', '#9c3732'];
   const shutters = [], chimneys = [];
   const sides = [-1, 1];
+  let row;
   function house(x, z, yaw, floors, style, terrace = 0) {
     if (reserved(x,z)) return;
     const water = x < -30, workshop = x > 43;
@@ -20,7 +21,8 @@ window.TsukiVillage = function (scene, terrain, reserved) {
     const roof = water ? '#35777e' : workshop ? '#43597b' : tiles[style % tiles.length];
     const wood = water ? '#933f33' : workshop ? '#b85a2f' : '#266358';
     const h = floors * 2.35 + .45;
-    const g = G(root, x, terrain(x,z) + terrace, z, yaw);
+    const g = G(row, x, terrain(x,z) + terrace, z, yaw);
+    g.userData.still = true;
     solids.push({x,z,r:2.35,tall:true});
     const landing = terrain(x+sin(yaw)*2.2,z+cos(yaw)*2.2)-g.position.y;
     const foot = terrace + 2.8;
@@ -99,21 +101,24 @@ window.TsukiVillage = function (scene, terrain, reserved) {
       B(g,trim,.82,.23,.85,1.24,h+r+.78,-.85);
       if (style%3!==1) chimneys.push(g.localToWorld(new T.Vector3(1.24,h+r+.92,-.85)));
     }
-    batchScenery(g);
+  }
+  // Each row of houses is one batch.
+  function street(spots, build) {
+    row = G(root);
+    spots.forEach(build);
+    batchScenery(row);
   }
 
   // Houses in the narrow gaps between yards and on the far side of each
   // district. Leave the cross-town lane and northern return trail open.
-  for (const [i,z] of [-24,-18,-2,3.4,14,19.6].entries())
-    house(39.4+.55*cos(i),z,-1.42+.12*sin(i),i%3===0 ? 3 : 2,i,1.8+sin(i));
-  for (const [i,x] of [13.9,19.7].entries())
-    house(x,-3,-.48+i*.13,i===0 ? 2 : 1,i+1);
-  for (const [i,x] of [14,19.6,25.2,30.8].entries())
-    house(x,31.1,-2.43-i*.12,2,i+2);
-  for (const [i,z] of [-25,-19,-13,-7,-1,5,11,17].entries())
-    house(81+1.2*sin(i),z,-1.23+.2*cos(i),3+i%2,i+2,2+2*sin(i));
-  for (const [i,z] of [-26,-20,-14,-8,-2,4,10,16].entries())
-    house(-93+.55*sin(i),z,1.41+.18*sin(i),1+i%2,i);
+  street([-24,-18,-2,3.4,14,19.6], (z,i) =>
+    house(39.4+.55*cos(i),z,-1.42+.12*sin(i),i%3===0 ? 3 : 2,i,1.8+sin(i)));
+  street([13.9,19.7], (x,i) => house(x,-3,-.48+i*.13,i===0 ? 2 : 1,i+1));
+  street([14,19.6,25.2,30.8], (x,i) => house(x,31.1,-2.43-i*.12,2,i+2));
+  street([-25,-19,-13,-7,-1,5,11,17], (z,i) =>
+    house(81+1.2*sin(i),z,-1.23+.2*cos(i),3+i%2,i+2,2+2*sin(i)));
+  street([-26,-20,-14,-8,-2,4,10,16], (z,i) =>
+    house(-93+.55*sin(i),z,1.41+.18*sin(i),1+i%2,i));
 
   // The clock sits on the sightline from the crest, above the seamstress.
   const tower = G(root,39.2,-1.3,8.7,-1.26);
@@ -126,6 +131,7 @@ window.TsukiVillage = function (scene, terrain, reserved) {
   B(tower,'#ffdfa1',4.22,3.65,4.22,0,13.9,0);
   for (let i=0;i<4;i++) {
     const face = G(tower,0,13.9,0,i*PI/2);
+    face.userData.still = true;
     for (const [color,r,z] of [[glass,1.63,2.13],[brass,1.49,2.2],[butter,1.34,2.26]])
       C(face,color,r,r,.11,0,0,z,32).rotation.x=PI/2;
     for (let k=0;k<12;k++) {
@@ -135,7 +141,6 @@ window.TsukiVillage = function (scene, terrain, reserved) {
     for (const [angle,len] of [[-.58,.98],[2.05,.75]])
       B(face,glass,.15,len,.08,-sin(angle)*len/2,cos(angle)*len/2,2.39).rotation.z=angle;
     for (const side of sides) B(face,glass,.66,1.9,.12,side*.66,-3.43,2.07);
-    batchScenery(face);
   }
   N(tower,'#206366',3.8,3,0,17.5,0);
   C(tower,'#ffc765',.82,.95,1.45,0,19.4,0);

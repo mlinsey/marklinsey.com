@@ -913,8 +913,9 @@
       rider.scale.setScalar(.56+.44*phase(s,1.26,2.06));
     });
   }
-  // The r149 loader bundle tree-shakes BufferGeometryUtils down to its
-  // triangle-mode converter. Pack triangles in pivot-local coordinates here.
+  // Bake parts into the coordinates of their pivot, one mesh per paint. Solid colours share a
+  // mesh painted by vertex, in the order of their paints where the parts share a plane.
+  const solid=Kit.toon({vertexColors:true});
   function batch(root, moving) {
     root.updateWorldMatrix(true,true);
     const pivots=new Set([root,...moving]), size=new T.Vector3();
@@ -928,35 +929,18 @@
           geo.boundingBox.clone().applyMatrix4(node.matrixWorld).getSize(size);
           if(Math.max(size.x,size.y,size.z)<.3 || node.material.transparent) node.castShadow=false;
           if(node!==pivot){
-            const key=node.material.uuid+':'+node.castShadow;
-            if(!bins.has(key)) bins.set(key,[]);
-            bins.get(key).push(node);
+            const paint=node.material.userData.solid?solid:node.material;
+            if(!bins.has(paint)) bins.set(paint,[]);
+            bins.get(paint).push([node,inverse.clone().multiply(node.matrixWorld)]);
           }
         }
         for(const child of node.children) collect(child);
       }
       collect(pivot);
-      for(const meshes of bins.values()){
-        if(meshes.length<2) continue;
-        const names=Object.keys(meshes[0].geometry.attributes);
-        const streams=names.map(()=>[]);
-        for(const m of meshes){
-          const geo=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();
-          geo.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse,m.matrixWorld));
-          names.forEach((name,i)=>{
-            const attr=geo.getAttribute(name);
-            for(let v=0;v<attr.count;v++){
-              streams[i].push(attr.getX(v),attr.getY(v));
-              if(attr.itemSize>=3) streams[i].push(attr.getZ(v));
-              if(attr.itemSize===4) streams[i].push(attr.getW(v));
-            }
-          });
-          m.removeFromParent();
-        }
-        const packed=new T.BufferGeometry();
-        names.forEach((name,i)=>packed.setAttribute(name,new T.Float32BufferAttribute(streams[i],meshes[0].geometry.attributes[name].itemSize)));
-        const mesh=add(pivot,packed,meshes[0].material);
-        mesh.castShadow=meshes[0].castShadow;
+      for(const [paint,parts] of bins){
+        if(parts.length<2) continue;
+        parts.sort(([a],[b])=>a.material.id-b.material.id);
+        Kit.join(pivot,parts,paint,paint===solid);
       }
     }
   }

@@ -18,38 +18,18 @@
   function batch(root, material = paint) {
     root.updateWorldMatrix(true, true);
     function bake(joint) {
-      const inverse = joint.matrixWorld.clone().invert();
-      const bins = [[], []];
+      const inverse = joint.matrixWorld.clone().invert(), parts = [], size = new T.Vector3();
       function visit(node) {
         if (moving.has(node)) { bake(node); return; }
         if (node.isMesh && !node.material.map) {
-          const geometry = node.geometry.index ? node.geometry.toNonIndexed() : node.geometry.clone();
-          geometry.applyMatrix4(inverse.clone().multiply(node.matrixWorld));
-          geometry.computeBoundingBox();
-          const size = geometry.boundingBox.getSize(new T.Vector3());
-          bins[+(Math.max(size.x, size.y, size.z) >= .3)].push([geometry, node.material.color]);
-          node.removeFromParent();
+          const matrix = inverse.clone().multiply(node.matrixWorld);
+          new T.Box3().setFromBufferAttribute(node.geometry.clone().applyMatrix4(matrix).attributes.position).getSize(size);
+          node.castShadow = Math.max(size.x, size.y, size.z) >= .3;
+          parts.push([node, matrix]);
         } else node.children.slice().forEach(visit);
       }
       joint.children.slice().forEach(visit);
-      bins.forEach((pieces, shadow) => {
-        if (!pieces.length) return;
-        const length = pieces.reduce((n, [geo]) => n + geo.attributes.position.count * 3, 0);
-        const pos = new Float32Array(length), norm = new Float32Array(length), rgb = new Float32Array(length);
-        let offset = 0;
-        for (const [geo, pigment] of pieces) {
-          const {position, normal} = geo.attributes;
-          pos.set(position.array, offset);
-          norm.set(normal.array, offset);
-          for (let i = 0; i < position.count; i++, offset += 3) pigment.toArray(rgb, offset);
-          geo.dispose();
-        }
-        const geo = new T.BufferGeometry();
-        for (const [name, data] of [['position', pos], ['normal', norm], ['color', rgb]]) {
-          geo.setAttribute(name, new T.BufferAttribute(data, 3));
-        }
-        add(joint, geo, material).castShadow = !!shadow;
-      });
+      if (parts.length) K.join(joint, parts, material);
     }
     bake(root);
   }

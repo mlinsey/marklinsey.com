@@ -418,7 +418,11 @@ window.Kit = (() => {
         `);
     });
   }
-  const mat = (color) => memo('m' + color, () => toon({ color }));
+  const mat = (color) => memo('m' + color, () => {
+    const material = toon({ color });
+    material.userData.solid = true;
+    return material;
+  });
   // The WebP art is embedded so this static scene also opens directly from disk.
   // Materials share each painting's source straight away; only the first frame needs its pixels.
   const paintings = {};
@@ -635,13 +639,17 @@ window.Kit = (() => {
 
   // ---------- parts of buildings ----------
 
+  // Opposite faces of a block share their paint, so draw each pair together.
+  const BLOCK = new T.BoxGeometry(1, 1, 1);
+  BLOCK.clearGroups();
+  for (let i = 0; i < 3; i++) BLOCK.addGroup(i * 12, 12, i);
   // A textured block whose front face sits at z = 0 unless told otherwise.
   function block(g, w, h, d, kind, a, b, x = 0, y = 0, z = 0) {
     const ao = y <= 0.05;
     const front = skin(kind, a, b, Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)), ao);
     const side = skin(kind, a, b, Math.max(1, Math.round(d / 2)), Math.max(1, Math.round(h / 2)), ao);
     const top = mat(dark(a, 0.15));
-    const m = add(g, UNIT, [side, side, top, top, front, front], x, y + h / 2, z - d / 2);
+    const m = add(g, BLOCK, [side, top, front], x, y + h / 2, z - d / 2);
     m.scale.set(w, h, d);
     return m;
   }
@@ -1166,84 +1174,47 @@ window.Kit = (() => {
     whole.setIndex(new T.BufferAttribute(index, 1));
     return whole;
   }
+  // Add one mesh for many [mesh, matrix] parts. Casters come first, and userData.casts tells
+  // batchScene how far into the index the sun has to draw. Without a tint, the parts share a paint.
+  function join(group, parts, paint, tinted = true) {
+    parts.sort(([a], [b]) => b.castShadow - a.castShadow);
+    const batch = add(group, fuse(parts.map(([m, matrix]) => [m.geometry, matrix, tinted && m.material.color])), paint);
+    batch.userData.casts = parts.reduce((n, [{castShadow, geometry: {index, attributes}}]) =>
+      n + (castShadow ? (index || attributes.position).count : 0), 0);
+    batch.castShadow = batch.userData.casts > 0;
+    for (const [m] of parts) m.removeFromParent();
+    return batch;
+  }
 
   // Bake direct, solid-colour siblings into their pivot's local coordinates.
   // Named GLB instances retain their shared geometry and original vertex paint.
+  // A group marked userData.still never moves on its own, so its parts join its parent's.
   const batchPaint = cutaway(toon({vertexColors: true}));
   function batchScenery(group, paint = batchPaint) {
-    const buckets = new Map();
-    for (const m of group.children.slice()) {
-      if (m.isGroup) { batchScenery(m, paint); continue; }
-      if (!m.isMesh || m.isInstancedMesh || m.children.length || m.name) continue;
-      const geo = m.geometry;
-      if (!geo.boundingBox) geo.computeBoundingBox();
-      const extent = geo.boundingBox.getSize(new T.Vector3()).multiply(m.scale);
-      if (Math.max(extent.x, extent.y, extent.z) < .3) m.castShadow = false;
-      if (!m.material.isMeshToonMaterial || m.material.map || m.material.vertexColors ||
-          m.material.transparent || m.material.userData.groundAO || m.scale.x * m.scale.y * m.scale.z <= 0) continue;
-      const key = m.castShadow;
-      if (!buckets.has(key)) buckets.set(key, []);
-      buckets.get(key).push(m);
-    }
-    for (const [shadow, parts] of buckets) {
-      if (parts.length < 2) continue;
-      let totalVerts = 0, totalIndices = 0;
-      for (let p = 0; p < parts.length; p++) {
-        const g = parts[p].geometry;
-        const vc = g.attributes.position.count;
-        totalVerts += vc;
-        totalIndices += g.index ? g.index.count : vc;
-      }
-      const positions = new Float32Array(totalVerts * 3);
-      const normals = new Float32Array(totalVerts * 3);
-      const colors = new Float32Array(totalVerts * 3);
-      const indices = totalVerts > 65535 ? new Uint32Array(totalIndices) : new Uint16Array(totalIndices);
-      const v = new T.Vector3(), normal = new T.Matrix3();
-      let vOff = 0, iOff = 0;
-      for (let p = 0; p < parts.length; p++) {
-        const m = parts[p];
+    const big = [], small = [];
+    function collect(node, place) {
+      for (const m of node.children.slice()) {
         m.updateMatrix();
-        normal.getNormalMatrix(m.matrix);
-        const {position, normal: n} = m.geometry.attributes;
-        const base = vOff, tint = m.material.color;
-        const tr = tint.r, tg = tint.g, tb = tint.b;
-        const pArr = position.array, nArr = n.array;
-        const me = m.matrix.elements, ne = normal.elements;
-        for (let i = 0, vc = position.count; i < vc; i++) {
-          const si = i * 3, di = (base + i) * 3;
-          const px = pArr[si], py = pArr[si + 1], pz = pArr[si + 2];
-          positions[di] = me[0] * px + me[4] * py + me[8] * pz + me[12];
-          positions[di + 1] = me[1] * px + me[5] * py + me[9] * pz + me[13];
-          positions[di + 2] = me[2] * px + me[6] * py + me[10] * pz + me[14];
-          let nx = nArr[si], ny = nArr[si + 1], nz = nArr[si + 2];
-          const rnx = ne[0] * nx + ne[3] * ny + ne[6] * nz;
-          const rny = ne[1] * nx + ne[4] * ny + ne[7] * nz;
-          const rnz = ne[2] * nx + ne[5] * ny + ne[8] * nz;
-          const invLen = 1 / (Math.sqrt(rnx * rnx + rny * rny + rnz * rnz) || 1);
-          normals[di] = rnx * invLen;
-          normals[di + 1] = rny * invLen;
-          normals[di + 2] = rnz * invLen;
-          colors[di] = tr;
-          colors[di + 1] = tg;
-          colors[di + 2] = tb;
+        const matrix = place ? place.clone().multiply(m.matrix) : m.matrix;
+        if (m.isGroup) {
+          if (m.userData.still) collect(m, matrix);
+          else batchScenery(m, paint);
+          continue;
         }
-        vOff += position.count;
-        const ix = m.geometry.index;
-        if (ix) {
-          const ixArr = ix.array;
-          for (let i = 0, ic = ix.count; i < ic; i++) indices[iOff++] = base + ixArr[i];
-        } else {
-          for (let i = 0, vc = position.count; i < vc; i++) indices[iOff++] = base + i;
-        }
-        group.remove(m);
+        if (!m.isMesh || m.isInstancedMesh || m.children.length || m.name) continue;
+        const geo = m.geometry;
+        if (!geo.boundingBox) geo.computeBoundingBox();
+        const extent = geo.boundingBox.getSize(new T.Vector3()).multiply(m.scale);
+        if (Math.max(extent.x, extent.y, extent.z) < .3) m.castShadow = false;
+        if (!m.material.isMeshToonMaterial || m.material.map || m.material.vertexColors ||
+            m.material.transparent || m.material.userData.groundAO || m.scale.x * m.scale.y * m.scale.z <= 0) continue;
+        (m.castShadow ? big : small).push([m, matrix]);
       }
-      const geo = new T.BufferGeometry();
-      geo.setAttribute('position', new T.BufferAttribute(positions, 3));
-      geo.setAttribute('normal', new T.BufferAttribute(normals, 3));
-      geo.setAttribute('color', new T.BufferAttribute(colors, 3));
-      geo.setIndex(new T.BufferAttribute(indices, 1));
-      add(group, geo, paint).castShadow = shadow;
+    }
+    collect(group, null);
+    for (const parts of big.length > 1 && small.length > 1 ? [[...big, ...small]] : [big, small]) {
+      if (parts.length > 1) join(group, parts, paint);
     }
   }
-  return { T, isMobile, playerPos, packCopies, batchScene, fuse, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
+  return { T, isMobile, playerPos, packCopies, batchScene, fuse, join, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
 })();
