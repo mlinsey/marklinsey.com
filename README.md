@@ -89,6 +89,11 @@ A honeypot and in-memory limits (5 attempts per IP and 20 sends total per minute
 | Courtyard exhibits | `js/tsuki-studio-*.js` | nothing |
 | Directory and blog styling | `css/site.css` | nothing |
 
+To save draw calls, `Kit.batchScenery` bakes the solid parts of each group into one mesh. Give a
+part that moves its own group or a name, and wrap a group that never moves in `Kit.still`. Once the
+town is built, `Kit.batchScene` draws repeated meshes and their shadows together. Pose, hide or
+repaint a mesh at any time, but settle its geometry, shadow and layers before then.
+
 `build.py` writes `js/data.js`, `js/preview-data.js`, `cv.html`, `list.html`, `blog/*.html`, `assets/tsuki-file.js`, and `assets/town-file.js`. Those are committed, so the site can be served as plain files. Do not edit them by hand.
 
 ## Exploring the town

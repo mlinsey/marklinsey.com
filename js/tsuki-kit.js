@@ -101,7 +101,10 @@ window.Kit = (() => {
       if (node.isInstancedMesh && node.userData.still) put(fixed, [geometry.id, material.id, node.castShadow].join(), node);
       if (!node.isMesh || node.isInstancedMesh || node.isSkinnedMesh || node.renderOrder || !rigid(node.matrixWorld) ||
           paints.some(paint => paint.transparent || paint.isShaderMaterial || paint.side !== paints[0].side)) return;
-      if (material.isMaterial) put(painted, [geometry.id, material.id, node.receiveShadow].join(), node);
+      // Few props have cards or cloth. Leave those alone, because each needs another shader.
+      if (material.isMeshLambertMaterial || material.side === T.FrontSide && !(material.isMeshBasicMaterial && material.map)) {
+        put(painted, [geometry.id, material.id, node.receiveShadow].join(), node);
+      }
       if (node.castShadow) put(casting, [geometry.id, paints[0].alphaTest > 0 ? paints[0].uuid : paints[0].side].join(), node);
     });
     const batch = (nodes, parent, geometry = nodes[0].geometry) => {
