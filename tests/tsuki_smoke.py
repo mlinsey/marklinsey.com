@@ -247,8 +247,12 @@ def check_welcome(browser, motion):
         for (const name of ['Tsuki', 'Cranium,_stop_and_cheek_folds', 'Pinna_L_1']) {
             const skin = actor.hero.getObjectByName(name), fur = skin.getObjectByName(name + ' fur');
             if (!fur.isSkinnedMesh || fur.skeleton !== skin.skeleton ||
-                fur.geometry.instanceCount !== skin.geometry.attributes.position.count ||
-                fur.geometry.attributes.skinWeight.array !== skin.geometry.attributes.skinWeight.array)
+                ['skinIndex', 'skinWeight'].some(key => {
+                    const {array, itemSize} = skin.geometry.attributes[key], copy = fur.geometry.attributes[key].array;
+                    // Each lock has three corners, which all follow its root.
+                    return copy.length !== array.length * 3 ||
+                        copy.some((value, i) => value !== array[Math.floor(i / itemSize / 3) * itemSize + i % itemSize]);
+                }))
                 throw Error('Detached coat at ' + name);
         }
         const gate = new THREE.Vector3(0, __play.height(0,21)+5.42, 21).project(camera);

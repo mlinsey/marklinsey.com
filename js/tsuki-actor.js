@@ -216,17 +216,20 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     node.material = Array.isArray(node.material) ? node.material.map(gameMaterial) : gameMaterial(node.material);
   });
 
-  // Grow one tapered lock at each coat vertex. Instance the existing UVs,
-  // pigment and joint weights so every root follows the same skin as the rig.
+  // Grow one tapered lock at each coat vertex. Give its three corners the root's own UVs,
+  // pigment and joint weights so every lock follows the same skin as the rig. Plain triangles,
+  // because GPUs draw 40,000 one-triangle instances slowly.
   // Only the tips catch the warm rim light. No transparent layers or sorting.
   function groom(skin) {
-    const geo = new T.InstancedBufferGeometry();
-    geo.setAttribute('position', new T.Float32BufferAttribute([-1,0,0, 1,0,0, 0,1,0], 3));
-    for (const [key, attr] of Object.entries(skin.geometry.attributes)) {
-      geo.setAttribute(key === 'position' ? 'root' : key,
-        new T.InstancedBufferAttribute(attr.array, attr.itemSize, attr.normalized));
+    const geo = new T.BufferGeometry(), {attributes} = skin.geometry, locks = attributes.position.count;
+    const corners = new Float32Array(locks * 9);
+    for (let i = 0; i < locks; i++) corners.set([-1,0,0, 1,0,0, 0,1,0], i * 9);
+    geo.setAttribute('position', new T.BufferAttribute(corners, 3));
+    for (const [key, {array, itemSize, normalized}] of Object.entries(attributes)) {
+      const tripled = new array.constructor(array.length * 3);
+      for (let i = 0; i < tripled.length; i++) tripled[i] = array[Math.floor(i / itemSize / 3) * itemSize + i % itemSize];
+      geo.setAttribute(key === 'position' ? 'root' : key, new T.BufferAttribute(tripled, itemSize, normalized));
     }
-    geo.instanceCount = geo.attributes.root.count;
     const material = skin.material.clone();
     material.name = 'Brindle guard hairs';
     material.side = T.DoubleSide;
