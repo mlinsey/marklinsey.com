@@ -154,7 +154,7 @@ Promise.resolve().then(async () => {
       plot(80, -14.5, -1, 0, 61, -14.5), plot(80, 8.5, -1, 0, 61, 8.5),
     ][i] || plot(61 + (i % 2 ? 19 : -19), -43.5 - north(i - 4), i % 2 ? -1 : 1, 0, 61, -43.5 - north(i - 4)),
     brookside: i => {
-      const z = i ? 25.5 - 23.5 * (i > 1 ? i : 0) : 2;
+      const z = [2, 25.5][i] ?? 25.5 - 23.5 * i;
       return plot(-70, z, 1, 0, -50, z);
     },
   };
@@ -781,7 +781,7 @@ Promise.resolve().then(async () => {
   // Skirt the knoll from Lantern Reader to the bridge.
   trail([-9.4, 9], [-11.4, 18], [-12.5, 25.5]);
   trail([OLD.x, 25.5], [OLD.x, Math.min(2, farthest('old'))]);
-  trail([WORK.x, 8.5], [WORK.x, farthest('work')]);
+  trail([WORK.x, 8.5], [WORK.x, Math.min(-14.5, farthest('work'))]);
   const marks = [];
   for (const district of districts) {
     for (const {project, x, z, nx, nz, lx, lz} of district.marks) {
@@ -1954,11 +1954,11 @@ Promise.resolve().then(async () => {
   // The two tall landmarks show where the lanes arrive, even from the far end.
   const stop = (x, z, yaw) => ({place: {x, z, yaw}});
   const row = stop(37, -3, Math.PI / 2);
-  signboard(ZONE_NAMES.work, 11.4, -5.9, .12, row);
+  signboard(ZONE_NAMES.work, 11.4, -5.9, -.5, row);
   window.crownJunction(signboard(ZONE_NAMES.work, 33.6, -7.4, .8, row, 1.56), true);
   signboard(ZONE_NAMES.lawn, 58.4, 11.4, 2.36, stop(8.6, -3, -Math.PI / 2));
   signboard(ZONE_NAMES.old, -12.2, 28.4, Math.PI + .18, stop(-41, 25.5, -1.28));
-  signboard(ZONE_NAMES.old, -11.4, -5.9, Math.PI - .12, stop(-42, -.8, -1.75));
+  signboard(ZONE_NAMES.old, -11.4, -5.9, Math.PI + .5, stop(-42, -.8, -1.75));
   window.crownJunction(signboard(ZONE_NAMES.old, -53.6, 21.6, Math.PI / 2, stop(-48, 16, -.97), 1.56), false);
   signboard(ZONE_NAMES.lawn, -46.6, 4.6, -.2, stop(-8.6, -3, Math.PI / 2));
   // Name every turn before the visitor reaches the perpendicular yard sign.
@@ -2993,7 +2993,11 @@ Promise.resolve().then(async () => {
       // Barking at the gate walks Tsuki to her first stop on her own.
       window.TownVisit?.reached(mark.id, routing ? 'jump' : target?.tour ? 'bark' : 'walk');
       mark.button.classList.add('is-near');
-      mark.seen = true;
+      if (!mark.seen) {
+        mark.seen = true;
+        progress.textContent = foundSoFar();
+      }
+      signWayOut(mark);
       // The exhibit moves on its own, without taking over the walk.
       mark.enteredAt = clock;
       if (reducedMotion) mark.exhibit.tick(6, clock);
@@ -3009,7 +3013,13 @@ Promise.resolve().then(async () => {
       }
     } else {
       actor?.notice('', player.x, player.z);
-      if (!welcoming) holdUntil = Math.max(holdUntil, speechTime() + dialogueHoldMs);
+      if (welcoming) return;
+      // She's walking on. Finish Mark's line at once and clear the view.
+      if (typing) {
+        typing.line.textContent = typing.cues.at(-1);
+        typing = null;
+      }
+      holdUntil = speechTime() + dialogueHoldMs;
     }
   }
   const updateHud = () => { $('#hud-found').textContent = found.size + '/' + FACTS.length; };
@@ -3930,6 +3940,25 @@ Promise.resolve().then(async () => {
   const destinationName = compass.querySelector('span');
   const picture = compass.querySelector('canvas').getContext('2d');
   compass.addEventListener('click', visitStop);
+  const progress = compass.querySelector('small');
+  const foundSoFar = () => {
+    const seen = marks.filter(m => m.seen).length;
+    return seen === marks.length ? 'All ' + seen + ' projects found!' : seen + ' of ' + marks.length + ' projects found';
+  };
+  progress.textContent = foundSoFar();
+  // The shops ring the fountain, so going around it in order makes a round trip.
+  // The sign out of each yard names the next shop along that she hasn't reached yet.
+  const circuit = [...marks].sort((a, b) => Math.atan2(a.z + 3, a.x) - Math.atan2(b.z + 3, b.x));
+  function signWayOut(mark) {
+    const at = circuit.indexOf(mark);
+    const onward = [...circuit.slice(at + 1), ...circuit.slice(0, at)];
+    const next = onward.find(m => !m.seen);
+    if (!next) { mark.pointOn('You found them all!', null); return; }
+    const dx = next.sx - mark.sx, dz = next.sz - mark.sz;
+    const bearing = Math.atan2(dz * mark.nx - dx * mark.nz, dx * mark.nx + dz * mark.nz);
+    mark.pointOn(next.name, Math.abs(bearing) < .7 ? 0 : Math.sign(bearing));
+  }
+  marks.forEach(signWayOut);
   let suggested;
   function pointToProject() {
     const reading = active && !talk.classList.contains('welcome');

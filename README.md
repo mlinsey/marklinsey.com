@@ -12,11 +12,11 @@ Additional projects in `data/projects.json` can be hidden from public pages and 
 
 At sunrise, tap **Bark!** or press **B** to start the tour. Watch the pigeons take off and follow Tsuki down the hill to Ownthread. Walk or pick a destination at any time to take over. Direct links open in an awake town. With reduced motion, the shops open instantly and the camera skips the sweeping view.
 
-Follow the stone path under the arch to Ownthread. From there you can wander to every project by eye. Each lane ends at the front of a shop, and from each doorstep you can see the next. Tap a wooden arrow or the picture hanging from it to follow the sign.
+Follow the stone path under the arch to Ownthread. From there you can wander to every project by eye. Each lane ends at the front of a shop, and from each doorstep you can see the next. The sign on the way out of each yard names one you haven’t visited. Tap a wooden arrow or the picture hanging from it to follow the sign.
 
 Three walks leave the fountain. Pinwheels and the gear clock lead east to Workshop Row, where four shops face the ribbon mast. Paper lanterns lead west to Brookside’s landing beside the spring. Bunting leads north past Lantern Podcasts to the windmill.
 
-The compass under the district name points toward a nearby project Tsuki hasn’t reached yet. Face the fence and it turns gold and shows you the project’s picture. Tap **Visit** to go straight to its doorstep.
+The compass under the district name points toward a nearby project Tsuki hasn’t reached yet and counts the ones she has. Face the fence and it turns gold and shows you the project’s picture. Tap **Visit** to go straight to its doorstep.
 
 Choose **Neighborhood Map** to explore the town. Click a picture on the map or choose the project’s name below.
 

@@ -365,14 +365,30 @@ window.TsukiPlots = (() => {
         });
       } else {
         K.B(gate, K.cutaway(K.mat('#836c50')), 3.22, 0.8, 0.12, -1.45, 1.63, 0);
-        // The approach names the project. On the way out, read the courtyard's place name.
-        for (const [outward, label] of [[1, mark.name], [-1, mark.area]]) {
-          const plaque = K.art(512, 128, ink => {
-            ink.fillStyle = '#33493f'; ink.fillRect(0, 0, 512, 128);
-            ink.strokeStyle = '#d6c49d'; ink.lineWidth = 3; ink.strokeRect(5, 5, 502, 118);
-            ink.fillStyle = '#fff2d5'; ink.textAlign = 'center'; ink.textBaseline = 'middle';
-            ink.font = 'bold 50px Georgia, serif'; ink.fillText(label, 256, 65, 472);
-          }, false);
+        // The approach names the project. The way out names another one to visit.
+        const letter = (ink, label, turn = null) => {
+          ink.fillStyle = '#33493f'; ink.fillRect(0, 0, 512, 128);
+          ink.strokeStyle = '#d6c49d'; ink.lineWidth = 3; ink.strokeRect(5, 5, 502, 118);
+          ink.fillStyle = '#fff2d5'; ink.textAlign = 'center'; ink.textBaseline = 'middle';
+          ink.font = 'bold 50px Georgia, serif';
+          if (turn === null) { ink.fillText(label, 256, 65, 472); return; }
+          // An arrow at the end it points to: a quarter turn left, ahead or right.
+          ink.fillText(label, 256 - 42 * (turn || 1), 65, 372);
+          ink.save();
+          ink.translate(256 + 200 * (turn || 1), 64);
+          ink.rotate(turn * Math.PI / 2);
+          ink.fillStyle = '#f0b957';
+          ink.beginPath();
+          for (const [x, y] of [[0,-34], [30,2], [11,2], [11,34], [-11,34], [-11,2], [-30,2]]) ink.lineTo(x, y);
+          ink.fill();
+          ink.restore();
+        };
+        for (const outward of [1, -1]) {
+          const plaque = K.art(512, 128, ink => letter(ink, mark.name), false);
+          if (outward < 0) mark.pointOn = (label, turn) => {
+            letter(plaque.userData.ctx, label, turn);
+            plaque.userData.tex.needsUpdate = true;
+          };
           const lettering = K.add(gate, new T.PlaneGeometry(3.12, 0.74), K.cutaway(plaque), -1.45, 1.63, outward * 0.066);
           lettering.rotation.y = outward > 0 ? 0 : Math.PI;
           lettering.castShadow = false;

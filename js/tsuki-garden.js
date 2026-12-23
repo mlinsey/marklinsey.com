@@ -987,7 +987,7 @@ window.TsukiGarden = (() => {
     for (let z = -11; z > windmillZ + 9; z -= 11) spots.push({kind:'bunting', x:0, z, dx:1, dz:0, half:4.45});
     for (const x of [-15, -24, -33]) spots.push({kind:'lanterns', x, z:-3, dx:0, dz:1, half:2.7});
     for (const z of [8, 16]) spots.push({kind:'lanterns', x:-50, z, dx:1, dz:0, half:3.6});
-    for (const x of [13, 20]) spots.push({kind:'pinwheels', x, z:-3, dx:0, dz:1, half:2.8});
+    for (const x of [15.5, 22]) spots.push({kind:'pinwheels', x, z:-3, dx:0, dz:1, half:2.8});
     for (const {kind, x, z, dx, dz, half} of spots) {
       const points = [];
       for (const s of [-1,1]) {

@@ -646,7 +646,8 @@ def check_trails(browser, motion):
             page.wait_for_function("""() => {
                 const note = document.querySelector('#find').getBoundingClientRect();
                 const bark = document.querySelector('.bark-fab').getBoundingClientRect();
-                return note.height && note.bottom < innerHeight && (note.bottom < bark.top || note.right < bark.left);
+                return note.height && note.bottom < innerHeight &&
+                    (note.bottom < bark.top || note.top > bark.bottom || note.right < bark.left);
             }""", timeout=2000)
     else:
         # This shortcut crosses Main Street from Workshop Row and passes other plots.
@@ -813,19 +814,11 @@ def check_landscape_cards(browser):
 def check_wayfinding(page):
     page.evaluate("""async () => {
         const scene = __play.actor.hero.parent;
-        // Inspect the text painted onto each gate's visible faces and its world-space orientation.
+        // Each gate names its project on the way in and somewhere else to go on the way out.
         for (const mark of __play.marks) {
-            const front = new THREE.Vector3(mark.nx, 0, mark.nz);
-            const faces = new Map();
-            mark.group.traverse(mesh => {
-                if (mesh.geometry?.type !== 'PlaneGeometry') return;
-                const label = gateLabels.get(mesh.material.map?.image);
-                if (label === mark.name || label === mark.area) {
-                    faces.set(label, mesh.getWorldDirection(new THREE.Vector3()).dot(front));
-                }
-            });
-            if (!(faces.get(mark.name) > .99 && faces.get(mark.area) < -.99))
-                throw Error('Gate labels face the wrong way at ' + mark.name);
+            const sides = gateSides(mark);
+            if (sides.in !== mark.name || !sides.out || sides.out === mark.name)
+                throw Error('Wrong gate labels at ' + mark.name + ': ' + JSON.stringify(sides));
         }
         const first = document.querySelector(".mark");
         const reader = document.querySelector(".mark[data-id='lantern-reader']");
@@ -887,9 +880,30 @@ def check_wayfinding(page):
     }""")
 
 
+# Note the last words painted on each canvas, and read both sides of a yard's name board.
+GATE_LABELS = """window.gateLabels = new WeakMap();
+const fillText = CanvasRenderingContext2D.prototype.fillText;
+CanvasRenderingContext2D.prototype.fillText = function(label, ...args) {
+    gateLabels.set(this.canvas, label);
+    return fillText.call(this, label, ...args);
+};
+window.gateSides = mark => {
+    const front = new THREE.Vector3(mark.nx, 0, mark.nz), sides = {};
+    mark.group.traverse(mesh => {
+        const {width, height} = mesh.geometry?.type === 'PlaneGeometry' && mesh.geometry.parameters || {};
+        if (width !== 3.12 || height !== .74) return;
+        const facing = mesh.getWorldDirection(new THREE.Vector3()).dot(front);
+        if (Math.abs(facing) < .99) throw Error('Crooked name board at ' + mark.name);
+        sides[facing > 0 ? 'in' : 'out'] = gateLabels.get(mesh.material.map.image);
+    });
+    return sides;
+};"""
+
+
 def check_wandering(browser, query=""):
-    """From Ownthread, following only the shop fronts in sight leads to every project."""
+    """The shop fronts in sight lead from Ownthread to every project, and so do the signs out of each yard."""
     page = browser.new_page(viewport={"width": 640, "height": 400})
+    page.add_init_script(GATE_LABELS)
     page.route("https://**/*", lambda route: route.abort())
     page.goto((ROOT / "index.html").as_uri() + query + "#mill-bridge")
     page.wait_for_function("window.__play?.actor && __play.fps > 0")
@@ -936,6 +950,27 @@ def check_wandering(browser, query=""):
         trail += new
     assert found == set(seen), (set(seen) - found, seen)
 
+    # Walk into a yard partway round, then follow the sign on the way out of each one.
+    names = page.evaluate("Object.fromEntries(__play.marks.map(m => [m.name, m.id]))")
+    stop, visited = "crossboard", []
+    while stop:
+        page.evaluate("""id => {
+            const m = __play.marks.find(m => m.id === id);
+            Object.assign(__play.player, {x: m.sx, z: m.sz, vx: 0, vz: 0});
+        }""", stop)
+        page.wait_for_function("id => __play.active?.id === id", arg=stop)
+        visited.append(stop)
+        way_out = page.evaluate("gateSides(__play.active).out")
+        stop = names.get(way_out)
+        assert stop not in visited, (visited, way_out)
+    assert way_out == "You found them all!" and set(visited) == set(seen), (visited, way_out)
+    # Mark finishes his line at once when she leaves, and the card soon clears the view.
+    page.evaluate("Object.assign(__play.player, {x: 0, z: -9, vx: 0, vz: 0})")
+    page.wait_for_function("!__play.active && document.querySelector('.spoken').textContent.length > 60")
+    page.wait_for_function("document.querySelector('#talk').hidden", timeout=4000)
+    page.wait_for_function("document.querySelector('#compass small').checkVisibility()")
+    assert page.locator("#compass small").inner_text() == f"All {len(seen)} projects found!"
+
 
 def check_town(browser, width, height, density, motion):
     page = browser.new_page(
@@ -949,12 +984,7 @@ def check_town(browser, width, height, density, motion):
 
     page.on("console", record_console)
     page.route("https://**/*", lambda route: route.abort())
-    page.add_init_script("""window.gateLabels = new WeakMap();
-            const fillText = CanvasRenderingContext2D.prototype.fillText;
-            CanvasRenderingContext2D.prototype.fillText = function(label, ...args) {
-                gateLabels.set(this.canvas, label);
-                return fillText.call(this, label, ...args);
-            };""")
+    page.add_init_script(GATE_LABELS)
     track_frames(page)
     page.goto((ROOT / "index.html").as_uri())
     page.wait_for_function("window.__play && __play.fps > 0")
@@ -2880,8 +2910,9 @@ if __name__ == "__main__":
             check_profile(browser)
         with launch() as browser:
             check_landscape_cards(browser)
-        with launch() as browser:
-            check_wandering(browser)
+        for query in ("", "?preview=all"):
+            with launch() as browser:
+                check_wandering(browser, query)
         with launch() as browser:
             check_town(browser, 1280, 800, 1, "no-preference")
         with launch() as browser:
