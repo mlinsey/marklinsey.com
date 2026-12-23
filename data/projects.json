@@ -143,6 +143,7 @@
     {
       "id": "tsukiland",
       "name": "TsukiLand",
+      "cv_url": "https://marklinsey.com/",
       "district": "workshop",
       "status": "live",
       "summary": "Explore my projects and hunt for hidden bones with Tsuki, my French bulldog.",
@@ -179,24 +180,24 @@
       ]
     },
     {
+      "id": "launchmas",
+      "name": "Launchmas",
+      "cv_url": "https://launchmas.com/",
+      "district": "workshop",
+      "status": "active",
+      "summary": "A festive sampler of three of my project launches.",
+      "blurb": "I call my series of project launches Launchmas. Stop by the workshop in TsukiLand for a tour of Lantern Reader, Espresso Map and Crossboard."
+    },
+    {
       "id": "bench",
       "name": "Ownbench",
       "district": "workshop",
       "status": "live",
-      "hidden": true,
       "summary": "Test coding agents with real pull requests and bad advice.",
       "blurb": "I wanted to know which coding agents would challenge a bad review. Replay a task from your own pull requests, slip in a misleading comment and see who pushes back. Two judges score the work without seeing the model names.",
       "links": [
         {"label": "Open Ownbench", "url": "https://ownbench-app.onrender.com/"}
       ]
-    },
-    {
-      "id": "launchmas",
-      "name": "Launchmas",
-      "district": "workshop",
-      "status": "active",
-      "summary": "A festive sampler of three of my project launches.",
-      "blurb": "I call my series of project launches Launchmas. Stop by the workshop in TsukiLand for a tour of Lantern Reader, Espresso Map and Crossboard."
     }
   ]
 }

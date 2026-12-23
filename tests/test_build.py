@@ -96,6 +96,7 @@ PUBLIC_LANDMARKS = [
     "crossboard",
     "tsukiland",
     "launchmas",
+    "bench",
 ]
 
 
@@ -187,6 +188,7 @@ def test_list_page_contains_visible_projects_only(site):
         < list_html.index("<h3>Crossboard ")
         < list_html.index("<h3>TsukiLand ")
         < list_html.index("<h3>Launchmas ")
+        < list_html.index("<h3>Ownbench ")
     )
 
 
@@ -195,9 +197,10 @@ def test_cv_bullets_cover_the_directory(site):
     projects = cv.split('<ul class="cv-projects">')[1].split("</ul>")[0]
     marks = [mark for mark in build.visible_landmarks(site) if mark["id"] != "blog"]
     assert projects.count("<li>") == len(marks)
+    cv_destinations = {"tsukiland": "https://marklinsey.com/", "launchmas": "https://launchmas.com/"}
     for mark in marks:
         url = mark["links"][0]["url"] if mark.get("links") else f"index.html#{mark['id']}"
-        assert build.render_link(mark["name"], url) in projects
+        assert build.render_link(mark["name"], cv_destinations.get(mark["id"], url)) in projects
         for item in mark.get("items", []):
             assert item["name"] in projects
     for mark in site["landmarks"]:
@@ -249,6 +252,7 @@ def test_generated_pages_escape_post_and_project_text():
     [
         (lambda m: m.update(district="abyss"), "unknown district"),
         (lambda m: m.update(status="vaporware"), "unknown status"),
+        (lambda m: m.update(cv_url="javascript:alert(1)"), "must be https"),
         (lambda m: m.update(links=[{"label": "x", "url": "http://insecure.example"}]), "must be https"),
         (lambda m: m.update(links=[{"label": "x", "url": "index.html"}]), "must be https"),
         (lambda m: m.update(links=[{"label": "x", "url": "javascript:alert(1)"}]), "must be https"),
@@ -398,7 +402,7 @@ def test_outbound_project_links_carry_referrer_and_policy(site):
         for link in mark.get("links", [])
         if link["url"].startswith("https://") and "github.com" not in link["url"]
     ]
-    assert len(visible_urls) == 6
+    assert len(visible_urls) == 7
 
     data_js = (ROOT / "js" / "data.js").read_text()
     list_html = (ROOT / "list.html").read_text()

@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_PROJECTS = (
     "ownthread", "lantern-reader", "lantern-podcasts",
     "beanmap", "ebb",
-    "crossboard", "tsukiland", "launchmas",
+    "crossboard", "tsukiland", "launchmas", "bench",
 )
 
 
@@ -82,9 +82,9 @@ def check_list(browser):
     assert names == [
         "Ownthread", "Lantern Reader", "Lantern Podcasts",
         "Espresso Map", "Ebb",
-        "Crossboard", "TsukiLand", "Launchmas",
+        "Crossboard", "TsukiLand", "Launchmas", "Ownbench",
     ], names
-    for hidden in ("The Gazette", "The Source Well", "Mockfinch", "LikeSo", "LanternOS", "Lens", "Commander", "Crash School", "Ownbench", "Superfast Jellyfish"):
+    for hidden in ("The Gazette", "The Source Well", "Mockfinch", "LikeSo", "LanternOS", "Lens", "Commander", "Crash School", "Superfast Jellyfish"):
         assert hidden not in names, (hidden, names)
     # Legacy #list links redirect cleanly to list.html.
     page.goto((ROOT / "index.html").as_uri() + "#list")
@@ -119,9 +119,16 @@ def check_profile(browser):
     page.get_by_role("heading", name="Mark Linsey").wait_for()
     page.get_by_role("link", name="Projects", exact=True).click()
     assert page.url.endswith("cv.html#projects")
-    assert page.locator(".cv-projects li").count() == len(PUBLIC_PROJECTS)
-    assert page.locator('.cv-projects a[href="index.html#launchmas"]').count() == 1
-    assert page.locator('.cv-projects a[href="https://ebbscale.com/?utm_source=marklinsey.com&utm_medium=referral"]').count() == 1
+    projects = page.locator(".cv-projects")
+    assert projects.locator("li").count() == len(PUBLIC_PROJECTS)
+    referral = "?utm_source=marklinsey.com&utm_medium=referral"
+    for name, destination in [
+        ("TsukiLand", "https://marklinsey.com/"),
+        ("Launchmas", "https://launchmas.com/" + referral),
+        ("Ownbench", "https://ownbench-app.onrender.com/" + referral),
+        ("Ebb", "https://ebbscale.com/" + referral),
+    ]:
+        assert projects.get_by_role("link", name=name, exact=True).get_attribute("href") == destination
     page.get_by_role("navigation").get_by_text("Contact Mark").click()
     page.set_viewport_size({"width": 320, "height": 680})
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
@@ -1091,7 +1098,7 @@ def check_town(browser, width, height, density, motion):
     }""")
     ids = page.evaluate("__play.marks.map(m => m.id)")
     assert set(ids) == set(PUBLIC_PROJECTS)
-    assert page.evaluate("['lawn','work','old'].map(z=>__play.marks.filter(m=>m.zone===z).length)") == [3, 3, 2]
+    assert page.evaluate("['lawn','work','old'].map(z=>__play.marks.filter(m=>m.zone===z).length)") == [3, 4, 2]
     assert page.evaluate("__play.marks.filter(m => m.zone === 'lawn').map(m => [m.id, m.x, m.z])") == [
         ["ownthread", 24, 10], ["lantern-reader", -24, 10], ["lantern-podcasts", -24, -16],
     ]
@@ -1099,7 +1106,7 @@ def check_town(browser, width, height, density, motion):
         ["beanmap", -50, 8], ["ebb", -98, 8],
     ]
     assert page.evaluate("__play.marks.filter(m => m.zone === 'work').map(m => [m.id, m.x, m.z])") == [
-        ["crossboard", 50, 12], ["tsukiland", 98, 12], ["launchmas", 50, -15],
+        ["crossboard", 50, 12], ["tsukiland", 98, 12], ["launchmas", 50, -15], ["bench", 98, -15],
     ]
     # A ray through the old washing line must be clear above the loom.
     page.evaluate("""() => {
@@ -1115,7 +1122,7 @@ def check_town(browser, width, height, density, motion):
     }""")
     # All eight biscuits stay reachable, and clues mention no hidden projects.
     page.evaluate("""() => {
-        const forbidden = ['LanternOS', 'Crash School', 'Ownbench', 'Commander', 'The Gazette', 'Source Well'];
+        const forbidden = ['LanternOS', 'Crash School', 'Commander', 'The Gazette', 'Source Well'];
         for (const fact of __play.facts) {
             if (forbidden.some(name => fact.fact.includes(name))) throw Error('Hidden project in biscuit: ' + fact.fact);
             if (__play.solids.some(s => Math.hypot(fact.x - s.x, fact.z - s.z) < s.r + .35))
@@ -1469,12 +1476,10 @@ def check_pelican(browser, motion):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("https://**/*", lambda route: route.abort())
-    page.goto((ROOT / "index.html").as_uri())
-    page.wait_for_function("window.__play?.fps > 0")
-    assert page.evaluate("!__play.cameos.pelican && !__play.actor.hero.parent.getObjectByName('PelicanCyclist')")
-
-    page.goto((ROOT / "index.html").as_uri() + "?preview=bench")
+    page.goto((ROOT / "index.html").as_uri() + "#bench")
     page.wait_for_function("window.__play?.active?.id === 'bench' && __play.fps > 0")
+    assert page.locator("#talk .speech-area").text_content() == "Mark · Judges’ Yard · Live"
+    assert page.locator("#talk a").get_attribute("href").startswith("https://ownbench-app.onrender.com/")
     bubble = page.locator(".tsuki-thought-text")
     page.wait_for_function("document.querySelector('.tsuki-thought-text')?.textContent === 'A pelican riding a bicycle?!'", timeout=20000)
 
@@ -2411,7 +2416,7 @@ def check_preview_areas(browser):
     page.goto(base + "?preview=all")
     page.wait_for_function("window.__play && __play.fps > 0")
     assert set(page.evaluate("__play.preview")) == {
-        "mockfinch", "likeso", "blog", "github", "lanternos", "lens", "commander", "crash", "bench",
+        "mockfinch", "likeso", "blog", "github", "lanternos", "lens", "commander", "crash",
     }
     assert page.evaluate("__play.active === null")
     page.evaluate("""() => {

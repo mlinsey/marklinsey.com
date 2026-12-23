@@ -119,6 +119,8 @@ def validate_site(site: dict, root: Path = ROOT, generated_pages: set[str] | Non
         require_text(mark, ("id", "name", "blurb"), where)
         if "summary" in mark:
             require_text(mark, ("summary",), where)
+        if "cv_url" in mark:
+            check_url(mark["cv_url"], where, generated_pages)
         if "town" in mark:
             town = mark["town"]
             if not isinstance(town, dict):
@@ -357,7 +359,7 @@ def render_cv(site: dict, root: Path = ROOT) -> str:
         if mark["id"] == "blog":
             continue
         town = f"index.html#{mark['id']}"
-        url = mark["links"][0]["url"] if mark.get("links") else town
+        url = mark.get("cv_url") or (mark["links"][0]["url"] if mark.get("links") else town)
         name = render_link(mark["name"], url)
         summary = html.escape(mark.get("summary", mark["blurb"]))
         courses = ""

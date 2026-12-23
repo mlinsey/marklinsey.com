@@ -121,21 +121,6 @@ window.SITE_PREVIEW = {
           "blurb": "A native iPhone app for studying offline and sending in homework for grading when I’m back online."
         }
       ]
-    },
-    {
-      "id": "bench",
-      "name": "Ownbench",
-      "district": "workshop",
-      "status": "live",
-      "hidden": true,
-      "summary": "Test coding agents with real pull requests and bad advice.",
-      "blurb": "I wanted to know which coding agents would challenge a bad review. Replay a task from your own pull requests, slip in a misleading comment and see who pushes back. Two judges score the work without seeing the model names.",
-      "links": [
-        {
-          "label": "Open Ownbench",
-          "url": "https://ownbench-app.onrender.com/?utm_source=marklinsey.com&utm_medium=referral"
-        }
-      ]
     }
   ],
   "posts": [

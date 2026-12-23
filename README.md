@@ -6,7 +6,7 @@ Mark Linsey’s homepage. You are Tsuki the French bulldog, exploring a hilltop 
 
 - **Main Street:** Ownthread, Lantern Reader and Lantern Podcasts
 - **Brookside:** Espresso Map and Ebb
-- **Workshop Row:** Crossboard, TsukiLand and Launchmas
+- **Workshop Row:** Crossboard, TsukiLand, Launchmas and Ownbench
 
 Additional projects in `data/projects.json` can be hidden from public pages and the town with `"hidden": true` while keeping their source and scenery intact. Visit hidden areas directly with the `preview` query parameter on `/` or `index.html` (`?preview=<id>`, `?preview=<id1>,<id2>`, or `?preview=all` — combine with `#<id>` to jump straight to one).
 
@@ -89,6 +89,8 @@ A honeypot and in-memory limits (5 attempts per IP and 20 sends total per minute
 | Ownbench’s pelican on a bicycle | `js/tsuki-pelican.js` | nothing |
 | Courtyard exhibits | `js/tsuki-studio-*.js` | nothing |
 | Directory and blog styling | `css/site.css` | nothing |
+
+The CV uses a project’s `cv_url` when set. Otherwise it links to the first project link or, if there are no links, to the courtyard.
 
 To save draw calls, `Kit.batchScenery` bakes the solid parts of each group into one mesh. Give a
 part that moves its own group or a name, and wrap a group that never moves in `Kit.still`. Once the
