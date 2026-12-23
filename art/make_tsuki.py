@@ -519,11 +519,13 @@ def head_paint(facts):
         spot = np.hypot(out-wx, z-wz)
         colour = blend(colour, INK, .8*H.step(.0050, .0022, spot)*front)
     ease = 1-.8*H.gauss(out, z, .115, .985, .036, .036)     # the fold passes close under her eyes, so shade it lightly there
+    side = H.step(.09, .16, out)*front*H.step(.80, .84, z)     # and more softly on her cheeks
+    ease = ease*(1-.5*side)
     colour = colour*((1-.55*ease*H.step(.25, .95, shade))*(1-.5*ease*H.step(.10, .60, crease)))[:, None]
-    # The deep crease around her muzzle, and the soft shade it throws.
+    # The deep crease over her nose, and the soft shade it throws. It fades out down her cheeks.
     fold = H.tube(np.column_stack([np.abs(sculpt[:, 0]), sculpt[:, 1:]]), H.CREASE, np.zeros(len(H.CREASE)))
     fold = fold+.0025*streaks(p, lie, .005, .012)
-    ends = ease*H.step(.785, .87, z)*(1-.6*H.step(.06, .0, out))
+    ends = ease*H.step(.84, .95, z)*(1-.6*H.step(.06, .0, out))*(1-.5*side)
     colour = blend(colour, INK*.7, ends*(.42*H.step(.013, .002, fold)+.38*H.step(.032, .006, fold)))
     # Dark edges to the flews and eyelids. A pink lower lip rims the open mouth as far as the first hairs of her chin.
     colour = blend(colour, C('#2c262c'), .88*lip*(1-jaw))

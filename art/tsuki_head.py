@@ -61,11 +61,12 @@ def spline(keys, count):
     return np.array(out)
 
 
-# One soft roll of skin runs over the nose, around the muzzle and into the jowl, with a deep crease along its outer side.
+# One soft roll of skin runs over the nose and around the muzzle, with a crease along its outer side. Both are crisp
+# over the nose and sink into the cheeks before the jaw, so the muzzle never looks like a separate piece.
 FOLD = spline([(0, -.838, 1.010), (.056, -.833, 1.000), (.104, -.822, .969), (.138, -.841, .926), (.164, -.843, .889), (.184, -.827, .853), (.191, -.796, .815)], 25)
-FOLD_R = np.interp(np.linspace(0, 1, 25), [0, .25, .5, 1], [.024, .026, .022, .012])
+FOLD_R = np.interp(np.linspace(0, 1, 25), [0, .25, .5, 1], [.024, .026, .018, .006])
 CREASE = spline([(0, -.817, 1.023), (.033, -.815, 1.020), (.064, -.809, 1.010), (.094, -.797, .993), (.129, -.800, .961), (.163, -.823, .931), (.194, -.823, .902), (.215, -.802, .866), (.223, -.768, .826), (.212, -.705, .790)], 37)
-CREASE_R = np.interp(np.linspace(0, 1, 37), [0, .4, .65, .8, 1], [.004, .005, .008, .008, .001])   # shallow beside the eye
+CREASE_R = np.interp(np.linspace(0, 1, 37), [0, .4, .65, .8, 1], [.004, .003, -.003, -.010, -.020])
 
 
 def turn_x(p, angle):
@@ -93,10 +94,11 @@ def upper(p):
     pads = ell(p, (.084, -.812, .852), (.088, .102, .094))               # flews, full enough to hang over the lower lip
     pads = smin(pads, ell(p, (.152, -.742, .854), (.084, .122, .092)), .05)   # and over the corners of the mouth
     pads = smin(pads, ell(p, (0, -.796, .846), (.034, .085, .044)), .02)  # median lip, set back in a cleft
-    d = smin(d, pads, .026)
+    side = step(.09, .19, x)                                             # wide, soft joins on the cheeks
+    d = smin(d, pads, .026 + .049 * side)
     d = smin(d, ell(p, (.160, -.530, 1.110), (.080, .075, .095)), .09)    # fleshy ear base
-    d = smin(d, tube(p, FOLD, FOLD_R), .010)
-    d = smax(d, -tube(p, CREASE, CREASE_R), .018)
+    d = smin(d, tube(p, FOLD, FOLD_R), .010 + .020 * side)
+    d = smax(d, -tube(p, CREASE, CREASE_R), .018 + .032 * side)
     d = smax(d, -ell(p, (0, -.930, .948), (.086, .092, .043)), .015)      # seat of the nose leather
     roof = ell(p, (0, -.738, .792), (.176, .154, .064))
     return smax(d, -roof, .020), roof
