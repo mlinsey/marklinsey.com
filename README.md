@@ -12,6 +12,8 @@ Additional projects in `data/projects.json` can be hidden from public pages and 
 
 At sunrise, tap **Bark!** or press **B** to start the tour. Watch the pigeons take off and follow Tsuki down the hill to Ownthread. Walk or pick a destination at any time to take over. Direct links open in an awake town. With reduced motion, the shops open instantly and the camera skips the sweeping view.
 
+Nobody gets instructions up front. If a visitor goes quiet at the gate, Mark adds how to set off. If they go quiet in town before walking anywhere themselves, or tap something that does nothing, Tsuki tells them to tap the ground and a gold ring marks a spot that works. Her second tip is to look around for projects. Tap **?** or press **H** to hear it from Mark at any time, and again to dismiss him.
+
 Follow the stone path under the arch to Ownthread. From there you can wander to every project by eye. Each lane ends at the front of a shop, and from each doorstep you can see the next. The sign on the way out of each yard names one you haven’t visited. Tap a wooden arrow or the picture hanging from it to follow the sign.
 
 Three walks leave the fountain. Pinwheels and the gear clock lead east to Workshop Row, where four shops face the ribbon mast. Paper lanterns lead west to Brookside’s landing beside the spring. Bunting leads north past Lantern Podcasts to the windmill.
@@ -76,7 +78,7 @@ A honeypot and in-memory limits (5 attempts per IP and 20 sends total per minute
 | Blog posts | `posts/<slug>.md` (front matter: `title`, `date`, `summary`) | `uv run build.py` |
 | Tsuki’s model | `art/make_tsuki.py`, `art/tsuki_head.py` | `blender -b -P art/make_tsuki.py`, then `uv run build.py` |
 | Town project names, areas, and dialogue | `js/tsuki-plots.js` | nothing |
-| Camera, lighting, streets, compass and guide | `js/tsuki.js` | nothing |
+| Camera, lighting, streets, compass, guide and help for stuck visitors | `js/tsuki.js` | nothing |
 | Courtyard signs, paving and orchard fence | `js/tsuki-plots.js`, `js/tsuki-stonework.js` | nothing |
 | Walking routes | `js/tsuki-path.js` | nothing |
 | Coat, gaze, moods and harness fittings | `js/tsuki-actor.js` | nothing |

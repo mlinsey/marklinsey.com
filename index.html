@@ -423,7 +423,7 @@
       position: absolute; top: clamp(74px, calc(4vw + 41px), 97px); right: clamp(12px, 2vw, 28px); z-index: 3;
       display: inline-flex; align-items: center; gap: 6px; pointer-events: none;
     }
-    .sound-toggle {
+    .sound-toggle, .help-open {
       position: relative; pointer-events: auto;
       display: inline-flex; align-items: center; justify-content: center;
       min-height: 40px; min-width: 40px; padding: 6px 10px;
@@ -432,7 +432,9 @@
       box-shadow: 0 4px 14px rgb(0 0 0 / 0.22); cursor: pointer; touch-action: manipulation;
       transition: background-color .16s ease, color .16s ease, border-color .16s ease, opacity .16s ease;
     }
-    .sound-toggle:is(:hover,:focus-visible) { background: #ffe1a1; color: #17382e; opacity: 1; outline: 2px solid #255b52; }
+    .help-open { font: 700 18px/1 var(--ui); }
+    .help-open::after { content: ''; position: absolute; inset: -9px -2px -3px -9px; }
+    :is(.sound-toggle,.help-open):is(:hover,:focus-visible) { background: #ffe1a1; color: #17382e; opacity: 1; outline: 2px solid #255b52; }
     .sound-toggle[data-muted="true"] { opacity: 0.78; color: #c7d4cb; }
     .sound-toggle[data-muted="true"]:is(:hover,:focus-visible) { opacity: 1; color: #17382e; }
     .sound-toggle .sound-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
@@ -461,12 +463,13 @@
     @media (max-width: 610px) {
       .top-toggles { top: 62px; right: 8px; gap: 5px; }
       .mood-toggle { min-height: 32px; padding: 5px 10px 5px 8px; font-size: 13px; gap: 5px; }
-      .sound-toggle { min-height: 32px; min-width: 32px; padding: 5px 7px; }
+      .sound-toggle, .help-open { min-height: 32px; min-width: 32px; padding: 5px 7px; }
     }
     @media (max-width: 510px) {
       .top-toggles { top: 58px; right: 8px; gap: 4px; }
       .mood-toggle { min-height: 26px; padding: 3px 9px 3px 7px; font-size: 12px; gap: 4px; }
-      .sound-toggle { min-height: 26px; min-width: 26px; padding: 3px 6px; }
+      .sound-toggle, .help-open { min-height: 26px; min-width: 26px; padding: 3px 6px; }
+      .help-open { font-size: 15px; }
       .mood-toggle .mood-svg, .sound-toggle .sound-svg { width: 14px; height: 14px; }
     }
     @media (max-width: 360px) {
@@ -474,6 +477,7 @@
     }
     @media (max-width: 420px) {
       .stage:has(#blog-link:not([hidden])) .top-toggles { right: 74px; }
+      .stage.at-gate:has(#blog-link:not([hidden])) .top-toggles { top: 52px; }
     }
     @media (max-width: 380px) {
       .stage:has(#blog-link:not([hidden])) .top-toggles { right: 54px; }
@@ -559,7 +563,7 @@
       .tour-cta { min-height: 32px; padding: 5px 11px; font-size: 13px; }
       .top-toggles { top: 52px; right: 8px; gap: 5px; }
       .mood-toggle { min-height: 30px; padding: 4px 9px; font-size: 12px; gap: 4px; }
-      .sound-toggle { min-height: 30px; min-width: 30px; padding: 4px 7px; }
+      .sound-toggle, .help-open { min-height: 30px; min-width: 30px; padding: 4px 7px; }
 
     }
     @media (orientation: landscape) and (max-height: 320px) {
@@ -571,12 +575,13 @@
       .hud-btn svg { display: none; }
       .top-toggles { top: 44px; right: 5px; gap: 4px; }
       .mood-toggle { min-height: 26px; padding: 3px 8px; font-size: 12px; }
-      .sound-toggle { min-height: 26px; min-width: 26px; padding: 3px 6px; }
+      .sound-toggle, .help-open { min-height: 26px; min-width: 26px; padding: 3px 6px; }
+      .help-open { font-size: 15px; }
       .mood-toggle .mood-svg, .sound-toggle .sound-svg { width: 14px; height: 14px; }
     }
     /* Keep Bark in the playable part of the viewport when a long project card opens. */
     .stage:has(.talk:not([hidden])) .bark-fab { top: max(54px, calc(44% - 76px)); }
-    @media (prefers-reduced-motion: reduce) { .speech, .glyph-pop, .speech-previous, .tour-cta, .tsuki-thought { animation: none; } .bark-fab:active, .tour-cta:is(:hover,:focus-visible) { transform: none; } .mood-toggle, .sound-toggle, .tour-cta { transition: none; } .loading-fill, .loading-fill::after { animation: none; transition: none; } }
+    @media (prefers-reduced-motion: reduce) { .speech, .glyph-pop, .speech-previous, .tour-cta, .tsuki-thought { animation: none; } .bark-fab:active, .tour-cta:is(:hover,:focus-visible) { transform: none; } .mood-toggle, .sound-toggle, .help-open, .tour-cta { transition: none; } .loading-fill, .loading-fill::after { animation: none; transition: none; } }
     [hidden] { display: none !important; }
     .nogl { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; color: #24372e; font: 500 18px/1.5 var(--ui); }
     #loading { z-index: 2; }
@@ -655,6 +660,7 @@
       <aside id="find" class="find" role="status" hidden></aside>
     </div>
     <div class="top-toggles">
+      <button id="help-open" class="help-open" type="button" aria-label="Help" aria-keyshortcuts="H" title="Help (H)" hidden>?</button>
       <button id="sound-toggle" class="sound-toggle" type="button" data-muted="false" aria-pressed="true" aria-label="Sound on. Mute sound" title="Toggle sound (M)" hidden>
         <span class="sound-icon" aria-hidden="true">
           <svg class="sound-svg icon-sound-on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.8a9 9 0 0 1 0 12.4"/></svg>

@@ -107,7 +107,7 @@ def check_profile(browser):
     page.locator("#guide-open").wait_for()
     page.evaluate("document.fonts.ready")
     assert page.locator("#blog-link").is_visible() == page.evaluate("!document.querySelector('#blog-link').hidden")
-    for width in (320, 360, 390, 480, 611, 768, 1280):
+    for width in (320, 360, 375, 390, 412, 480, 611, 768, 1280):
         page.set_viewport_size({"width": width, "height": 800})
         assert page.evaluate("""() => {
             const blog = document.querySelector('#blog-link');
@@ -119,8 +119,19 @@ def check_profile(browser):
                     return rect.left >= 0 && rect.right <= innerWidth && el.scrollWidth <= el.clientWidth;
                 });
             });
+            // The round buttons share the gate's first row and hang below it in town.
+            const stage = document.querySelector('#stage'), atGate = stage.classList.contains('at-gate');
+            const clear = [true, false].every(hidden => [true, false].every(gate => {
+                blog.hidden = hidden;
+                stage.classList.toggle('at-gate', gate);
+                const boxes = selector => [...document.querySelectorAll(selector)]
+                    .filter(el => el.checkVisibility()).map(el => el.getBoundingClientRect());
+                return boxes('.top-toggles > *').every(a => a.left >= 0 && a.right <= innerWidth &&
+                    boxes('.hud > *').every(b => a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom));
+            }));
+            stage.classList.toggle('at-gate', atGate);
             blog.hidden = original;
-            return fits;
+            return fits && clear;
         }"""), width
     page.get_by_role("link", name="CV", exact=True).click()
     page.get_by_role("heading", name="Mark Linsey").wait_for()
@@ -440,6 +451,96 @@ def check_wake(browser, motion):
     page.keyboard.up("ArrowLeft")
     page.wait_for_timeout(1700)
     assert page.evaluate("!__play.target")
+    assert not errors, errors
+
+
+def check_help(browser, motion):
+    """A visitor who goes quiet hears how to walk from Mark at the gate and from Tsuki in town."""
+    phone = motion == "reduce"
+    page = browser.new_page(viewport={"width": 390 if phone else 1100, "height": 844 if phone else 780},
+                            reduced_motion=motion, is_mobile=phone, has_touch=phone)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("https://**/*", lambda route: route.abort())
+    page.goto((ROOT / "index.html").as_uri())
+    page.wait_for_function("window.__play?.actor && __play.fps > 0")
+    mark_says = page.locator("#talk .speech-copy > .visually-hidden")
+    title = page.locator("#talk h2")
+    bark = page.get_by_role("button", name="Bark!", exact=True)
+    wait_for_thought = """text => !document.querySelector('#tsuki-thought').hidden &&
+        document.querySelector('.tsuki-thought-text').textContent === text"""
+
+    def ring_spot():
+        """Where the gold ring shows on screen. A tap there must reach the ground."""
+        spot = page.evaluate("""() => {
+            const ring = __play.actor.hero.parent.getObjectByName('walk-tip');
+            const {x, z} = ring.position, seen = ring.position.clone().project(__play.camera);
+            const left = (1 + seen.x) * innerWidth / 2, top = (1 - seen.y) * innerHeight / 2;
+            return ring.visible && document.elementFromPoint(left, top)?.id === 'scene' && {x, z, left, top};
+        }""")
+        assert spot, "No ring in view"
+        return spot
+
+    # Mark finishes his greeting, then leaves a few seconds of quiet before he says more.
+    bark.focus()
+    page.evaluate("__play.player.waited = 3.9")
+    page.wait_for_function("__play.player.waited === 0")
+    assert mark_says.text_content().startswith("Morning!")
+    page.wait_for_function("__play.player.waited > 0", timeout=20000)
+    assert mark_says.text_content().startswith("Morning!")
+    page.wait_for_function("__play.player.waited > 1")
+    page.evaluate("__play.player.waited = 3.9")
+    page.wait_for_function("document.querySelector('#talk .speech-copy > .visually-hidden').textContent.startsWith('Press Bark!')")
+    assert f"Or {'tap' if phone else 'click'} the ground" in mark_says.text_content()
+    assert bark.evaluate("button => button === document.activeElement")
+    ring_spot()
+
+    # The walk down to Ownthread is Tsuki's own, so the visitor still hasn't learned to steer her.
+    page.keyboard.press("b")
+    page.wait_for_function("__play.active?.id === 'ownthread' && !__play.target", timeout=20000)
+    assert not page.evaluate("__play.actor.hero.parent.getObjectByName('walk-tip').visible")
+    # Tapping Mark's card gets nowhere, so she speaks up without waiting for him to finish.
+    title.click()
+    page.wait_for_function(wait_for_thought, arg=("Tap" if phone else "Click") + " the ground! I’ll race you there!")
+    assert title.inner_text() == "Ownthread"
+    page.wait_for_timeout(500)
+    spot = ring_spot()
+    if phone:
+        page.touchscreen.tap(spot["left"], spot["top"])
+    else:
+        page.mouse.click(spot["left"], spot["top"])
+    # The ring floats a little above the paving, so a tap at its center lands just behind it.
+    page.wait_for_function("({x, z}) => __play.target && Math.hypot(__play.target.x - x, __play.target.z - z) < .5", arg=spot)
+    page.wait_for_function("!__play.target && !__play.actor.hero.parent.getObjectByName('walk-tip').visible")
+    # She walks where she's told now, so the next quiet spell is about looking around.
+    page.wait_for_function("__play.player.waited > 0", timeout=30000)
+    page.evaluate("__play.player.waited = 8.9")
+    page.wait_for_function(wait_for_thought, arg="Drag to look around! I smell projects!" if phone else "Right-drag to look! I smell projects!")
+    page.wait_for_function("document.querySelector('#tsuki-thought').hidden", timeout=8000)
+    page.evaluate("__play.player.waited = 99")
+    page.wait_for_timeout(300)
+    assert page.locator("#tsuki-thought").is_hidden()
+
+    # The ? button brings Mark back, without the gate's Bark! button, and sends him away again.
+    ask = page.get_by_role("button", name="Help", exact=True)
+    ask.click()
+    assert "the ground" in mark_says.text_content() and "my projects" in mark_says.text_content()
+    assert not bark.is_visible()
+    ask.click()
+    assert title.inner_text() == "Ownthread"
+    # Arriving somewhere doesn't cut him off. The project's card follows.
+    page.evaluate("Object.assign(__play.player, {x: 0, z: 21, vx: 0, vz: 0})")
+    page.wait_for_function("!__play.active")
+    page.keyboard.press("h")
+    page.locator('.mark[data-id="ownthread"]').focus()
+    page.wait_for_function("__play.active?.id === 'ownthread'", timeout=20000)
+    assert page.locator("#talk.welcome").is_visible() and "the ground" in mark_says.text_content()
+    page.wait_for_function("document.querySelector('#talk h2')?.textContent === 'Ownthread'", timeout=20000)
+    # A direct link starts awake, so there is no Bark! to press.
+    page.goto((ROOT / "index.html").as_uri() + "?awake#mill-bridge")
+    page.wait_for_function("window.__play?.actor && __play.player.waited > 0", timeout=20000)
+    page.evaluate("__play.player.waited = 3.9")
+    page.wait_for_function(wait_for_thought, arg=("Tap" if phone else "Click") + " the ground! I’ll race you there!")
     assert not errors, errors
 
 
@@ -2903,6 +3004,8 @@ if __name__ == "__main__":
                 check_welcome(browser, motion)
             with launch() as browser:
                 check_wake(browser, motion)
+            with launch() as browser:
+                check_help(browser, motion)
             with launch() as browser:
                 check_trails(browser, motion)
         with launch() as browser:

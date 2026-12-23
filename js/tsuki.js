@@ -1219,6 +1219,7 @@ Promise.resolve().then(async () => {
       return mesh;
     }
     const hoverRing = ring('walk-hover', '#ffffff');
+    const tipRing = ring('walk-tip', '#ffe169');
     const destination = ring('walk-destination', '#ffbf63');
     const up = new T.Vector3(0, 1, 0);
     const normal = new T.Vector3();
@@ -1244,7 +1245,12 @@ Promise.resolve().then(async () => {
     }
     return {
       clear() {
-        hoverRing.visible = destination.visible = false;
+        hoverRing.visible = destination.visible = tipRing.visible = false;
+      },
+      // Marks a spot worth tapping until Tsuki sets off.
+      suggest(point) {
+        if (point) place(tipRing, point);
+        else tipRing.visible = false;
       },
       hover(point) {
         if (point) place(hoverRing, point);
@@ -1260,6 +1266,7 @@ Promise.resolve().then(async () => {
         remaining = duration;
       },
       update(dt) {
+        if (tipRing.visible && !reducedMotion) tipRing.scale.setScalar(1.25 + .2 * Math.sin(clock * 4));
         if (!destination.visible) return;
         remaining = Math.max(0, remaining - dt);
         destination.visible = remaining > 0;
@@ -2538,7 +2545,7 @@ Promise.resolve().then(async () => {
     tsukiland: 'I can see my house!',
     blog: 'Mark’s workshop notes!',
   };
-  const startPose = { x: startSpot.x, z: startSpot.z, y: height(startSpot.x, startSpot.z), vx: 0, vz: 0, vy: 0, grounded: true, heading: entrance.heading + Math.PI - .31, step: 0, land: 0, speed: 0, idle: 0, quiet: 0, sit: 0, climb: null };
+  const startPose = { x: startSpot.x, z: startSpot.z, y: height(startSpot.x, startSpot.z), vx: 0, vz: 0, vy: 0, grounded: true, heading: entrance.heading + Math.PI - .31, step: 0, land: 0, speed: 0, idle: 0, quiet: 0, waited: 0, sit: 0, climb: null };
   const player = {...startPose};
   const cam = { yaw: entrance.heading, hold: 0, face: null, lift: 0, dist: 9, look: 1.5 };
   const keys = new Set();
@@ -2762,6 +2769,7 @@ Promise.resolve().then(async () => {
   const speechTime = () => clock * 1000;
   const dialogueHoldMs = 2200;
   let typing = null, holdUntil = Infinity;
+  let helping = false; // Mark is explaining how to get around
   const find = $('#find');
   const announcement = $('#town-announcement');
   function leaveGate() {
@@ -2824,15 +2832,17 @@ Promise.resolve().then(async () => {
     thoughtUntil = 0;
     if (thoughtEl) thoughtEl.hidden = true;
   }
-  function showTalk(mark) {
+  const GREETING = [
+    'Morning! I’m Mark.',
+    'I built this town for my projects.',
+    'Tsuki is here to guide you and look for snackies!',
+  ];
+  // Without a project, Mark is greeting the visitor or explaining how to get around.
+  function showTalk(mark, words = GREETING) {
     const mouth = el('span', {class: 'mark-mouth'});
     const badge = el('div', {class: 'speaker mark-portrait', 'aria-hidden': 'true'}, [mouth]);
     const line = el('span', {class: 'spoken'});
-    const cues = mark ? [mark.blurb] : [
-      'Morning! I’m Mark.',
-      'I built this town for my projects.',
-      'Tsuki is here to guide you and look for snackies!',
-    ];
+    const cues = mark ? [mark.blurb] : words;
     const text = cues.join(' ');
     const copy = el('div', {class: 'speech-copy'});
     if (mark) {
@@ -2851,14 +2861,21 @@ Promise.resolve().then(async () => {
     copy.append(el('p', {class: 'visually-hidden', text}),
       el('p', {class: 'talk-text', 'aria-hidden': 'true'}, [measure, line]));
     if (mark) copy.append(landmarkBody(mark));
-    talk.replaceChildren(el('article', {class: 'speech'}, [badge, copy]));
-    if (!mark) {
-      talk.firstChild.append(tourCta);
+    if (!mark && talk.classList.contains('welcome')) {
+      // He goes on in the same card, so the Bark button keeps its focus.
+      talk.querySelector('.speaker').replaceWith(badge);
+      talk.querySelector('.speech-copy').replaceWith(copy);
+    } else {
+      talk.replaceChildren(el('article', {class: 'speech'}, [badge, copy]));
+    }
+    if (!mark && atSunrise()) {
+      if (tourCta.parentNode !== talk.firstChild) talk.firstChild.append(tourCta);
       tourCta.hidden = false;
     }
+    helping = false;
     talk.classList.remove('talk-leaving');
     talk.classList.toggle('welcome', !mark);
-    talk.setAttribute('aria-label', mark ? 'Project dialogue' : 'Welcome from Mark');
+    talk.setAttribute('aria-label', mark ? 'Project dialogue' : words === GREETING ? 'Welcome from Mark' : 'Help from Mark');
     talk.scrollTop = 0;
     talk.hidden = false;
     panelTopDirty = true;
@@ -2875,6 +2892,7 @@ Promise.resolve().then(async () => {
     }
   }
   function hideTalk() {
+    helping = false;
     talk.hidden = true;
     panelTopDirty = true;
     talk.classList.remove('welcome', 'talk-leaving');
@@ -2977,6 +2995,8 @@ Promise.resolve().then(async () => {
     }
   }
   function setActive(mark, requested = false) {
+    // Arriving somewhere doesn't cut off an explanation. Jumping there does.
+    if (helping && !routing) requested = false;
     if (mark === active) {
       if (mark && requested && talk.classList.contains('welcome')) showTalk(mark);
       return;
@@ -3313,6 +3333,96 @@ Promise.resolve().then(async () => {
     });
   }
 
+  // ---------- a little help ----------
+
+  // Nobody gets instructions by default. A visitor who goes quiet before working out how to
+  // walk hears them once, from Mark at the gate and from Tsuki in town. The ? button and the
+  // H key bring Mark back at any time.
+  let steered = false; // the visitor has sent Tsuki somewhere, or jumped there
+  let puzzled = false; // a tap that does nothing is a surer sign than waiting
+  let explained = false;
+  let tip = 0;
+  const helpButton = $('#help-open');
+  const atSunrise = () => greeting && wakeTime < 0;
+  const touch = window.matchMedia('(hover: none) and (pointer: coarse)');
+  const TIPS = [
+    {learned: () => steered,
+      tap: 'Tap the ground! I’ll race you there!', click: 'Click the ground! I’ll race you there!'},
+    {learned: () => marks.filter(mark => mark.seen).length > 1,
+      tap: 'Drag to look around! I smell projects!', click: 'Right-drag to look! I smell projects!'},
+  ];
+  // The ground and her thoughts are both hidden from screen readers.
+  const SPOKEN_TIP = 'Each project is a button. Choose one and Tsuki walks there.';
+  function seemLost() {
+    puzzled = true;
+    tip = 0;
+  }
+  function explain() {
+    if (atSunrise()) {
+      explained = true;
+      showTalk(null, ['Press Bark! and Tsuki will lead you to a project.',
+        `Or ${touch.matches ? 'tap' : 'click'} the ground, and she’ll trot to that spot.`]);
+    } else {
+      tip = TIPS.length;
+      showTalk(null, touch.matches
+        ? ['Tap the ground and Tsuki will trot to that spot.', 'Drag to look for my projects. Each shop is one!']
+        : ['Click the ground or use the arrow keys to walk Tsuki.', 'Right-drag to look for my projects. Each shop is one!']);
+    }
+    helping = true;
+    announcement.textContent += ' ' + SPOKEN_TIP;
+    walkFeedback.suggest(tapSpot());
+  }
+  function toggleHelp() {
+    if (!helping || atSunrise()) explain();
+    else if (active) showTalk(active);
+    else hideTalk();
+  }
+  helpButton.addEventListener('click', event => {
+    toggleHelp();
+    if (event.detail) helpButton.blur();
+  });
+  // Open ground beside Tsuki, in plain view, where a tap really does send her.
+  function tapSpot() {
+    const fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), size = canvas.getBoundingClientRect();
+    for (const [ahead, across] of [[1.2, -1.5], [1.2, 1.5], [1.2, -1.2], [1.2, 1.2], [3.6, -1.3], [3.6, 1.3]]) {
+      const spot = {x: player.x + fx * ahead - fz * across, z: player.z + fz * ahead + fx * across};
+      if (walkingPath(player, spot).length !== 1) continue;
+      v.set(spot.x, height(spot.x, spot.z), spot.z).project(camera);
+      if (Math.abs(v.x) > .65) continue;
+      const x = size.left + (v.x + 1) / 2 * size.width, y = size.top + (1 - v.y) / 2 * size.height;
+      if (document.elementFromPoint(x, y) !== canvas || aimsAtTsuki({x, y})) continue;
+      aimRay(x, y);
+      if (aimsAtBall() || pickActiveExhibit()) continue;
+      const {point} = pickStreet(null);
+      if (point && Math.hypot(point.x - spot.x, point.z - spot.z) < .3) return point;
+    }
+    return null;
+  }
+  function updateTips(dt) {
+    if (target || player.speed > .45) walkFeedback.suggest(null);
+    while (TIPS[tip]?.learned()) tip++;
+    if (atSunrise() ? explained : !TIPS[tip]) {
+      puzzled = false;
+      return;
+    }
+    const speaking = !talk.hidden && speechTime() < holdUntil;
+    // Let the view settle, so the ring stays where it first shows.
+    const quiet = !press && cam.face === null && clock >= pet.until && (atSunrise() ? !target && !speaking
+      : canRest() && !helping && clock >= thoughtUntil && (puzzled || !speaking));
+    player.waited = quiet ? player.waited + dt : 0;
+    // Someone who already walks may only be taking in the view.
+    if (player.waited < (puzzled ? .3 : steered ? 9 : 4)) return;
+    player.waited = 0;
+    puzzled = false;
+    if (atSunrise()) {
+      explain();
+      return;
+    }
+    showThought(TIPS[tip++][touch.matches ? 'tap' : 'click'], 5);
+    announcement.textContent = SPOKEN_TIP;
+    if (!steered) walkFeedback.suggest(tapSpot());
+  }
+
   function update(dt) {
     updateWake(dt);
     updateBall(dt);
@@ -3387,6 +3497,7 @@ Promise.resolve().then(async () => {
         az = dz / dist;
       }
     }
+    if (byHand || (target && !target.tour)) steered = true;
     if (!moved && (ax || az)) {
       moved = true;
       stage.classList.add('has-moved');
@@ -3647,6 +3758,7 @@ Promise.resolve().then(async () => {
       find.hidden = true;
     }
     updateSpeech();
+    updateTips(dt);
 
     // Drift toward the walk direction unless the player is looking around.
     cam.hold = Math.max(0, cam.hold - dt);
@@ -4231,6 +4343,8 @@ Promise.resolve().then(async () => {
     } else if (key === 't' && !event.repeat && !inField) {
       const next = MOOD_ORDER[(MOOD_ORDER.indexOf(moodState.target) + 1) % MOOD_ORDER.length];
       setMood(next, false);
+    } else if ((key === 'h' || key === '?') && !event.repeat && !inField) {
+      toggleHelp();
     } else if (key === 'm' && !event.repeat && !inField) {
       Sound?.toggleMute();
       syncSoundButton();
@@ -4536,7 +4650,13 @@ Promise.resolve().then(async () => {
       focusOnArrive = null;
       if (isMouse && target) walkFeedback.confirm(point, gallop);
       if (!dragged && Math.hypot(point.x - player.x, point.z - player.z) > 2.5) scheduleSoundUnlock(450);
+    } else {
+      seemLost();
     }
+  });
+  // Tapping a project card doesn't move Mark along.
+  talk.addEventListener('click', event => {
+    if (!event.target.closest('a, button, summary')) seemLost();
   });
   stage.addEventListener('pointerleave', () => { mouse = null; });
   function cancelPress(event) {
@@ -4556,6 +4676,8 @@ Promise.resolve().then(async () => {
     const from = marks.find((mark) => '#' + mark.id.toLowerCase() === hash) || (initial && !location.hash ? previewStart : null);
     const mill = hash === '#mill-bridge';
     if (guide.open) guide.close();
+    if (!initial) steered = true;
+    walkFeedback.suggest(null);
     greeting = !from && !mill;
     wakeTime = greeting ? -1 : Infinity;
     if (moodState.target === 'morning') {
@@ -4655,11 +4777,12 @@ Promise.resolve().then(async () => {
   $('#guide-open').hidden = $('.controls').hidden = $('.hud-found').hidden = $('.bark-fab').hidden = false;
   if (moodButton) moodButton.hidden = false;
   if (soundButton) soundButton.hidden = false;
+  helpButton.hidden = false;
   begin();
   window.__play = state; // for driving the page from tests
 }).catch(error => {
   console.error("Could not draw Tsuki's town", error);
-  for (const selector of ['#loading', '.controls', '.hud-found', '#scene', '#world', '#tour-cta', '#sound-toggle', '#tsuki-thought']) {
+  for (const selector of ['#loading', '.controls', '.hud-found', '#scene', '#world', '#tour-cta', '#help-open', '#sound-toggle', '#tsuki-thought']) {
     const node = document.querySelector(selector);
     if (node) node.hidden = true;
   }
