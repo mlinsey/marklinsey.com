@@ -2552,7 +2552,7 @@ Promise.resolve().then(async () => {
   let mobileDprCap = 1.5;
   const state = {
     player, cam, camera, actor: null, marks, cameos, preview: marks.filter(m => m.hidden).map(m => m.id), facts: FACTS, found, active: null, target: null,
-    solids, height, terrain, rocks, trample: window.TsukiGarden.trampleState,
+    solids, height, terrain, rocks,
     setMood, isMobile, showThought, interactExhibit: interactActiveExhibit, sound: Sound,
   };
   Object.defineProperty(state, 'mood', { get: () => moodState.target, enumerable: true });

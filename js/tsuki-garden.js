@@ -115,25 +115,6 @@ window.TsukiGarden = (() => {
     updateTrampleBounds(player.y);
   }
 
-  function trampleState() {
-    let activeStamps = 0, maxStrength = 0;
-    const stamps = [];
-    for (let i = 0; i < MAX_STAMPS; i++) {
-      const s = tramplePos[i];
-      if (s.w > 0.01) {
-        activeStamps++;
-        if (s.w > maxStrength) maxStrength = s.w;
-        stamps.push({ x: s.x, y: s.y, z: s.z, strength: s.w, radius: trampleFlow[i].z });
-      }
-    }
-    return {
-      activeStamps,
-      maxStrength,
-      body: { x: trampleBody.x, y: trampleBody.y, z: trampleBody.z, radius: trampleBody.w },
-      stamps,
-    };
-  }
-
   function plantGeometry(flowers) {
     const positions = [];
     const colors = [];
@@ -1660,5 +1641,5 @@ window.TsukiGarden = (() => {
     };
   }
 
-  return { plantGeometry, plantMaterial, bindFoliageTrample, plantPatches, cullFoliage, crown, borders, paperLantern, festival, drift, meadowStalks, fireflies, trample, trampleBurst, trampleState };
+  return { plantGeometry, plantMaterial, bindFoliageTrample, plantPatches, cullFoliage, crown, borders, paperLantern, festival, drift, meadowStalks, fireflies, trample, trampleBurst };
 })();
