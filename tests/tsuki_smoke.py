@@ -1654,7 +1654,7 @@ def check_pelican(browser, motion):
                 const v = new THREE.Vector3(x, __play.height(x, z), z).project(__play.camera);
                 return [(1+v.x)*innerWidth/2, (1-v.y)*innerHeight/2];
             }""", goal))
-            assert page.evaluate("({x, z}) => __play.target && Math.hypot(__play.target.x - x, __play.target.z - z) < .1", goal), heading
+            page.wait_for_function("({x, z}) => __play.target && Math.hypot(__play.target.x - x, __play.target.z - z) < .1", arg=goal, timeout=5000)
             page.wait_for_function("!__play.target", timeout=8000)
             miss = page.evaluate("({x, z}) => Math.hypot(__play.player.x - x, __play.player.z - z)", goal)
             assert miss < .4, (heading, miss)
@@ -1947,7 +1947,8 @@ def check_petting(browser, motion, phone):
     # Petting her on the way there stops her, and steering ends the petting.
     corner = {"x": 7, "y": 70}
     shop.tap(position=corner) if phone else shop.click(position=corner)
-    page.wait_for_function("!__play.petted && __play.target?.landmarkId === 'ownthread' && __play.player.speed > 1")
+    # Reach for her once the gate's pennants no longer hang in front of her.
+    page.wait_for_function("!__play.petted && __play.target?.landmarkId === 'ownthread' && __play.player.speed > 1 && __play.player.x > -4.5")
     press(*page.evaluate("chest()"))
     page.wait_for_function(f"!__play.target && {blissful}")
     assert page.evaluate("__play.player.speed < .05 && !__play.active")
@@ -2009,12 +2010,16 @@ def check_petting(browser, motion, phone):
             break
     assert page.evaluate("aloft && !__play.petted && !__play.target")
 
-    # A boulder in front of her takes the click.
-    page.evaluate("stand(-86.5, 30.4)")
+    # A boulder in front of her paws takes the click.
+    page.evaluate("""() => {
+        window.boulder = __play.rocks.formations.find(f => f.id === 'north-west-boulder');
+        stand(boulder.x, boulder.z - 2.3);
+    }""")
     page.wait_for_function(settled)
-    press(*page.evaluate("chest()"))
-    page.wait_for_function("__play.target?.z > 31")
+    press(*page.evaluate("bone('forepawL')"))
+    page.wait_for_function("__play.target?.z > boulder.z - 2")
     assert not page.evaluate("__play.petted")
+    page.wait_for_function("!__play.target")
 
     # A drag that starts on her still turns the camera.
     page.evaluate("stand(-6, 40)")
