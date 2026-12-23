@@ -404,14 +404,12 @@ def check_wake(browser, motion):
             if (distant) replies++;
             bark(distant);
         };
-        window.shut = [...prop('Village shutters').instanceMatrix.array];
         window.awake = () => !prop('Gate pigeons').visible && !prop('Gate cat').visible &&
-            prop('Fresh bread').visible && prop('StripedCanvas').scale.y === 1 &&
-            prop('Chimney smoke').visible && prop('Village shutters').instanceMatrix.array.some((n,i)=>n!==shut[i]);
+            prop('Fresh bread').visible && prop('StripedCanvas').scale.y === 1;
     }""")
     assert page.evaluate("""prop('Gate cat').visible && prop('Gate pigeons').visible &&
-        prop('Cascade wheel').rotation.z === 0 &&
-        !prop('Fresh bread').visible && !prop('StripedCanvas').visible && !prop('Chimney smoke').visible""")
+        prop('Mill wheel').rotation.z === 0 &&
+        !prop('Fresh bread').visible && !prop('StripedCanvas').visible""")
     if mobile:
         button.tap()
         page.wait_for_function("awake() && __play.target?.tour", timeout=2000)
@@ -426,12 +424,6 @@ def check_wake(browser, motion):
         page.wait_for_function("barked")
         page.wait_for_function("!prop('Gate cat').visible && !prop('Fresh bread').visible")
         page.wait_for_function("__play.cam.rise > .8 && __play.player.y > 2")
-        page.wait_for_function("""() => {
-            const wheel = prop('Cascade wheel');
-            const p = wheel.getWorldPosition(new THREE.Vector3()).project(__play.camera);
-            return Math.abs(p.x) < .9 && Math.abs(p.y) < .9 && Math.abs(p.z) < 1 &&
-                wheel.rotation.z !== 0 && __play.cam.rise > .8;
-        }""")
         page.wait_for_function("awake() && prop('Mill wheel').rotation.z !== 0")
     page.wait_for_function("replies === 1")
     page.wait_for_function("__play.active?.id === 'ownthread' && !__play.target")

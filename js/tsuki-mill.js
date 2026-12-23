@@ -1,5 +1,5 @@
 // The west bank mill. In this frame +z faces the river, -x is downstream.
-window.buildMill = function buildMill(scene, reducedMotion, sluice) {
+window.buildMill = function buildMill(scene, reducedMotion) {
   'use strict';
   const {T, G, B, C, R, still, add, mat, glow, skin, solids, anim, batchScenery, door, win, prism, roof} = window.Kit;
   const place = window.TownModels.place;
@@ -168,19 +168,6 @@ window.buildMill = function buildMill(scene, reducedMotion, sluice) {
   for (const s of sides) B(mill, oak, .25, 3, .26, s * .72, .36, 6.16).rotation.z = s * .54;
   batchScenery(mill);
 
-  // A second wheel catches the cascade in the view through the gate.
-  // Reuse the batched paddles and share the same accelerating clock.
-  const cascadeWheel = wheel.clone();
-  cascadeWheel.position.set(0,0,0);
-  cascadeWheel.name = 'Cascade wheel';
-  sluice.add(cascadeWheel);
-  for (const side of sides) {
-    B(sluice, beam, .43, 3.14, .42, 0, -1.55, side*1.17);
-    B(sluice, '#576462', .81, .66, .4, 0, 0, side*1.17);
-    for (const s of sides)
-      B(sluice, oak, .28, 3.45, .32, s*.81, -1.56, side*1.17).rotation.z = s*.49;
-  }
-  batchScenery(sluice);
   if (reducedMotion) return;
   // Drops ride up the downstream side, fall back to the surface, and vanish.
   const foam = new T.InstancedMesh(new T.IcosahedronGeometry(1), glow('#e7fffa'), 28);
@@ -196,7 +183,7 @@ window.buildMill = function buildMill(scene, reducedMotion, sluice) {
     // Run the paddles and the lifted water on the same accelerating clock.
     wheelTime = speed ? wheelTime + speed * dt : 0;
     const t = wheelTime;
-    cascadeWheel.rotation.z = wheel.rotation.z = -.42 * t;
+    wheel.rotation.z = -.42 * t;
     if (!speed) return;
     for (let i = 0; i < foam.count; i++) {
       const u = (1.6 * t + i * .618) % 1;

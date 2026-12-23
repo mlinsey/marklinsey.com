@@ -894,9 +894,6 @@ Promise.resolve().then(async () => {
     return g > r ? g : r;
   };
   const bridge = brook.build(streets);
-  // Reserve the village foundations before scattering climbable rocks.
-  const village = window.TsukiVillage(streets, terrain,
-    (x,z) => toPath(x,z) < 3 || marks.some(m => plots.contains(m,x,z,2.6)));
   rocks = window.TsukiRocks.build(scene, terrain, {
     marks, plots, toPath, brook, townEdge, edge, solids,
     POND, WORK, OLD, entrance, startPose: startSpot, FACTS, windmillZ,
@@ -1710,7 +1707,7 @@ Promise.resolve().then(async () => {
     solids.push({ x: -2, z: windmillZ, r: 2.1, tall: true });
   }
 
-  const wakeMill = window.buildMill(streets, reducedMotion, village.sluice);
+  const wakeMill = window.buildMill(streets, reducedMotion);
   const wakeBakery = window.TsukiBakery(streets, height, 6.55, 12.35, -.58);
   const cameos = {};
   if (window.TsukiCameos) {
@@ -2777,7 +2774,7 @@ Promise.resolve().then(async () => {
     hideThought();
     mouse = null;
     walkFeedback.clear();
-    announcement.textContent = 'Tsuki barks! Birds scatter, shutters open and the shops wake up.';
+    announcement.textContent = 'Tsuki barks! Birds scatter and the shops wake up.';
     const first = approachYard;
     if (first) {
       goTo(first, false);
@@ -4076,7 +4073,6 @@ Promise.resolve().then(async () => {
     if (fireflies && typeof fireflies.update === 'function') fireflies.update(clock, ATMO.uDusk.value, reducedMotion);
     if (window.Town && typeof window.Town.update === 'function') window.Town.update(animTime, dt);
     wakeWildlife(wakePose);
-    village.update(wakePose, animTime);
     wakeBakery(wakePose);
     updateCameos(dt);
     swimDucks(dt);
