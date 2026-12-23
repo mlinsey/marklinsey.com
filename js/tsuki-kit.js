@@ -425,8 +425,8 @@ window.Kit = (() => {
   // the visitor's camera. Ordered Bayer screen-door coverage keeps depth and shadows intact.
   const sightTarget = new T.Vector3();
   function cutaway(material) {
-    if (material.userData.cutaway) return material;
-    material.userData.cutaway = true;
+    if (material.userData.cutaway === material.uuid) return material;
+    material.userData.cutaway = material.uuid; // A clone copies this but not the shader, so it is treated again.
     return composeShader(material, 'cutaway', shader => {
       shader.uniforms.dog = {value:sightTarget};
       shader.vertexShader = 'varying vec3 sight;\n' + shader.vertexShader.replace(
