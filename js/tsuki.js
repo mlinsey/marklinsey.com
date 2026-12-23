@@ -2228,7 +2228,8 @@ Promise.resolve().then(async () => {
     context.fillStyle = ink;
     context.fillRect(0, 0, 64, 64);
     const shadow = new T.Mesh(new T.PlaneGeometry(1.35, 1.82), new T.MeshBasicMaterial({
-      map: K.pixelTexture(stamp), transparent: true, depthWrite: false,
+      // Lie on the paving, not across her toes: the offset wins against the stones.
+      map: K.pixelTexture(stamp), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -60,
     }));
     shadow.rotation.x = -Math.PI / 2;
     shadow.renderOrder = 3;
@@ -2241,6 +2242,7 @@ Promise.resolve().then(async () => {
   {
     const bases = solids.filter(s => s.r >= .5 && s.r < 3);
     const shade = new T.InstancedMesh(contactShadow.geometry, contactShadow.material.clone(), bases.length);
+    shade.material.polygonOffset = false; // Only her own shadow needs lifting off the stones.
     shade.renderOrder = 2;
     const pad = new T.Object3D();
     const sUp = new T.Vector3(0, 1, 0), sN = new T.Vector3(), sFlat = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0));
@@ -2435,6 +2437,7 @@ Promise.resolve().then(async () => {
   let routing = false;
   let excitedUntil = 0;
   let perkAt = -Infinity;
+  const pet = {until: 0, x: 0, y: 0, turn: null, yaw: 0, lean: 0, pats: 0};
   let sniffCheckAt = -1;
   let activeSniff = null;
   let sniffWindowUntil = 0;
@@ -2522,6 +2525,7 @@ Promise.resolve().then(async () => {
     activeSniff = null;
     return null;
   }
+  const HEART = '♥\uFE0E'; // drawn as text, not as an emoji
   let thoughtUntil = 0;
   const thoughtCooldowns = new Map();
   const COURTYARD_THOUGHTS = {
@@ -2546,6 +2550,7 @@ Promise.resolve().then(async () => {
   };
   Object.defineProperty(state, 'mood', { get: () => moodState.target, enumerable: true });
   Object.defineProperty(state, 'mobileDprCap', { get: () => mobileDprCap, enumerable: true });
+  Object.defineProperty(state, 'petted', { get: () => clock < pet.until, enumerable: true });
   Object.defineProperty(state, 'carryingBall', { get: () => carryingBall, enumerable: true });
   Object.defineProperty(state, 'squeaking', { get: () => ballSqueakTime > 0, enumerable: true });
   let target = null;
@@ -2809,6 +2814,7 @@ Promise.resolve().then(async () => {
     }
     if (thoughtText) thoughtText.textContent = text;
     else thoughtEl.textContent = text;
+    thoughtEl.classList.toggle('is-heart', text === HEART);
     thoughtUntil = clock + duration;
     thoughtEl.hidden = false;
     if (cssW > 1 && cssH > 1) updateThought();
@@ -3184,6 +3190,49 @@ Promise.resolve().then(async () => {
   function isOnLaundry() {
     return canRest() && cameos.laundry?.contains(player.x, player.z);
   }
+  function isNapping() {
+    return isOnLaundry() || player.quiet >= 30;
+  }
+  // ---------- petting ----------
+
+  function canPet() {
+    return Boolean(actor) && !player.climb && !hasMoveInput();
+  }
+  // The P key has no hand to lean into, so she leans neither way.
+  function petTsuki({x, y} = {}) {
+    // A click on her in mid-air does nothing. It must not send her walking either.
+    if (!canPet() || !player.grounded) return;
+    barkTime = 0;
+    target = arrivalYaw = focusOnArrive = null;
+    const napping = isNapping();   // asleep, she only gets the heart
+    if (!napping) {
+      const pats = clock < pet.until ? pet.pats + 1 : 1, view = cam.face ?? cam.yaw;
+      // She is blissful for 4 s, then asks for more.
+      Object.assign(pet, {until: clock + 7.5, x, y, view, turn: null, yaw: 0, pats});
+      pet.lean = x === undefined ? 0 : clamp((x / cssW * 2 - 1 - v.copy(hero.position).project(camera).x) * camera.aspect * 5, -1, 1);
+      player.quiet = 0;
+      // Turn no further than a three-quarter view of her face, so the next pat needs no turn at all.
+      const visitor = view + Math.PI, off = angle(player.heading - visitor);
+      pet.yaw = clamp(off, -.45, .45);
+      if (Math.abs(off) > .5) pet.turn = visitor + pet.yaw;
+      // The right spot sets her near hind leg going.
+      if (pet.pats >= 7 && actor.triggerScratch(pet.yaw < 0 ? -1 : 1)) pet.pats = 0;
+    }
+    walkFeedback.clear();
+    showThought(HEART, 2.4);
+    for (const pop of thoughtEl.getAnimations()) pop.play();
+    const scratch = () => { Sound?.unlock(); Sound?.scratch(); };
+    // Starting the sound holds the page up for a moment, so show the heart first.
+    if (Sound?.isRunning()) scratch();
+    else setTimeout(scratch, 60);
+    announcement.textContent = `You pet Tsuki. ${napping ? 'She sleeps on' : 'She leans into your hand'}.`;
+  }
+  function turnToVisitor(dt) {
+    if (pet.turn === null) return;
+    actor.plantForDirection(pet.turn, player, dt, true);
+    if (reducedMotion) player.heading = pet.turn;
+    if (Math.abs(angle(pet.turn - player.heading)) < .001) pet.turn = null;
+  }
   function showCameoThought(cue) {
     if (!cue || !cue.thought) return false;
     if (cue.onlyIfIdle && clock < thoughtUntil) return false;
@@ -3277,6 +3326,9 @@ Promise.resolve().then(async () => {
     let pursuitSpeed = SPRINT_SPEED;
     const byHand = ix || iz;
     if (byHand || target || !player.grounded) arrivalYaw = null;
+    // Steering, a jump, a bark, somewhere to go or a warm bed ends the petting at once.
+    if (byHand || target || !player.grounded || player.climb || barkTime > 0 || isNapping()) pet.until = 0;
+    const petted = clock < pet.until;
     if (byHand) {
       cam.face = null;
       target = null;
@@ -3388,8 +3440,8 @@ Promise.resolve().then(async () => {
           top = Math.min(pace, Math.max(.8, player.speed) + (target.guided ? 18 : 15)*dt);
         }
       }
-      const planted = (ax || az) && actor?.plantForDirection(Math.atan2(ax, -az), player, dt);
-      if (planted) {
+      if (petted) turnToVisitor(dt);
+      if (petted || ((ax || az) && actor?.plantForDirection(Math.atan2(ax, -az), player, dt))) {
         player.vx = player.vz = 0;
       } else if (target && (ax || az)) {
         // Follow each clear segment precisely through narrow courtyard gates.
@@ -3442,6 +3494,7 @@ Promise.resolve().then(async () => {
         player.heading += angle(want - player.heading) * (1 - Math.exp(-10.5 * dt));
       }
       player.idle = player.speed > 0.3 || !player.grounded ? 0 : player.idle + dt;
+      if (petted) player.idle = Math.max(player.idle, 3.1); // She stays sitting when it wears off.
       player.sit += ((player.idle > 1.6 ? 1 : 0) - player.sit) * (1 - Math.exp(-8 * dt));
 
       // Check for climbable rock ledges or stone boundary curbs ahead of Tsuki's forepaws.
@@ -3566,7 +3619,8 @@ Promise.resolve().then(async () => {
     const nearest = active && visiting(active) && plots.contains(active, player.x, player.z, .18) ? active :
       marks.find(m => visiting(m) && plots.contains(m, player.x, player.z)) || null;
     setActive(nearest, !!nearest && target?.landmarkId === nearest.id);
-    noticeBall(byHand);
+    if (petted) ballGazeYaw = 0;
+    else noticeBall(byHand);
     player.quiet = canRest() ? player.quiet + dt : 0;
     barkTime = Math.max(0, barkTime - dt);
     ballSqueakTime = Math.max(0, ballSqueakTime - dt);
@@ -3600,7 +3654,7 @@ Promise.resolve().then(async () => {
     // camera or take a step for the visitor, even if they keep pressing up.
     const outward = !target && !active && townEdge(player.x + 5*fx, player.z + 5*fz) > 1;
     compass.classList.toggle('homeward', outward);
-    if (outward && suggested && !reducedMotion && !byHand && !press && player.grounded &&
+    if (outward && suggested && !petted && !reducedMotion && !byHand && !press && player.grounded &&
         ((player.idle > .8 && player.idle < 2.8) || actor?.current === 'turn')) {
       const bearing = Math.atan2(suggested.x - player.x, player.z - suggested.z);
       if (!actor?.plantForDirection(bearing, player, dt)) {
@@ -3629,18 +3683,21 @@ Promise.resolve().then(async () => {
     else normal.lerp(targetNormal, 1 - Math.exp(-18 * dt)).normalize();
     slope.setFromUnitVectors(up, normal);
   }
+  // Courtyard paving is drawn a little above the ground she stands on.
+  const shadeLift = (x, z) => marks.some(m => plots.contains(m, x, z)) ? .057 : .012;
   function pose(dt) {
     hero.position.set(player.x, player.y, player.z);
     const st = stanceAt(player.x, player.z, player.heading, player.y + 0.35);
     const lift = Math.max(0, player.y - st.y);
     floorTilt(st, player.heading, dt);
-    contactShadow.position.set(player.x, Math.max(st.hC, st.y) + 0.057, player.z);
+    contactShadow.position.set(player.x, Math.max(st.hC, st.y) + shadeLift(player.x, player.z), player.z);
     contactShadow.rotation.set(-Math.PI / 2, 0, player.heading);
     contactShadow.quaternion.premultiply(slope);
     contactShadow.scale.setScalar(1 + lift * 0.12);
     contactShadow.material.opacity = 1 / (1 + lift * 0.85);
     let gazeYaw = ballGazeYaw;
-    const watchingPond = !target && !active && player.idle > .55 && player.grounded && atPond();
+    const petted = clock < pet.until;
+    const watchingPond = !petted && !target && !active && player.idle > .55 && player.grounded && atPond();
     if (watchingPond && !wasWatchingPond) {
       showThought('Quack! Hello ducks!', 2.6, 'pond', 12);
     }
@@ -3677,13 +3734,14 @@ Promise.resolve().then(async () => {
       : smooth(0, .22, elapsed) * (1 - smooth(2.35, 2.8, elapsed));
     if (actor) actor.pose(player, dt, {
       earPerk,
-      gazeYaw: greeting ? -.31 : gazeYaw, greeting, butterfly, normal, climb: player.climb,
+      gazeYaw: greeting && !petted ? -.31 : gazeYaw, greeting: greeting && !petted, butterfly, normal, climb: player.climb,
       listening: greeting ? smooth(.68, .94, wakeTime) * (1 - smooth(1.15, 1.45, wakeTime)) : 0,
       watching: watchingPond || Math.abs(ballGazeYaw) > 0.05,
       curious: !!(active && !greeting),
       excited: excitedUntil > clock,
       sniff,
-      napping: isOnLaundry() || player.quiet >= 30,
+      napping: isNapping(),
+      petting: petted ? {...pet, left: pet.until - clock} : null,
       carryingBall,
       squeak: reducedMotion ? 0 : squeakPulse,
       onSniff: () => Sound?.sniff(),
@@ -3709,7 +3767,7 @@ Promise.resolve().then(async () => {
         joint.getWorldPosition(pad.position);
         const ground = supportHeight(pad.position.x, pad.position.z, player.y + 0.35);
         pad.material.opacity = 1 - smooth(.06, .22, pad.position.y - ground);
-        pad.position.y = ground + .056;
+        pad.position.y = ground + shadeLift(pad.position.x, pad.position.z);
         pad.quaternion.copy(contactShadow.quaternion);
       }
       return;
@@ -3764,6 +3822,7 @@ Promise.resolve().then(async () => {
     let dist = T.MathUtils.lerp(portrait ? 6.8 : 5.4, portrait ? 3.9 : 3.38, portraitMix);
     const settle = greeting && !reducedMotion ? (1 - smooth(0, 0.85, clock - arrival)) ** 2 : 0;
     dist += 0.42 * settle;
+    if (clock < pet.until && !greeting && !reducedMotion) dist *= .75;
     for (const s of solids) {
       if (!s.tall) continue;
       const along = -((s.x - hero.position.x) * fx + (s.z - hero.position.z) * fz);
@@ -3842,7 +3901,7 @@ Promise.resolve().then(async () => {
       return;
     }
     v.copy(hero.position);
-    v.y += 1.38;
+    v.y += 1.46 - .5 * (actor?.behavior.napping || 0);
     v.project(camera);
     if (v.z > 1 || v.z < -1) {
       if (!thoughtEl.hidden) thoughtEl.hidden = true;
@@ -4117,6 +4176,7 @@ Promise.resolve().then(async () => {
     if (guide.open || event.metaKey || event.ctrlKey || event.altKey) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     const onControl = event.target.closest && event.target.closest('a, button, summary');
+    const inField = event.target.closest && event.target.closest('input, textarea, select, [contenteditable]');
     if (MOVE_KEYS.includes(key)) {
       keys.add(key);
       if (key.startsWith('Arrow')) event.preventDefault();
@@ -4136,10 +4196,12 @@ Promise.resolve().then(async () => {
       cam.hold = 2;
     } else if (key === 'b') {
       if (!event.repeat) bark();
-    } else if (key === 't' && !event.repeat && !(event.target.closest && event.target.closest('input, textarea, select, [contenteditable]'))) {
+    } else if (key === 'p' && !event.repeat && !inField) {
+      petTsuki();
+    } else if (key === 't' && !event.repeat && !inField) {
       const next = MOOD_ORDER[(MOOD_ORDER.indexOf(moodState.target) + 1) % MOOD_ORDER.length];
       setMood(next, false);
-    } else if (key === 'm' && !event.repeat && !(event.target.closest && event.target.closest('input, textarea, select, [contenteditable]'))) {
+    } else if (key === 'm' && !event.repeat && !inField) {
       Sound?.toggleMute();
       syncSoundButton();
     } else if (key === 'Enter' && active && !onControl) {
@@ -4211,6 +4273,42 @@ Promise.resolve().then(async () => {
     const t = eye.z / dog.z;
     return gap < 1.66 && Math.hypot(eye.x - dog.x*t, eye.y - dog.y*t) > 1.045;
   }
+  // The nearest solid part of the town that is closer than a given depth. A painted board
+  // can hide Tsuki, but clicks on the ground still pass its clear corners.
+  function hitStreet(depth, except, boards = false) {
+    let nearest = null;
+    const hits = [];
+    streets.traverseVisible(mesh => {
+      if (!mesh.isMesh || mesh.isInstancedMesh || mesh === except) return;
+      if (mesh.material.transparent && !(boards && mesh.material.alphaTest)) return;
+      hits.length = 0;
+      mesh.raycast(ray, hits);
+      for (const h of hits) if (h.distance < (nearest?.distance ?? depth) && visibleHit(h)) nearest = h;
+    });
+    return nearest;
+  }
+  // She can be petted where she shows. Anything in front of her comes first. So does the ball in
+  // her mouth, until she is petted: she may have turned it under the hand.
+  function aimsAtTsuki({x, y}) {
+    aimRay(x, y);
+    const petted = clock < pet.until, overBall = aimsAtBall();
+    if (!canPet() || (overBall && carryingBall && !petted)) return false;
+    // Turning and sitting can take her out from under a hand that stays where it was.
+    const looksAway = Math.abs(angle((cam.face ?? cam.yaw) - pet.view)) > .05;
+    if (petted && !looksAway && Math.hypot(x - pet.x, y - pet.y) < 12) return true;
+    const toBall = overBall ? camera.position.distanceTo(ball.position) : Infinity;
+    const depth = Math.min(actor.touchedBy(ray.ray), carryingBall ? toBall : Infinity);
+    if (depth === Infinity || toBall < depth) return false;
+    ray.far = depth;
+    const hidden = pickActiveExhibit() || hitStreet(depth, null, true) || rocks.pick(ray);
+    ray.far = Infinity;
+    return !hidden;
+  }
+  // A project's name covers her only while it shows.
+  function overLabel(node) {
+    const label = node.closest('.mark-name');
+    return Boolean(label) && Number(getComputedStyle(label).opacity) > 0;
+  }
   // The hover ring, a click and a tap all use the same frontmost surface.
   // A click on the fountain should go to its bank, even when there's a
   // sign or a piece of distant ground directly behind the heron.
@@ -4227,19 +4325,11 @@ Promise.resolve().then(async () => {
     const depth = point ? camera.position.distanceTo(point) : Infinity;
     let sign = hit && hit.distance < depth ? hit.object : null;
     // Leave a small allowance for the painted paving on top of the terrain.
-    let nearest = sign ? hit.distance - .01 : depth - .35;
-    const hits = [];
-    streets.traverseVisible(mesh => {
-      if (!mesh.isMesh || mesh.isInstancedMesh || mesh.material.transparent || mesh === sign) return;
-      hits.length = 0;
-      mesh.raycast(ray, hits);
-      for (const h of hits) {
-        if (h.distance >= nearest || !visibleHit(h)) continue;
-        nearest = h.distance;
-        point = h.point;
-        sign = null;
-      }
-    });
+    const wall = hitStreet(sign ? hit.distance - .01 : depth - .35, sign);
+    if (wall) {
+      point = wall.point;
+      sign = null;
+    }
     if (sign) {
       while (!sign.userData.project && !sign.userData.place) sign = sign.parent;
       return {sign};
@@ -4265,17 +4355,18 @@ Promise.resolve().then(async () => {
   let hoveredSign = null;
   function updateWalkHover() {
     if (!mouse && !hoveredSign && !stage.classList.contains('over-exhibit') && !canvas.classList.contains('can-select')) return;
-    let point = null, sign = null, ball = false, overExhibit = null;
+    let point = null, sign = null, ball = false, dog = false, overExhibit = null;
     // Camera motion can bring a roof, a control or a different patch of ground under a stationary mouse.
     const under = mouse && !press?.orbit && document.elementFromPoint(mouse.x, mouse.y);
     const roof = under && under.closest('.mark');
     if (under === canvas || roof) {
       aimRay(mouse.x, mouse.y);
-      ball = !press?.dragged && aimsAtBall();
-      if (!ball && !press?.dragged && (under === canvas || roof === active?.button)) {
+      dog = !press?.dragged && !overLabel(under) && aimsAtTsuki(mouse);
+      ball = !dog && !press?.dragged && aimsAtBall();
+      if (!dog && !ball && !press?.dragged && (under === canvas || roof === active?.button)) {
         overExhibit = pickActiveExhibit();
       }
-      if (!ball && !overExhibit) ({sign, point} = pickStreet(roof, press?.dragged));
+      if (!dog && !ball && !overExhibit) ({sign, point} = pickStreet(roof, press?.dragged));
     }
     if (hoveredSign !== sign) {
       if (hoveredSign) hoveredSign.material.emissive.set(0);
@@ -4283,6 +4374,7 @@ Promise.resolve().then(async () => {
       hoveredSign = sign;
       stage.classList.toggle('over-sign', !!sign);
     }
+    stage.classList.toggle('over-tsuki', dog);
     stage.classList.toggle('over-exhibit', !!overExhibit);
     walkFeedback.hover(overExhibit ? null : point);
     canvas.classList.toggle('can-select', !!(ball || sign || point || overExhibit));
@@ -4290,6 +4382,7 @@ Promise.resolve().then(async () => {
   function endPress() {
     press = null;
     stage.classList.remove('orbiting');
+    if (!mouse) stage.classList.remove('over-tsuki');
   }
   stage.addEventListener('contextmenu', event => {
     if (event.target.closest(worldSurface) && (event.button === 2 || event.ctrlKey)) event.preventDefault();
@@ -4306,6 +4399,8 @@ Promise.resolve().then(async () => {
     mouse = event.pointerType === 'mouse' ? {x: event.clientX, y: event.clientY} : null;
     press = {surface, id: event.pointerId, orbit, x: event.clientX, y: event.clientY, lastX: event.clientX, dragged: false};
     if (orbit) stage.classList.add('orbiting');
+    press.pet = !orbit && !overLabel(event.target) && !repeatsGroundClick(event) && aimsAtTsuki(press);
+    stage.classList.toggle('over-tsuki', press.pet);
     updateWalkHover();
     surface.setPointerCapture(event.pointerId);
   });
@@ -4323,6 +4418,10 @@ Promise.resolve().then(async () => {
   });
   let unlockTimer = 0;
   let lastGroundClick = { time: -Infinity, x: 0, y: 0 };
+  function repeatsGroundClick(event) {
+    return performance.now() - lastGroundClick.time < 380 &&
+      Math.hypot(event.clientX - lastGroundClick.x, event.clientY - lastGroundClick.y) < 44;
+  }
   function scheduleSoundUnlock(delayMs = 450) {
     if (unlockTimer || !Sound || Sound.isMuted() || Sound.isRunning()) return;
     unlockTimer = setTimeout(() => {
@@ -4333,11 +4432,17 @@ Promise.resolve().then(async () => {
   stage.addEventListener('pointerup', event => {
     if (press?.id !== event.pointerId) return;
     const isMouse = event.pointerType === 'mouse';
-    const {dragged, orbit, surface} = press;
+    const {dragged, orbit, surface, pet: petting} = press;
     suppressClick = dragged || orbit;
     endPress();
     if (orbit || (dragged && !isMouse)) {
       lastGroundClick.time = -Infinity;
+      return;
+    }
+    if (petting && !dragged) {
+      lastGroundClick.time = -Infinity;
+      suppressClick = true;
+      petTsuki({x: event.clientX, y: event.clientY});
       return;
     }
     if (!dragged && !orbit && (surface === canvas || surface === active?.button)) {
@@ -4390,10 +4495,8 @@ Promise.resolve().then(async () => {
       return;
     }
     if (point) {
-      const now = performance.now();
-      const gallop = !dragged && (now - lastGroundClick.time) < 380 &&
-        Math.hypot(event.clientX - lastGroundClick.x, event.clientY - lastGroundClick.y) < 44;
-      lastGroundClick = gallop || dragged ? { time: -Infinity, x: 0, y: 0 } : { time: now, x: event.clientX, y: event.clientY };
+      const gallop = !dragged && repeatsGroundClick(event);
+      lastGroundClick = gallop || dragged ? { time: -Infinity, x: 0, y: 0 } : { time: performance.now(), x: event.clientX, y: event.clientY };
       setTarget(point.x, point.z);
       if (target && gallop) {
         target.gallop = true;
@@ -4431,7 +4534,7 @@ Promise.resolve().then(async () => {
     }
     wasWatchingPond = false;
     stepSoundAccum = 0;
-    excitedUntil = 0;
+    excitedUntil = pet.until = 0;
     lastGroundClick.time = -Infinity;
     sniffCheckAt = -1;
     activeSniff = null;

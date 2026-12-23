@@ -11,7 +11,6 @@ together. js/tsuki-models.js undoes the second step. The Blender exports call pa
 packing a packed file changes nothing.
 """
 import json
-import re
 import struct
 import sys
 import zlib
@@ -22,9 +21,6 @@ import numpy as np
 NAME = 'TSUKI_planes'
 TYPES = {5120: '<i1', 5121: '<u1', 5122: '<i2', 5123: '<u2', 5126: '<f4'}
 WIDTH = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
-# js/tsuki-actor.js seeds each guard hair with its exact root position, so rounding
-# these meshes would redraw the coat.
-COAT = re.compile('Ribcage|Cranium|Pinna')
 
 
 def encode(raw, size, width, bits=0):
@@ -82,12 +78,12 @@ def simplify(gltf, views):
                 # js/tsuki-gate.js lifts the roof and recomputes these.
                 normals = accessors[attributes['NORMAL']]['bufferView']
                 views[normals] = bytes(len(views[normals]))
-            if not COAT.match(mesh['name']):
-                bits.update({target['POSITION']: 14 for target in [attributes, *part.get('targets', [])]})
-            elif 'indices' in part:
+            bits.update({target['POSITION']: 14 for target in [attributes, *part.get('targets', [])]})
+            if 'JOINTS_0' in attributes:
                 view = accessors[part['indices']]['bufferView']
                 triangles = np.frombuffer(views[view], '<u2').reshape(-1, 3)
-                # Start each triangle at its lowest vertex, then sort: better for gzip and the GPU's vertex cache.
+                # Tsuki's dense skin. Start each triangle at its lowest vertex, then sort: better for
+                # gzip and the GPU's vertex cache.
                 turn = (triangles.argmin(axis=1)[:, None] + range(3)) % 3
                 triangles = np.take_along_axis(triangles, turn, axis=1)
                 views[view] = triangles[np.lexsort(triangles.T[::-1])].tobytes()

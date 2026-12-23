@@ -150,10 +150,18 @@ def test_exported_rest_pose(model):
             assert positions['min'][1] > .24, node['name']
 
 
+def test_head_is_as_tall_as_it_is_wide(model):
+    skin = model.pose('Cranium, stop and cheek folds')
+    middle = skin[np.abs(skin[:, 0]) < .03]
+    ratio = np.ptp(skin[:, 0]) / np.ptp(middle[:, 1])
+    assert .93 < ratio < 1.07, ratio
+
+
 def test_rig_contract(model):
     assert set(model.clips) == set(CLIPS)
     faces = {name for mesh in model.gltf['meshes'] for name in mesh.get('extras', {}).get('targetNames', [])}
-    assert {'Blink_L', 'Blink_R', 'Pant', 'JowlLift', 'Attentive', 'Squint'} <= faces
+    assert {'Pant', 'PantArc', 'JowlLift', 'Smirk', 'MouthDown', 'Attentive', 'Squint', 'Beam', 'Worry',
+            *(name + side for name in ('Blink', 'BlinkArc', 'BrowUp') for side in ('_L', '_R'))} <= faces
     for mesh in model.gltf['meshes']:
         for part in mesh['primitives']:
             assert 'JOINTS_1' not in part['attributes'], mesh['name']

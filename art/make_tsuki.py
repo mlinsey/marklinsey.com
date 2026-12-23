@@ -7,14 +7,17 @@
 Blender space: +X is Tsuki's left, -Y points along her nose, +Z is up. The glTF
 exporter turns this into Y-up with the nose along +Z. The armature object sits
 a few millimetres low so that planted paws touch Y=0 in every clip; the ear tips
-reach about 1.35. Clips are in place: the game moves her and scales the gait
+reach about 1.43. Clips are in place: the game moves her and scales the gait
 clips with the strides stored on the rig.
 """
 import bpy, math, os, sys
 import numpy as np
-from mathutils import Vector, noise
+from mathutils import Vector
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "art"))
+import pack_glb
+import tsuki_head as H
 BLEND_OUT = os.path.join(ROOT, "art", "tsuki.blend")
 GLB_OUT = os.path.join(ROOT, "assets", "tsuki.glb")
 ARGS = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
@@ -24,11 +27,7 @@ if ARGS[-1:] == ["--render"]:
 RENDER_DIR = ARGS[ARGS.index("--render")+1] if "--render" in ARGS else None
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-# The brindle comes from Perlin noise, whose permutation Blender shuffles at
-# start-up. Seed 0 would mean "use the clock", so the coat uses a fixed non-zero
-# seed, chosen because its brindle statistics match the approved coat.
 COAT_SEED = 1
-noise.seed_set(COAT_SEED)
 scene = bpy.context.scene
 scene.render.fps = 24
 scene.unit_settings.system = 'METRIC'
@@ -38,10 +37,6 @@ def C(hexcol):
     """A display hex colour as linear RGB."""
     srgb = [int(hexcol.lstrip('#')[i:i+2], 16)/255 for i in (0, 2, 4)]
     return tuple(c/12.92 if c <= .04045 else ((c+.055)/1.055)**2.4 for c in srgb)
-
-
-def lerp3(a, b, t):
-    return tuple(p + (q-p)*t for p, q in zip(a, b))
 
 
 def vcol_material(name, roughness=.9):
@@ -62,10 +57,10 @@ MAT_EYE = vcol_material("TsukiEye", .25)
 
 
 def set_colors(obj, paint):
-    mesh = obj.data
-    layer = mesh.color_attributes.get("Col") or mesh.color_attributes.new(name="Col", type='FLOAT_COLOR', domain='POINT')
-    for vertex, item in zip(mesh.vertices, layer.data):
-        item.color = (*paint(*vertex.co), 1.0)
+    """Paint vertex colours from paint(points), an (n, 3) array of linear RGB."""
+    points = np.array([v.co for v in obj.data.vertices])
+    layer = obj.data.color_attributes.new(name="Col", type='FLOAT_COLOR', domain='POINT')
+    layer.data.foreach_set('color', np.column_stack([paint(points), np.ones(len(points))]).astype(np.float32).ravel())
 
 
 def ellipsoid(name, centre, radii, paint, segments=24, ring_count=18):
@@ -74,7 +69,10 @@ def ellipsoid(name, centre, radii, paint, segments=24, ring_count=18):
     obj.name = name
     obj.scale = radii
     bpy.ops.object.transform_apply(location=True, rotation=False, scale=True)
-    set_colors(obj, paint)
+    for polygon in obj.data.polygons:
+        polygon.use_smooth = True
+    if paint:
+        set_colors(obj, paint)
     obj.data.materials.append(MAT_BODY)
     return obj
 
@@ -105,20 +103,10 @@ def mesh_object(name, verts, faces, paint, material=MAT_BODY):
     bm.free()
     for polygon in mesh.polygons:
         polygon.use_smooth = True
-    set_colors(obj, paint)
+    if paint:
+        set_colors(obj, paint)
     mesh.materials.append(material)
     return obj
-
-def material_boundary_colors(obj, textured_slot):
-    """Preserve the pigment on each side of a shared material edge."""
-    mesh=obj.data
-    painted=[tuple(item.color) for item in mesh.color_attributes['Col'].data]
-    mesh.color_attributes.remove(mesh.color_attributes['Col'])
-    col=mesh.color_attributes.new(name='Col',type='FLOAT_COLOR',domain='CORNER')
-    for face in mesh.polygons:
-        for li in face.loop_indices:
-            col.data[li].color=((1,1,1,1) if face.material_index==textured_slot
-                                else painted[mesh.loops[li].vertex_index])
 
 def rings(name, rows, paint, material=MAT_BODY):
     n = len(rows[0])
@@ -138,45 +126,119 @@ def curve_at(table, value):
     return tuple((2*t**3-3*t*t+1)*a[k]+(t**3-2*t*t+t)*h*(b[k]-p[k])/(b[0]-p[0])
                  +(-2*t**3+3*t*t)*b[k]+(t**3-t*t)*h*(q[k]-a[k])/(q[0]-a[0]) for k in range(1,len(a)))
 
-def gauss(x, z, cx, cz, wx, wz):
-    return math.exp(-((x-cx)/wx)**2-((z-cz)/wz)**2)
+# ---------------------------------------------------------------- coat
+# Tsuki is a grey brindle with a slight warmth. One set of markings covers her body, ears and
+# head: short, broken, warm-silver streaks, darker along the spine and over the
+# face, with two small white marks on her chest. Nothing is mirrored.
+NOISE = np.random.default_rng(COAT_SEED+10).random((32, 32, 32))*2-1
+GRAIN = np.random.default_rng(COAT_SEED+20).random((64, 64, 64))*2-1
 
-def pigment(x,y,z):
-    from mathutils import noise
-    grain = noise.noise_vector(Vector((x*7,y*11,z*8))).x
-    band = math.sin(64*y + 32*z + 7*math.sin(5*z+4*x) + 5*grain)
-    broken = smoothstep(.20,.92,band)*smoothstep(-.32,.40,grain+.22)
-    coat = lerp3(C('#6c6868'),C('#988b7f'),broken*.40)
-    return lerp3(coat,C('#4c4b50'),smoothstep(-.08,.80,-band)*.18)
 
-def body_paint(x,y,z):
-    blaze = .044*(1-.85*min(1,abs((z-.55)/.19)))
-    white = smoothstep(-.39,-.49,y)*smoothstep(.32,.42,z)*smoothstep(.77,.70,z)*smoothstep(blaze+.017,blaze-.01,abs(x+.015*math.sin(21*z)))
-    return lerp3(pigment(x,y,z),C('#e8e0cf'),white)
+def drift(p, scale):
+    """Smooth noise in -1..1 over an (n, 3) array of points."""
+    q = np.asarray(p)*scale+16.
+    i = np.floor(q).astype(int)
+    f = q-i
+    f = f*f*(3-2*f)
+    out = 0.
+    for corner in range(8):
+        d = np.array([corner & 1, corner >> 1 & 1, corner >> 2])
+        w = np.prod(np.where(d, f, 1-f), axis=-1)
+        out = out+w*NOISE[tuple(((i+d) % 32).T)]
+    return out
+
+
+def streaks(p, along, width, reach):
+    """Noise smeared along a direction: short strokes, which never line up into bars."""
+    return sum(drift(p+along*s, 1/width) for s in np.linspace(-reach, reach, 7))/7*2.2
+
+
+def hairs(p, along):
+    """The same for single hairs, fast enough for every texel."""
+    out = 0.
+    for s in np.linspace(-.013, .013, 17):
+        i = np.floor((p+along*s)/.0028).astype(int) % 64
+        out = out+GRAIN[i[:, 0], i[:, 1], i[:, 2]]
+    return out/6
+
+
+def blend(a, b, t):
+    return a+(np.asarray(b)-a)*np.asarray(t)[..., None]
+
+
+def on_skin(direction, n):
+    """Lay a direction flat on the skin."""
+    flat = direction-(direction*n).sum(-1)[:, None]*n
+    return flat/np.maximum(np.linalg.norm(flat, axis=1), 1e-6)[:, None]
+
+
+SLATE, SMOKE, INK, SILVER, WHITE, SKIN = (np.array(C(h)) for h in ('#7a797c', '#5c5b60', '#36353a', '#bab3aa', '#f4f0e8', '#b98f8d'))
+MUZZLE = np.array([0, -.87, .955])
+
+
+def pigment(p, n):
+    """Coat colour and the lie of the hair at (n, 3) points with unit normals."""
+    p, n = np.asarray(p, float), np.asarray(n, float)
+    x, y, z = p.T
+    head = H.step(-.22, -.36, y)*H.step(.70, .84, z)
+    leg = H.step(.50, .32, z)
+    # Hair lies back and down over the body, and out from the nose over the face.
+    away = p-MUZZLE
+    lie = on_skin(blend(np.column_stack([1.5*x, np.full(len(x), .85), np.full(len(x), -.62)]),
+                        away/np.linalg.norm(away, axis=1)[:, None], head), n)
+    # Brindle crosses it: down the ribs and around the legs.
+    across = blend(np.cross(n, [0, 1., 0]), np.cross(n, [0, 0, 1.]), leg)+.25*lie
+    across = across+(.5+.4*leg)[:, None]*np.column_stack([drift(p+k, 7) for k in (3, 5, 9)])
+    across = on_skin(blend(across, lie, head), n)
+    fine = .8*streaks(p, across, .010, .018)+.35*streaks(p+4.1, across, .018, .022)
+    patchy = drift(p+1.7, 3.6)+.5*drift(p, 8)
+    spine = H.step(.11, .03, np.abs(x+.02*drift(p, 9)))*H.step(.66, .84, z)*(1-head)
+    colour = blend(np.broadcast_to(SLATE, p.shape), SMOKE, np.maximum(head, .75*H.step(.30, .06, z)))
+    colour = blend(colour, SILVER, .08*H.step(.42, .62, z)*H.step(-.34, -.10, y))   # lighter along her back, rump and flanks
+    silver = H.step(.02, .75, fine+.45*patchy)*(1-.70*head)*(1-.6*leg)*(1-.8*spine)
+    colour = blend(colour, SILVER, .56*silver)
+    colour = blend(colour, INK, .34*H.step(.05, .8, -fine-.3*patchy)*(1-.4*head)*(1-.5*leg))
+    colour = blend(colour, INK, .22*head*H.step(-.68, -.55, y))   # the back of her head is darker than her back
+    tail = H.step(.11, .05, np.linalg.norm(p-[.02, .545, .72], axis=1))
+    colour = blend(colour, INK, np.maximum(.62*spine, .75*tail)*(.7+.3*H.step(-.5, .5, fine)))
+    # The thin hair of her belly lets a little skin through.
+    colour = blend(colour, SKIN, .22*H.step(-.55, -.9, n[:, 2])*H.step(.30, .36, z)*(1-head)*H.step(-.30, -.1, y))
+    return colour, lie
+
+
+def chest_white(p):
+    """A narrow mark at the base of her throat, and a smaller one lower down towards her right."""
+    x, y, z = np.asarray(p, float).T
+    ragged = .010*drift(p, 24)+.006*drift(p, 70)
+    throat = np.interp(z, [.545, .565, .60, .635, .665, .69, .71], [-.02, .020, .030, .017, .024, .030, -.02])
+    lower = np.interp(z, [.30, .325, .355, .39], [-.02, .012, .017, -.02])
+    marks = np.maximum(throat-np.abs(x-.010-.12*(z-.63)), lower-np.abs(x+.058+.5*(z-.35)))
+    return H.step(-.005, .005, marks+ragged)*H.step(-.30, -.36, y)
+
 
 barrel=[(-.53,.61,.015,.04),(-.48,.60,.163,.195),(-.38,.60,.251,.266),
         (-.23,.61,.286,.279),(-.03,.615,.284,.268),(.16,.637,.242,.223),
         (.30,.662,.226,.213),(.41,.658,.233,.222),(.51,.644,.177,.190),(.58,.64,.022,.06)]
-parts=[loft('Ribcage and loin',[(y,*curve_at(barrel,y)) for y in [-.53+i*1.11/39 for i in range(40)]],body_paint,48)]
-parts.append(ellipsoid('Nape',(0,-.36,.773),(.244,.237,.218),body_paint))
-parts.append(ellipsoid('Screw tail',(.025,.532,.715),(.083,.078,.071),body_paint))
+parts=[loft('Ribcage and loin',[(y,*curve_at(barrel,y)) for y in [-.53+i*1.11/39 for i in range(40)]],None,48)]
+parts.append(ellipsoid('Nape',(0,-.335,.780),(.236,.240,.202),None))
+parts.append(ellipsoid('Screw tail',(.022,.540,.722),(.056,.056,.050),None))
 for side, suffix in ((1,'L'),(-1,'R')):
     for front in [True,False]:
         stations = ([(.06,.191,-.297,.064,.064),(.13,.190,-.290,.066,.065),(.24,.182,-.274,.066,.072),
-                     (.37,.204,-.233,.081,.100),(.49,.201,-.270,.101,.125),(.62,.189,-.288,.113,.136),(.78,.170,-.239,.085,.138)] if front else
+                     (.37,.204,-.233,.081,.100),(.49,.201,-.270,.101,.125),(.62,.189,-.288,.113,.136),(.78,.170,-.239,.085,.138),(.85,.140,-.21,.02,.03)] if front else
                     [(.06,.205,.353,.055,.068),(.14,.213,.399,.057,.073),(.24,.212,.364,.063,.080),
-                     (.35,.208,.292,.084,.103),(.43,.211,.266,.110,.134),(.55,.202,.326,.131,.149),(.68,.178,.374,.127,.139),(.77,.151,.373,.087,.103)])
+                     (.35,.208,.292,.084,.103),(.43,.211,.266,.110,.134),(.55,.202,.326,.131,.149),(.68,.178,.374,.127,.139),(.77,.151,.373,.087,.103),(.84,.110,.37,.02,.03)])
         rows=[]
         for i in range(30):
             z=stations[0][0]+(stations[-1][0]-stations[0][0])*i/29
             cx,cy,rx,ry=curve_at(stations,z)
             rows.append([(side*cx+rx*math.cos(a*math.tau/32),cy+ry*math.sin(a*math.tau/32),z) for a in range(32)])
-        parts.append(rings('Foreleg' if front else 'Haunch',rows,body_paint))
+        parts.append(rings('Foreleg' if front else 'Haunch',rows,None))
         x,y=(.19,-.323) if front else (.205,.321)
-        parts.append(ellipsoid('Paw cushion',(side*x,y,.067),(.079,.102,.056),body_paint))
+        parts.append(ellipsoid('Paw cushion',(side*x,y,.067),(.079,.102,.056),None))
         for toe in range(-1,2):
             parts.append(ellipsoid('Phalanx',(side*x+toe*.041,y-.066+abs(toe)*.012,.047),
-                                   (.030,.053,.041),body_paint,18,12))
+                                   (.030,.053,.041),None,18,12))
 
 
 # ---------------------------------------------------------------- join body
@@ -187,445 +249,497 @@ bpy.context.view_layer.objects.active = parts[0]
 bpy.ops.object.join()
 dog = bpy.context.object
 dog.name = "Tsuki"
-# Fuse the block-in into one continuous skin. The painted coat is carried
-# across by inverse-distance blending of the nearest block-in samples.
-from mathutils.kdtree import KDTree
-painted=dog.data.color_attributes['Col'].data
-samples=[(v.co.copy(),tuple(painted[i].color[:3])) for i,v in enumerate(dog.data.vertices)]
-nearest=KDTree(len(samples))
-for i,(co,_) in enumerate(samples):nearest.insert(co,i)
-nearest.balance()
+# Fuse the block-in into one continuous skin, then paint it.
 dog.data.remesh_voxel_size=.009
 bpy.ops.object.voxel_remesh()
-relax=dog.modifiers.new("Blend skin volumes",'SMOOTH');relax.factor=.65;relax.iterations=5
+relax=dog.modifiers.new("Blend skin volumes",'SMOOTH');relax.factor=.65;relax.iterations=9
 bpy.ops.object.modifier_apply(modifier=relax.name)
-reduce=dog.modifiers.new("Game mesh",'DECIMATE');reduce.ratio=.45
+reduce=dog.modifiers.new("Game mesh",'DECIMATE');reduce.ratio=.34
 bpy.ops.object.modifier_apply(modifier=reduce.name)
 for layer in list(dog.data.color_attributes):dog.data.color_attributes.remove(layer)
-col=dog.data.color_attributes.new(name='Col',type='FLOAT_COLOR',domain='POINT')
-for i,v in enumerate(dog.data.vertices):
-    blend=[0.,0.,0.];total=0.
-    for _,idx,dist in nearest.find_n(v.co,6):
-        share=1/(.003+dist)**2;total+=share
-        for n in range(3):blend[n]+=share*samples[idx][1][n]
-    x,y,z=v.co
-    fleck=.95+.07*math.sin(109*x + 50*y + 46*z + 1.5*math.sin(31*y))
-    col.data[i].color=(*(c/total*fleck for c in blend),1.)
 bpy.ops.object.select_all(action='DESELECT')
 dog.select_set(True);bpy.context.view_layer.objects.active=dog
 for polygon in dog.data.polygons:polygon.use_smooth=True
-dog.data.materials.clear();dog.data.materials.append(MAT_BODY)
 
-# Close up, the coat has directional grain from a small, light-normalized
-# shoulder swatch. Vertex pigment carries the larger brindle and chest marking.
-fur=bpy.data.images.load(os.path.join(ROOT,'art','tsuki-fur-grain.png'))
-fur.pack()
-fur_mat=MAT_BODY.copy()
-fur_mat.name='Tsuki short coat'
-nodes=fur_mat.node_tree.nodes
-links=fur_mat.node_tree.links
-grain_node=nodes.new('ShaderNodeTexImage')
-grain_node.image=fur
-multiply=nodes.new('ShaderNodeMix')
-multiply.data_type='RGBA'
-multiply.blend_type='MULTIPLY'
-multiply.inputs[0].default_value=1
-links.new(next(n for n in nodes if n.type=='VERTEX_COLOR').outputs['Color'],next(i for i in multiply.inputs if i.identifier=='A_Color'))
-links.new(grain_node.outputs['Color'],next(i for i in multiply.inputs if i.identifier=='B_Color'))
-links.new(next(o for o in multiply.outputs if o.identifier=='Result_Color'),nodes.get('Principled BSDF').inputs['Base Color'])
-def map_fur(obj):
-    for layer in list(obj.data.uv_layers):obj.data.uv_layers.remove(layer)
-    uv=obj.data.uv_layers.new(name='Coat grain')
-    for poly in obj.data.polygons:
-        axis=max(range(3),key=lambda i:abs(poly.normal[i]))
-        for index in poly.loop_indices:
-            x,y,z=obj.data.vertices[obj.data.loops[index].vertex_index].co
-            u,v=(y,z) if axis==0 else (x,z) if axis==1 else (x,y)
-            uv.data[index].uv=(u*4.2,v*4.2)
-    obj.data.materials[0]=fur_mat
-map_fur(dog)
+# ---------------------------------------------------------------- head
+# tsuki_head.py describes the skull, cheeks, flews, nose fold and jaw as one
+# surface with an open mouth. Mesh it, set the eyelid rings into it, then close
+# the mouth with the same weights that will open it again in the game.
 
-# Portrait surface. Stations describe the jaw hinge, zygomatic arch and crown.
-# The negative-Y half carries a recessed orbit, stop and two oblique face folds.
-profile=[(.741,.043,-.600,.085,.100),(.755,.179,-.588,.133,.167),
-         (.785,.253,-.581,.165,.213),(.835,.281,-.558,.191,.229),
-         (.890,.300,-.550,.203,.234),(.948,.305,-.550,.218,.240),
-         (.999,.312,-.545,.231,.237),(1.049,.300,-.537,.226,.226),
-         (1.100,.274,-.530,.211,.204),(1.137,.220,-.516,.164,.162),
-         (1.158,.126,-.507,.107,.112),(1.166,.009,-.498,.014,.014)]
-def skull_depth(x,z):
-    width,center,front,back=curve_at(profile,z)
-    u=min(.99999,abs(x)/max(.0001,width))
-    arch=(1-u**2.7)**.48
-    # Hollow the orbit; below it the cheek turns back towards the ear.
-    orbit=gauss(abs(x),z,.184,.994,.071,.050)
-    brow=gauss(abs(x),z,.171,1.044,.103,.035)
-    stop=gauss(abs(x),z,0,1.013,.042,.076)
-    nose_roll=gauss(abs(x),z,.055,.957,.095,.030)
-    diagonal=z-(.984-.42*abs(x)-1.0*abs(x)**2)
-    fold=math.exp(-(diagonal/.013)**2)*math.exp(-((abs(x)-.177)/.099)**2)
-    return center-arch*(front+.025*brow+.042*nose_roll-.024*orbit-.012*stop+.017*fold)
+def head_mesh():
+    points, quads = H.surface_nets(.0075)
+    block = mesh_object('Head block-in', points.tolist(), quads.tolist(), None)
+    bpy.context.view_layer.objects.active = block
+    reduce = block.modifiers.new('Game mesh', 'DECIMATE')
+    reduce.ratio = .258
+    reduce.use_symmetry, reduce.symmetry_axis = True, 'X'
+    bpy.ops.object.modifier_apply(modifier=reduce.name)
+    block.data.validate()     # decimation can leave a doubled face
+    points = np.array([v.co for v in block.data.vertices])
+    faces = [tuple(p.vertices) for p in block.data.polygons]
+    bpy.data.objects.remove(block)
+    for _ in range(2):
+        slope = H.gradient(points)
+        points -= (H.head(points)[0]/np.maximum((slope*slope).sum(-1), .05))[:, None]*slope
+    rings_at = {}
+    for side in (1, -1):
+        local = points*[side, 1, 1]
+        gone, _ = H.in_socket(local, 1.07)
+        faces = [f for f in faces if not any(gone[i] for i in f)]
+        # Walk the edge of the opening, then stitch it to the outermost lid ring.
+        once = {}
+        for f in faces:
+            for a, b in zip(f, f[1:]+f[:1]):
+                once[a, b] = None if (b, a) in once else 1
+                if (b, a) in once:
+                    once[b, a] = None
+        nexts = {a: b for (a, b), open_ in once.items() if open_ and local[a, 0] > 0}
+        # Any other border belongs to the socket already cut on the other side.
+        start = min(nexts, key=lambda i: np.linalg.norm(local[i]-H.EYE))
+        loop = [start]
+        while nexts[loop[-1]] != start:
+            loop.append(nexts[loop[-1]])
+        lids = H.lid_rings()*[side, 1, 1]
+        first, n = len(points), H.SEGMENTS
+        points = np.vstack([points, lids.reshape(-1, 3)])
+        gone = np.concatenate([gone, np.zeros(lids.size//3, bool)])
+        rings_at[side] = first
+        ring = [first+(len(lids)-1)*n+j for j in range(n)]
+        for k in range(len(lids)-1):
+            for j in range(n):
+                a, b = first+k*n+j, first+k*n+(j+1) % n
+                faces.append((a, b, b+n, a+n) if side > 0 else (b, a, a+n, b+n))
+        angle = lambda i: float(H.in_socket((points[i]*[side, 1, 1])[None])[1][0])
+        if sum(math.remainder(angle(b)-angle(a), math.tau) for a, b in zip(loop, loop[1:]+loop[:1])) < 0:
+            loop.reverse()
+        near = min(range(len(loop)), key=lambda i: abs(math.remainder(angle(loop[i])-angle(ring[0]), math.tau)))
+        loop = loop[near:]+loop[:near]
+        i = j = 0
+        while i < len(loop) or j < n:
+            a, b = loop[i % len(loop)], ring[j % n]
+            a2, b2 = loop[(i+1) % len(loop)], ring[(j+1) % n]
+            step_loop = j >= n or (i < len(loop) and math.remainder(angle(a2)-angle(b2), math.tau) < 0)
+            tri = (a, a2, b) if step_loop else (a, b2, b)
+            faces.append(tri if side > 0 else tri[::-1])
+            i, j = (i+1, j) if step_loop else (i, j+1)
+    used = sorted({i for f in faces for i in f})
+    renumber = {old: new for new, old in enumerate(used)}
+    return (points[used], [tuple(renumber[i] for i in f) for f in faces],
+            {side: renumber[first] for side, first in rings_at.items()})
 
-def eye_plane(x,z):
-    # Tangent plane of the orbit; inset the globe beneath the brow.
-    return skull_depth(.187,.995)+.56*(abs(x)-.187)-.18*(z-.995)
 
-def face_depth(x,z):
-    dx=abs(x)-.187
-    dz=z-.995-.10*dx
-    r=math.hypot(dx/.055,dz/.036)
-    socket=eye_plane(x,z)+.006+.019*max(0,1-r*r)
-    brow=gauss(abs(x),z,.169,1.044,.070,.026)
-    return socket+(skull_depth(x,z)-socket)*smoothstep(.90,1.65,r)-.011*brow
+opened, head_faces, LIDS = head_mesh()
+N_LID = len(H.RINGS)*H.SEGMENTS
+_, owner, mouth_gap = H.head(opened)
+JAW = H.step(-.030, .030, owner)*H.step(-.545, -.67, opened[:, 1])
+closed = opened+(H.turn_x(opened, -H.GAPE)-opened)*JAW[:, None]
+head_shape = H.gradient(opened)
+# The fold passes close under her eyes. Average the shading across it there, so it stays a soft line.
+under_eye = H.gauss(np.abs(opened[:, 0]), opened[:, 2], .115, .985, .040, .040)
+head_shape += (H.gradient(opened, e=.018)-head_shape)*under_eye[:, None]
+head_shape /= np.maximum(np.linalg.norm(head_shape, axis=1), 1e-6)[:, None]
+lid_t = np.full(len(opened), 1.)
+for first in LIDS.values():
+    lid_t[first:first+N_LID] = np.repeat(H.RINGS, H.SEGMENTS)
+head = mesh_object('Cranium, stop and cheek folds', closed.tolist(), head_faces, None)
+if head.data.validate(verbose=True):
+    raise SystemExit('The head has broken faces')
+# Shade by the sculpt itself, so no triangle shows; the lids keep their own folds.
+turned = H.turn_x(head_shape+H.HINGE, -H.GAPE)-H.HINGE
+smooth_normals = head_shape+(turned-head_shape)*JAW[:, None]
+own = np.array([v.normal for v in head.data.vertices])
+smooth_normals = own+(smooth_normals-own)*H.step(.35, .9, lid_t)[:, None]
+head.data.normals_split_custom_set_from_vertices((smooth_normals/np.linalg.norm(smooth_normals, axis=1)[:, None]).tolist())
 
-study=bpy.data.images.load(os.path.join(ROOT,'art','tsuki-coat-study.png'))
-study.pack()
+
+# ---------------------------------------------------------------- textures
+# Every texel knows its place on the sculpt, so markings, hair and shading line
+# up across the seams of a chart and across the join between body and head.
+def spread_facts(polygons, size):
+    """Fill the triangles of (corner texels, corner facts) pairs; also returns which texels are covered."""
+    width, height = size
+    where, covered = None, np.zeros((height, width), bool)
+    for spots, facts in polygons:
+        if where is None:
+            where = np.zeros((height, width, facts.shape[1]), np.float32)
+        for k in range(1, len(spots)-1):
+            tri, data = spots[[0, k, k+1]], facts[[0, k, k+1]]
+            low = np.maximum(np.floor(tri.min(0)-1).astype(int), 0)
+            high = np.minimum(np.ceil(tri.max(0)+1).astype(int), size)
+            gx, gy = np.meshgrid(np.arange(low[0], high[0])+.5, np.arange(low[1], high[1])+.5)
+            edge = np.array([tri[1]-tri[0], tri[2]-tri[0]])
+            det = edge[0, 0]*edge[1, 1]-edge[0, 1]*edge[1, 0]
+            if abs(det) < 1e-6:
+                continue
+            b = ((gx-tri[0, 0])*edge[1, 1]-(gy-tri[0, 1])*edge[1, 0])/det
+            c = ((gy-tri[0, 1])*edge[0, 0]-(gx-tri[0, 0])*edge[0, 1])/det
+            hit = (b > -.02) & (c > -.02) & (b+c < 1.02)
+            rows, cols = (gy[hit]-.5).astype(int), (gx[hit]-.5).astype(int)
+            where[rows, cols] = np.stack([1-b-c, b, c], -1)[hit] @ data
+            covered[rows, cols] = True
+    return where, covered
+
+
+def coat_texture(name, covered, colours):
+    """Pack linear colours for the covered texels into an image."""
+    height, width = covered.shape
+    atlas = np.zeros((height, width, 4), np.float32)
+    atlas[..., 3] = 1
+    linear = np.clip(colours, 0, 1)
+    atlas[covered, :3] = np.where(linear <= .0031308, 12.92*linear, 1.055*linear**(1/2.4)-.055)
+    for _ in range(8):   # bleed each chart outwards so mipmaps never pick up the gaps
+        grown = covered.copy()
+        for axis, by in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            fill = np.roll(covered, by, axis) & ~grown
+            atlas[fill] = np.roll(atlas, by, axis)[fill]
+            grown |= fill
+        covered = grown
+    atlas[~covered, :3] = atlas[covered, :3].mean(0)
+    image = bpy.data.images.new(name, width, height)
+    image.pixels.foreach_set(atlas.ravel())
+    image.pack()
+    return image
+
+
+def unit(v):
+    return v/np.maximum(np.linalg.norm(v, axis=1), 1e-6)[:, None]
+
+
+# ---------------------------------------------------------------- head texture
+# Flat charts of the head seen from each side, packed into one image.
+CHARTS = {  # texel density, u axis, v axis, the direction it is seen from
+    'front': (1024, (1, 0, 0), (0, 0, 1), (0, -1.45, 0)), 'left': (760, (0, 1, 0), (0, 0, 1), (1, 0, 0)),
+    'right': (760, (0, 1, 0), (0, 0, 1), (-1, 0, 0)), 'top': (590, (1, 0, 0), (0, 1, 0), (0, 0, 1)),
+    'under': (520, (1, 0, 0), (0, 1, 0), (0, 0, -1)), 'back': (400, (1, 0, 0), (0, 0, 1), (0, 1, 0)),
+    # The jaw and the flews overlap from above and below, so each has its own chart.
+    **{name: (480, (1, 0, 0), (0, 1, 0), None) for name in ('palate', 'floor', 'lower lip', 'flews')}}
+NAMES = list(CHARTS)
+
+
+def head_charts():
+    corners = [np.array(p.vertices) for p in head.data.polygons]
+    middle = np.array([(own if (lid_t[c] < 1).any() else head_shape)[c].mean(0) for c in corners])   # lids hide the skin beneath
+    wet = np.array([mouth_gap[c].mean() for c in corners]) < .004
+    score = middle @ np.array([CHARTS[n][3] for n in NAMES[:6]]).T
+    score[:, 0] *= 1+1.2*np.array([H.step(1.01, 1.07, opened[c, 2].mean()) for c in corners])   # keep the forehead whole
+    # Skin behind the roll over her nose is hidden from the front, so another chart must hold it.
+    lifted = opened+.004*head_shape
+    for k, name in enumerate(NAMES[:6]):
+        look = unit(np.array([CHARTS[name][3]], float))
+        hidden = np.min([H.head(lifted+look*s)[0] for s in np.linspace(.004, .12, 30)], axis=0) < 0
+        score[[hidden[c].any() for c in corners], k] -= 9
+    pick = np.argmax(score, axis=1)
+    # Lone faces join their neighbours, so chart borders stay short.
+    sharing = {}
+    for f, c in enumerate(corners):
+        for a, b in zip(c, np.roll(c, -1)):
+            sharing.setdefault((min(a, b), max(a, b)), []).append(f)
+    pairs = np.array([s for s in sharing.values() if len(s) == 2])
+    for _ in range(4):
+        votes = np.zeros((len(corners), 6))
+        votes[np.arange(len(corners)), pick] = 1.1
+        old = pick.copy()
+        np.add.at(votes, (pairs[:, 0], old[pairs[:, 1]]), 1)
+        np.add.at(votes, (pairs[:, 1], old[pairs[:, 0]]), 1)
+        pick = np.where(score > -5, votes, -1).argmax(1)
+    for f, c in enumerate(corners):
+        if (lid_t[c] < .1).any():
+            pick[f] = 0
+    lower = np.array([JAW[c].mean() for c in corners]) > .5
+    pick[wet] = np.where((middle[:, 2] < 0) & ~lower, 6, 7)[wet]
+    pick[(pick == 3) & lower] = 8
+    pick[(pick == 4) & ~lower & (np.array([opened[c, 1].mean() for c in corners]) < -.64)] = 9
+    return corners, pick
+
+
+corners, chart_of = head_charts()
+flat, sizes = {}, {}
+for index, (name, (density, u_axis, v_axis, _)) in enumerate(CHARTS.items()):
+    used = sorted({i for f in np.flatnonzero(chart_of == index) for i in corners[f]})
+    uv = opened[used] @ np.array([u_axis, v_axis], float).T*density
+    low = uv.min(0)
+    flat[name] = {i: p for i, p in zip(used, uv-low+6)}
+    sizes[name] = np.ceil(uv.max(0)-low+12).astype(int)
+ATLAS, shelf, x, y, tall = (1536, 1024), {}, 0, 0, 0
+for name in sorted(sizes, key=lambda n: -sizes[n][1]):
+    if x+sizes[name][0] > ATLAS[0]:
+        x, y, tall = 0, y+tall, 0
+    shelf[name] = np.array([x, y])
+    x, tall = x+sizes[name][0], max(tall, sizes[name][1])
+print('TSUKI_ATLAS', {n: tuple(int(v) for v in s) for n, s in sizes.items()}, 'height', y+tall)
+if y+tall > ATLAS[1]:
+    raise SystemExit('The head charts do not fit the atlas')
+uv_layer = head.data.uv_layers.new(name='Coat atlas')
+facts = np.column_stack([closed, smooth_normals, opened, head_shape, mouth_gap, lid_t, JAW])
+polygons = []
+# Paint each chart from the back to the front, so skin that is seen covers skin that is not.
+for f in sorted(range(len(corners)), key=lambda f: opened[corners[f]].mean(0) @ (CHARTS[NAMES[chart_of[f]]][3] or (0, 0, 0))):
+    poly, name = head.data.polygons[f], NAMES[chart_of[f]]
+    spots = np.array([flat[name][i] for i in corners[f]])+shelf[name]
+    for li, spot in zip(poly.loop_indices, spots):
+        uv_layer.data[li].uv = spot/ATLAS
+    polygons.append((spots, facts[corners[f]]))
+WHISKERS = [(.062, .862), (.088, .874), (.118, .872), (.142, .862), (.078, .838), (.108, .846), (.138, .838)]
+
+
+def silvering(p, lie):
+    """How much silver lies over her brows, the front of the crown and the cheeks."""
+    x, y, z = p.T
+    out = np.abs(x)
+    silver = (.28*H.gauss(out, z, .148, 1.142, .085, .028)+.18*H.gauss(x, z, 0, 1.235, .19, .034)
+              +.40*H.gauss(out, z, .235, .940, .048, .086))*H.step(-.50, -.62, y)
+    return np.clip(silver*(.85+.3*streaks(p, lie, .010, .022)), 0, .8)
+
+
+def head_paint(facts):
+    """Linear pigment for (n, 15) baked facts: markings, hair, then soft shading."""
+    p, n, (gap, lid, jaw) = facts[:, :3], unit(facts[:, 3:6]), facts[:, 12:].T
+    # How closely other skin crowds each spot, near by for creases and further off for hollows.
+    sculpt, outward = facts[:, 6:9], unit(facts[:, 9:12])
+    here = H.head(sculpt)[0]
+    crease, shade = (1-np.clip((H.head(sculpt+outward*d)[0]-here)/d, 0, 1) for d in (.012, .035))
+    x, y, z = p.T
+    out = np.abs(x)
+    front = H.step(-.60, -.70, y)
+    lip, wet = H.step(.024, .010, gap)*H.step(-.67, -.73, y), H.step(.004, .0, gap)
+    colour, lie = pigment(p, n)
+    colour = blend(colour, SILVER, silvering(p, lie))
+    # Darker down the middle of the forehead, around the eyes and about the nose.
+    eye = np.linalg.norm((np.column_stack([out, y, z])-H.EYE-H.EYE_AXIS*.07)*[1, 1, 1.15], axis=1)
+    mask = np.maximum.reduce([.75*H.gauss(x, z, 0, 1.080, .083, .084), .85*H.step(.118, .062, eye),
+                              .60*H.gauss(x, z, 0, .941, .108, .055)])*front
+    colour = blend(colour, INK, mask)
+    # White-tipped hairs frost the flews and chin, and the lower lip is bare skin.
+    frost = front*H.step(.925, .860, z)*H.step(.02, .09, out+.6*H.step(.80, .76, z))
+    colour = blend(colour, SILVER, frost*H.step(-.3, 1.5, hairs(p, lie)+.8*drift(p, 60))*.42)
+    colour = blend(colour, SKIN, .18*H.gauss(x, z, 0, .800, .075, .022)*front)
+    colour = colour*(1+.13*hairs(p, lie))[:, None]
+    colour = blend(colour, INK*.6, .8*np.exp(-(x/.0035)**2)*H.step(.815, .830, z)*H.step(.921, .906, z)*front)   # the cleft
+    for wx, wz in WHISKERS:
+        spot = np.hypot(out-wx, z-wz)
+        colour = blend(colour, INK, .8*H.step(.0050, .0022, spot)*front)
+    ease = 1-.8*H.gauss(out, z, .115, .985, .036, .036)     # the fold passes close under her eyes, so shade it lightly there
+    colour = colour*((1-.55*ease*H.step(.25, .95, shade))*(1-.5*ease*H.step(.10, .60, crease)))[:, None]
+    # The deep crease around her muzzle, and the soft shade it throws.
+    fold = H.tube(np.column_stack([np.abs(sculpt[:, 0]), sculpt[:, 1:]]), H.CREASE, np.zeros(len(H.CREASE)))
+    fold = fold+.0025*streaks(p, lie, .005, .012)
+    ends = ease*H.step(.785, .87, z)*(1-.6*H.step(.06, .0, out))
+    colour = blend(colour, INK*.7, ends*(.42*H.step(.013, .002, fold)+.38*H.step(.032, .006, fold)))
+    # Dark edges to the flews and eyelids. A pink lower lip rims the open mouth as far as the first hairs of her chin.
+    colour = blend(colour, C('#2c262c'), .88*lip*(1-jaw))
+    ragged = .006*drift(p, 60)+.005*hairs(p, lie)
+    rim = np.maximum(H.step(.031, .024, gap+ragged), H.step(.808, .816, z+ragged)*front)
+    colour = blend(colour, C('#c98084'), .9*jaw*rim)
+    colour = blend(colour, C('#1d191d'), .95*H.step(.085, .040, lid))
+    deep = np.maximum(H.step(-.80, -.66, y), H.step(.100, .150, out))
+    deep = deep+(H.step(-.72, -.60, y)-deep)*jaw
+    inside = blend(np.broadcast_to(np.array(C('#c0606a')), p.shape), C('#2a1a20'), deep)
+    return blend(colour, inside, wet)
+
+
+where, covered = spread_facts(polygons, ATLAS)
+wrapped = coat_texture('Tsuki head coat', covered, head_paint(where[covered].astype(float)))
 mat_portrait=bpy.data.materials.new('Tsuki portrait coat')
 mat_portrait.use_nodes=True
 shader=mat_portrait.node_tree.nodes['Principled BSDF']
 shader.inputs['Roughness'].default_value=.91
 tex=mat_portrait.node_tree.nodes.new('ShaderNodeTexImage')
-tex.image=study
+tex.image=wrapped
 mat_portrait.node_tree.links.new(tex.outputs['Color'],shader.inputs['Base Color'])
-def portrait_uv(obj):
-    uv=obj.data.uv_layers.new(name='Portrait pigment')
-    for loop in obj.data.loops:
-        x,y,z=obj.data.vertices[loop.vertex_index].co
-        fade=smoothstep(-.47,-.62,y)
-        u=.012+fade*((x+.335)/.67-.012)
-        v=.99+fade*((z-.70)/.477-.99)
-        uv.data[loop.index].uv=(max(.001,min(.999,u))*640/1024, 1-(1-max(.001,min(.999,v)))*448/512)
-    obj.data.materials.clear()
-    obj.data.materials.append(mat_portrait)
-    for attribute in list(obj.data.color_attributes):
-        obj.data.color_attributes.remove(attribute)
-    return obj
-angles=[math.tau*j/112 for j in range(112)]
-rows=[]
-for i in range(65):
-    z=.741+.425*i/64
-    width,center,front,back=curve_at(profile,z)
-    row=[]
-    for a in angles:
-        x=width*math.sin(a)
-        y=face_depth(x,z) if math.cos(a)>=0 else center-back*math.cos(a)
-        row.append((x,y,z))
-    rows.append(row)
-head=portrait_uv(rings('Cranium, stop and cheek folds',rows,body_paint))
-# Wrap the portrait around the round skull. Feather the photographed folds
-# into the torso's brindle and short hair at the temples and the lower jaw.
-# Baking the two coats here keeps the same single-texture material in glTF.
-def linear_pixels(image):
-    pixels = np.empty(len(image.pixels), dtype=np.float32)
-    image.pixels.foreach_get(pixels)
-    rgb = pixels.reshape(image.size[1], image.size[0], 4)[:, :, :3]
-    return np.where(rgb <= .04045, rgb / 12.92, ((rgb + .055) / 1.055) ** 2.4)
-
-
-def sample_row(image, x, y):
-    """Bilinear RGB at source pixel centers; the short-hair swatch tiles."""
-    height, width = image.shape[:2]
-    left = np.floor(x - .5).astype(int)
-    bottom = math.floor(y - .5)
-    dx, dy = (x - .5 - left)[:, None], y - .5 - bottom
-    low = image[bottom % height, left % width] * (1 - dx) + image[bottom % height, (left + 1) % width] * dx
-    high = image[(bottom + 1) % height, left % width] * (1 - dx) + image[(bottom + 1) % height, (left + 1) % width] * dx
-    return low * (1 - dy) + high * dy
-
-
-portrait_pixels, hair_pixels = linear_pixels(study), linear_pixels(fur)
-# At the widest part of the head this gives 326 texels/radian across the face;
-# the original 640-pixel frontal chart has ~298. Keep its folds at full density.
-texture_width, texture_height = 2048, 512
-coat = np.ones((texture_height, texture_width, 4), dtype=np.float32)
-longitude = ((np.arange(texture_width) + .5) / texture_width - .5) * math.tau
-for row_index in range(texture_height):
-    z = .741 + .425 * (row_index + .5) / texture_height
-    width, center, _, back = curve_at(profile, z)
-    x = width * np.sin(longitude)
-    # Sample the matching body pigments at the same resolution as the sculpt.
-    ring = [(width * math.sin(a), face_depth(width * math.sin(a), z)
-             if math.cos(a) >= 0 else center - back * math.cos(a)) for a in angles]
-    y = np.interp(longitude, angles, [point[1] for point in ring], period=math.tau)
-    brindle = np.asarray([body_paint(px, py, z) for px, py in ring])
-    base = np.stack([np.interp(longitude, angles, channel, period=math.tau) for channel in brindle.T], axis=1)
-    hair = sample_row(hair_pixels, y * 4.2 * fur.size[0], z * 4.2 * fur.size[1])
-    portrait = sample_row(portrait_pixels, (x + .335) / .67 * 640, 512 - (1 - (z - .70) / .477) * 448)
-    fade = np.clip((abs(longitude) - .84) / .88, 0, 1)
-    face_weight = ((1 - fade * fade * (3 - 2 * fade)) * smoothstep(.741, .805, z))[:, None]
-    # Multiply grain by pigment in linear light, as on the torso, and encode
-    # only the final blend for Blender's sRGB byte image.
-    linear = base * hair * (1 - face_weight) + portrait * face_weight
-    coat[row_index, :, :3] = np.where(linear <= .0031308, 12.92 * linear, 1.055 * linear ** (1 / 2.4) - .055)
-
-wrapped = bpy.data.images.new('Portrait blended into brindle', texture_width, texture_height)
-wrapped.pixels.foreach_set(coat.ravel())
-wrapped.pack()
-head_material = mat_portrait.copy()
-head_material.node_tree.nodes[tex.name].image = wrapped
-head.data.materials[0] = head_material
-uv=head.data.uv_layers.active
-for poly in head.data.polygons:
-    # Split the wrap at the back of the head; the end caps are tiny.
-    columns = [(v % len(angles) / len(angles) + .5) % 1 for v in poly.vertices]
-    crosses_seam = len(columns) == 4 and max(columns) - min(columns) > .5
-    for li in poly.loop_indices:
-        vertex = head.data.loops[li].vertex_index
-        u = (vertex % len(angles) / len(angles) + .5) % 1
-        uv.data[li].uv = (1 if crosses_seam and u == 0 else u, (head.data.vertices[vertex].co.z - .741) / .425)
+head.data.materials.clear()
+head.data.materials.append(mat_portrait)
 facial=[head]
-# Each upper lip is a continuous sweep from the philtrum to the hinge.
-# Its free lower edge hangs beside the incisors and rises towards the cheek.
-flew_sections=[(.000,.852,-.836,.060,.046),(.032,.850,-.843,.073,.062),
-               (.085,.834,-.839,.085,.074),(.138,.829,-.821,.083,.077),
-               (.187,.831,-.787,.070,.069),(.225,.842,-.755,.060,.058),
-               (.257,.858,-.713,.044,.046),(.277,.875,-.666,.025,.028),(.282,.888,-.639,.008,.009)]
-for sign,suffix in [(1,'L'),(-1,'R')]:
-    rows=[]
-    for i in range(48):
-        x=.002+.28*i/47
-        cz,cy,rz,ry=curve_at(flew_sections,x)
-        row=[]
-        for j in range(42):
-            a=j*math.tau/42
-            z=cz+rz*math.sin(a)
-            forward=math.cos(a)
-            y=cy-ry*forward
-            # Sculpt the folded upper cheek directly into the same skin as the
-            # lip. The crest disappears into the alar roll on its medial side.
-            along=smoothstep(.096,.147,x)*smoothstep(.280,.247,x)
-            crest=.936-.101*math.sin(max(0,x-.115)*10.1)
-            ridge=math.exp(-((z-crest)/.015)**2)
-            groove=math.exp(-((z-crest-.016)/.011)**2)
-            y-=along*max(0,forward)*(.020*ridge-.010*groove)
-            row.append((sign*x,y,z))
-        rows.append(row)
-    pad=portrait_uv(rings('Upper lip '+suffix,rows,body_paint))
-    facial.append(pad)
 
-# A horseshoe of skin spans the stop and follows the alar wings down towards
-# the outer cheek. It closes the profile between the planum and the forehead.
-bridge_sections=[(.000,.952,-.826,.035,.061),(.040,.949,-.827,.036,.059),
-                 (.085,.938,-.816,.033,.057),(.122,.917,-.806,.029,.055),
-                 (.154,.886,-.787,.025,.047),(.184,.865,-.765,.019,.034),
-                 (.209,.856,-.738,.010,.023)]
-rows=[]
-for i in range(65):
-    x=-.209+.418*i/64
-    cz,cy,rz,ry=curve_at(bridge_sections,abs(x))
-    rows.append([(x,cy-ry*math.cos(j*math.tau/40),cz+rz*math.sin(j*math.tau/40)) for j in range(40)])
-bridge=portrait_uv(rings('Over-nose fold',rows,body_paint))
-facial.append(bridge)
-rows=[]
-for i in range(24):
-    t=i/23
-    z=.789+.104*t
-    rx=.012+.026*math.sin(math.pi*t)**.65
-    cy=-.870-.020*t
-    rows.append([(rx*math.cos(a*math.tau/24),cy-.020*math.sin(a*math.tau/24),z) for a in range(24)])
-philtrum=portrait_uv(rings('Median lip',rows,body_paint))
-facial.append(philtrum)
-def dark_lip(x,y,z):
-    return lerp3(C('#514047'),C('#a28b87'),smoothstep(.762,.724,z)*.93)
-jaw=ellipsoid('Lower jaw',(0,-.748,.763),(.213,.129,.054),dark_lip,48,26)
-inside=ellipsoid('Gumline',(0,-.770,.782),(.195,.107,.032),lambda x,y,z:C('#4d3539'),44,22)
-tongue=ellipsoid('Tongue blade',(0,-.773,.786),(.081,.072,.018),
-                 lambda x,y,z:lerp3(C('#c78389'),C('#905862'),math.exp(-(x/.008)**2)*.65),40,20)
-for obj in (jaw,inside):
-    for vertex in obj.data.vertices:
-        x,y,z=vertex.co
-        # The mandible bends upward at the mouth corners.
-        flank=smoothstep(.085,.206,abs(x))
-        vertex.co.z+=.027*flank
-        vertex.co.y+=.014*flank
-facial.extend([jaw,inside,tongue])
-# The oral vault stays attached to the upper palate as the mandible lowers.
-vault=ellipsoid('Oral vault',(0,-.753,.795),(.201,.121,.044),
-                lambda x,y,z:lerp3(C('#2d2428'),C('#5d4145'),smoothstep(.82,.75,z)),44,24)
-facial.append(vault)
-for sign in [-1,1]:
-    rows=[[(sign*.131+r*math.cos(j*math.tau/16),-.836+r*math.sin(j*math.tau/16),z) for j in range(16)]
-          for z,r in [(.803,.002),(.783,.012),(.767,.010),(.753,.002)]]
-    facial.append(rings('Upper canine',rows,lambda x,y,z:C('#deceb5')))
+
+def join(name, parts):
+    bpy.ops.object.select_all(action='DESELECT')
+    for part in parts:
+        part.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    if len(parts) > 1:
+        bpy.ops.object.join()
+    parts[0].name = name
+    return parts[0]
+
+
+# The tongue lies on the floor of the mouth. Her underbite shows a row of small
+# lower teeth between two stubby canines; the flews hide the upper ones.
+def tongue_color(p):
+    x, y, z = np.asarray(p).T
+    return blend(np.broadcast_to(np.array(C('#dc6f7a')), (len(x), 3)), C('#a34d5a'), np.maximum(np.exp(-(x/.010)**2)*.6, H.step(-.80, -.70, y)*.7))
+mouth_parts=[ellipsoid('Tongue blade',(0,-.768,.806),(.092,.092,.016),tongue_color,28,14)]
+for x,y,wide,tall in [(.099,-.814,.0090,.040),(.080,-.826,.0080,.033),(.062,-.835,.0080,.032),(.045,-.841,.0080,.030),(.028,-.844,.0080,.029),(.010,-.845,.0080,.029)]:
+    for sign in [-1,1]:
+        rows=[[(sign*x+r*wide*math.cos(j*math.tau/10),y+.8*r*wide*math.sin(j*math.tau/10),.806+tall*t) for j in range(10)]
+              for t,r in [(0,1),(.5,.95),(.85,.65),(1,.25)]]
+        mouth_parts.append(rings('Lower tooth',rows,lambda p:np.tile(C('#fff0d0'),(len(p),1))))
+TONGUE=len(mouth_parts[0].data.vertices)
+tongue=join('Tongue blade',mouth_parts)
+facial.append(tongue)
+
 # Carve both nares into one cambered nose leather. Its outline has a rounded
 # top and narrow central column, two wing lobes and an undercut on each wing.
 nose_rows=[]
-for i in range(1,27):
-    r=i/26
+for i in range(1,21):
+    r=i/20
     row=[]
-    for j in range(96):
-        a=j*math.tau/96
+    for j in range(64):
+        a=j*math.tau/64
         s,c=math.sin(a),math.cos(a)
-        x=.103*r*c*(1+.20*s)
-        z=.920+.055*r*s+.008*r*c*c-.005*max(s,0)*math.exp(-(x/.012)**2)
-        wing=gauss(abs(x),z,.055,.925,.023,.014)
-        slit=math.exp(-((z-.916-.21*(abs(x)-.047))/.007)**2-((abs(x)-.059)/.031)**2)
-        y=-.925+.043*r*r+.038*wing+.018*slit+.005*math.exp(-(x/.005)**2)*smoothstep(.925,.878,z)
+        x=.080*r*c*(1+.20*s)
+        z=.948+.052*r*s+.007*r*c*c-.005*r*max(s,0)*math.exp(-(x/.012)**2)
+        wing=H.gauss(abs(x),z,.042,.951,.018,.015)
+        slit=math.exp(-((z-.943-.21*(abs(x)-.040))/.006)**2-((abs(x)-.047)/.025)**2)
+        y=-.920+.040*r*r+.024*wing+.016*slit+.005*math.exp(-(x/.005)**2)*smoothstep(.951,.904,z)
         row.append((x,y,z))
     nose_rows.append(row)
-nose_rows.append([(x,y+.053,z) for x,y,z in nose_rows[-1]])
-def leather(x,y,z):
-    hollow=gauss(abs(x),z,.054,.924,.024,.015)
-    pebble=.5+.5*math.sin(900*x+1.6*math.sin(630*z))*math.cos(850*z+1.4*math.sin(610*x))
-    base=lerp3(C('#393536'),C('#665954'),.30+.45*pebble)
-    return lerp3(base,C('#141318'),min(1,hollow*1.6))
+nose_rows.append([(x*.97,y+.040,.948+(z-.948)*.97) for x,y,z in nose_rows[-1]])
+def leather(p):
+    x,y,z=np.asarray(p).T
+    hollow=np.exp(-((np.abs(x)-.042)/.019)**2-((z-.950)/.015)**2)
+    pebble=.5+.5*np.sin(900*x+1.6*np.sin(630*z))*np.cos(850*z+1.4*np.sin(610*x))
+    base=blend(np.broadcast_to(np.array(C('#46464d')),(len(x),3)),C('#64636b'),.20+.35*pebble)
+    return blend(base,C('#0b090c'),np.minimum(1,hollow*1.7))
 nose=rings('Nose wings and recessed nares',nose_rows,leather,vcol_material('Tsuki nose leather',.54))
 facial.append(nose)
-# Set narrow tapered whisker follicles directly on the forward lip surface.
-for sign in [-1,1]:
-    follicles=[]
-    for x,zoff in [(.071,.010),(.094,.019),(.120,.016),(.146,.008),(.088,-.009),(.115,-.003),(.141,-.013)]:
-        cz,cy,rz,ry=curve_at(flew_sections,x)
-        y=cy-ry*math.sqrt(1-(zoff/rz)**2)
-        dot=ellipsoid('Whisker root',(sign*x,y,cz+zoff),(.0026,.0018,.0022),lambda x,y,z:C('#504b4c'),8,6)
-        follicles.append(dot)
-    bpy.ops.object.select_all(action='DESELECT')
-    for dot in follicles:dot.select_set(True)
-    bpy.context.view_layer.objects.active=follicles[0]
-    bpy.ops.object.join()
-    facial.append(bpy.context.object)
 
-# Corneas occupy real almond-shaped openings. The lid loops grow continuously
-# out into the eye socket, and roll over the cornea for a blink.
-for side,suffix in [(1,'L'),(-1,'R')]:
-    cx,cz=side*.187,.995
-    def eye_surface(x,z):
-        dx=(x-cx)/.055
-        dz=(z-cz-.10*side*(x-cx))/.036
-        return eye_plane(x,z)-.002-.019*max(0,1-dx*dx-dz*dz)
-    def aperture(a):
-        co,si=math.cos(a),math.sin(a)
-        return cx+.055*co,cz+(.033 if si>0 else .036)*si*(1-.12*co*co)+side*.0055*co
-    def iris_color(x,y,z):
-        u,v=(x-cx)/.041,(z-cz)/.039
-        r=math.hypot(u,v)
-        amber=lerp3(C('#715644'),C('#9a7752'),.40+.17*math.sin(math.atan2(v,u)*37+r*15))
-        amber=lerp3(amber,C('#3d302b'),smoothstep(.81,1.02,r))
-        color=lerp3(C('#262327'),amber,smoothstep(.67,.79,r))
-        glint=gauss(x,z,cx-.014,cz+.019,.007,.006)+.5*gauss(x,z,cx+.013,cz+.011,.003,.003)
-        return lerp3(color,C('#fff5d8'),min(1,glint*1.25))
+# The globes. The game paints iris, pupil and glint from the surface direction.
+def iris_color(p):
+    q=(np.asarray(p)*[1,1,1]); q[:,0]=np.abs(q[:,0])
+    out=np.degrees(np.arccos(np.clip((q-H.EYE)@H.EYE_AXIS/H.EYE_R,-1,1)))
+    colour=blend(np.tile(C('#17110f'),(len(q),1)),C('#8a5a2c'),H.step(20,25,out))
+    return blend(colour,C('#e8dfd2'),H.step(38,42,out))
+globes=[]
+for side in (1,-1):
     rows=[]
-    for k in range(1,24):
-        r=k/23
-        row=[]
-        for j in range(80):
-            x,z=aperture(j*math.tau/80)
-            x,z=cx+(x-cx)*r,cz+(z-cz)*r
-            row.append((x,eye_surface(x,z),z))
-        rows.append(row)
-    eye=rings('Amber cornea '+suffix,rows,iris_color,MAT_EYE)
-    facial.append(eye)
-    rows=[]
-    for ring in range(8):
-        v=ring/7
-        row=[]
-        for j in range(80):
-            a=j*math.tau/80
-            x,z=aperture(a)
-            x+=.024*v*math.cos(a)
-            z+=(.033 if math.sin(a)>0 else .029)*v*math.sin(a)
-            innerx,innerz=aperture(a)
-            y=(1-v)*(eye_surface(innerx,innerz)-.002)+v*(face_depth(x,z)+.003)-.0035*math.sin(v*math.pi)
-            row.append((x,y,z))
-        rows.append(row)
-    # Open annulus; capping this surface would cover the eye.
-    faces=[(k*80+j,k*80+(j+1)%80,(k+1)*80+(j+1)%80,(k+1)*80+j) for k in range(7) for j in range(80)]
-    points=[p for row in rows for p in row]
-    def rim_color(x,y,z):
-        r=math.hypot((x-cx)/.053,(z-cz-side*.005*(x-cx)/.053)/.039)
-        return lerp3(C('#493c3d'),pigment(x,y,z),smoothstep(1.10,1.78,r))
-    rim=mesh_object('Lid margin and orbit '+suffix,points,faces,rim_color)
-    # Only the wet lid margin is dark. The broad surrounding folds share the
-    # face's UVs all the way across the boundary with the brow and temple.
-    portrait_uv(rim)
-    rim.data.materials.append(MAT_BODY)
-    set_colors(rim,lambda x,y,z:C('#493e3c'))
-    for poly in rim.data.polygons:
-        if max(poly.vertices)<2*80:poly.material_index=1
-    material_boundary_colors(rim,0)
-    # Force outward normals on the open front-facing skin.
-    if sum(f.normal.y for f in rim.data.polygons)>0:
-        rim.data.flip_normals()
-    facial.append(rim)
+    for k in range(1,17):
+        out=math.radians(80)*k/16
+        rows.append([tuple((H.EYE+H.EYE_R*(math.cos(out)*H.EYE_AXIS+math.sin(out)*(math.cos(a)*H.E1+math.sin(a)*H.E2)))*[side,1,1])
+                     for a in (j*math.tau/40 for j in range(40))])
+    globes.append(rings('Amber cornea',rows,iris_color,MAT_EYE))
+facial.append(join('Amber cornea',globes))
 
 # Rolled pinnae. A front bowl turns into the back of the ear around its rim.
 # The two ears lean at slightly different angles in both supplied photographs.
+ears=[]
 for side,suffix in [(1,'L'),(-1,'R')]:
-    tilt=.031 if side>0 else .051
+    tilt=.042 if side>0 else .047
     def ear_point(r,a,offset):
         s,c=math.sin(a),math.cos(a)
         t=r*s
         # Draw the upper rim and its inner folds toward the same rounded tip.
         tip = smoothstep(.22, 1.0, t)
-        x=side*(.184+tilt*(t+.7))+r*.102*c*(1+.17*s)*(1-.18*tip)
-        z=1.184+r*.181*s+side*.005+.006*tip
-        y=-.534+.063*t+side*.32*(x-side*.184)+offset
+        x=side*(.174+tilt*(t+.7))+r*.106*c*(1+.04*s)*(1-.12*tip)
+        z=1.240+r*(.196 if s>0 else .196-.036*smoothstep(0,.7,c))*s+side*.005+.006*tip
+        y=-.534+.063*t+side*.32*(x-side*.174)+offset
         return (x,y,z)
     layers=[(.012,.026),(.18,.029),(.33,.023),(.47,.010),(.59,-.007),
             (.69,-.028),(.79,-.043),(.88,-.052),(.96,-.049),(1,-.034),
             (1.005,-.016),(.97,.001),(.87,.018),(.65,.035),(.32,.047),(.025,.051)]
-    rows=[]; colors=[]
+    rows=[]
     for k,(r,offset) in enumerate(layers):
         row=[]
-        for j in range(72):
-            a=math.tau*j/72
+        for j in range(48):
+            a=math.tau*j/48
             # Inner crus curves up from the central base; a shallower outer fold
-            # branches across the lower half of the cup.
-            x,y,z=ear_point(r,a,offset)
-            dy=.022*gauss(side*x,z,.166,1.138,.034,.050)+.015*gauss(side*x,z,.223,1.155,.026,.045)
+            # branches across the lower half of the cup. The rim rounds off into the outer foot.
+            x,y,z=ear_point(r,a,offset*(1-.6*smoothstep(-.05,-.55,r*math.sin(a))*max(0,math.cos(a))))
+            dy=.022*H.gauss(side*x,z,.156,1.190,.034,.054)+.015*H.gauss(side*x,z,.213,1.209,.026,.049)
             if k<=8:y-=dy
             row.append((x,y,z))
-            if k<8:
-                inner=lerp3(C('#6c5556'),C('#bf9289'),smoothstep(1.085,1.269,z)*.82+min(.14,dy*5))
-                colors.append(lerp3(inner,pigment(x,y,z),smoothstep(.65,.91,r)))
-            else:colors.append(pigment(x,y,z))
         rows.append(row)
-    ear=rings('Pinna '+suffix,rows,body_paint)
-    for ix,rgb in enumerate(colors):ear.data.color_attributes['Col'].data[ix].color=(*rgb,1)
-    # Use two UV charts in the same packed atlas. The bowl contains pigment
-    # sampled inside the ear; the rolled edge and outer ear carry coat grain.
-    ear.data.materials.append(mat_portrait)
-    uv=ear.data.uv_layers.new(name='Pinna bowl')
-    for poly in ear.data.polygons:
-        if max(poly.vertices)>=8*72:continue
-        poly.material_index=1
-        for loop in poly.loop_indices:
-            ix=ear.data.loops[loop].vertex_index
-            r=layers[ix//72][0]
-            a=(ix%72)*math.tau/72
-            u=.5+.48*side*r*math.cos(a)
-            v=.50+.48*r*math.sin(a)
-            uv.data[loop].uv=((704+u*255)/1024,1-(1-v)*383/512)
-    material_boundary_colors(ear,1)
+    ear=rings('Pinna '+suffix,rows,None)
+    bowl=np.array([r if k<9 else 2. for k,(r,_) in enumerate(layers) for j in range(48)])
+    # An ear takes the shading of the head where it grows out of it.
+    # Its root flares into the skin, and behind the bowl the outer foot sinks under it.
+    spots,own=(np.array([getattr(v,what) for v in ear.data.vertices]) for what in ('co','normal'))
+    skin,above=unit(H.gradient(spots)),H.head(spots)[0]
+    behind=H.step(.6,.96,bowl)
+    spots+=on_skin(own,skin)*(.022*np.clip(1-above/.055,0,1)**2)[:,None]
+    spots[:48]=spots[48:96].mean(0)   # close the middle of the bowl
+    spots-=skin*(behind*H.step(1.17,1.09,spots[:,2])*H.step(.18,.22,np.abs(spots[:,0]))*np.maximum(H.head(spots)[0]+.016,0))[:,None]
+    ear.data.vertices.foreach_set('co',spots.ravel())
+    ear.data.normals_split_custom_set_from_vertices(unit(blend(own,skin,(.95-.5*(bowl>1.5))*H.step(.035,.004,above))).tolist())
+    ears.append((ear,bowl))
     facial.append(ear)
 
-    # The antitragus rises from the outer base and rolls into the pinna.
-    rows=[]
-    for i in range(31):
-        t=i/30
-        cx=side*(.222+.038*math.sin(t*2.5))
-        cy=-.560+.032*t
-        cz=1.071+.101*t
-        rad=.002+.018*math.sin(t*math.pi)**.75
-        rows.append([(cx+rad*math.cos(j*math.tau/20),cy+rad*.73*math.sin(j*math.tau/20),cz)
-                     for j in range(20)])
-    facial.append(rings('Ear cartilage '+suffix,rows,
-                        lambda x,y,z:lerp3(pigment(x,y,z),C('#927573'),.35)))
 
-# The reference harness has a dorsal grip and a fabric chest panel. Straps
-# follow the rib sections, and adjacent edge rows carry the lighter binding.
-def cloth_color(x,y,z):
-    return C('#ba3e4a')
+# ---------------------------------------------------------------- body texture
+# Body and ears share one atlas. The browser multiplies it by the vertex colour,
+# which darkens the skin beside the harness and marks where no hair grows.
+SKINS=[(dog,[-1.]*len(dog.data.vertices))]+ears
+BODY_ATLAS=(1536,1024)
+bpy.ops.object.select_all(action='DESELECT')
+for obj,_ in SKINS:
+    for layer in list(obj.data.uv_layers):obj.data.uv_layers.remove(layer)
+    obj.data.uv_layers.new(name='Coat atlas')
+    obj.select_set(True)
+bpy.context.view_layer.objects.active=dog
+bpy.ops.object.mode_set(mode='EDIT')
+bpy.ops.mesh.select_all(action='SELECT')
+bpy.ops.uv.smart_project(angle_limit=math.radians(66),island_margin=.003,area_weight=0.,correct_aspect=False)
+bpy.ops.object.mode_set(mode='OBJECT')
+polygons=[]
+for obj,bowl in SKINS:
+    mesh=obj.data
+    facts=np.array([(*v.co,*v.normal,b) for v,b in zip(mesh.vertices,bowl)])
+    for poly in mesh.polygons:
+        spots=np.array([mesh.uv_layers[0].data[i].uv for i in poly.loop_indices])*BODY_ATLAS
+        polygons.append((spots,facts[list(poly.vertices)]))
+
+
+def body_paint(facts):
+    """Linear pigment for (n, 7) baked facts; the last is the radius inside an ear's bowl, 2 behind it, -1 elsewhere."""
+    p, n, bowl = facts[:, :3], unit(facts[:, 3:6]), facts[:, 6]
+    x, y, z = p.T
+    colour, lie = pigment(p, n)
+    colour = blend(colour, WHITE, chest_white(p)*(bowl < 0))
+    # Dark hollows between the toes, and dark nails.
+    for px, py in ((.19, -.323), (.205, .321)):
+        near = np.exp(-((y-py+.095)/.045)**2)*H.step(.095, .065, z)
+        colour = blend(colour, INK*.6, .85*near*np.exp(-((np.abs(np.abs(x)-px)-.0205)/.0045)**2))
+        for toe in (-1, 0, 1):
+            nail = np.linalg.norm((np.column_stack([np.abs(x)-px-toe*.041, y-py+.118-abs(toe)*.012, z-.030]))/[.012, .020, .012], axis=1)
+            colour = blend(colour, C('#221f24'), H.step(1.15, .85, nail))
+    # Ears: dark hair behind and around the rim, thin silver hair over pink-grey skin inside.
+    # At the root they take the colour of the head.
+    ear = bowl >= 0
+    root, tip = np.zeros(len(p)), np.zeros(len(p))
+    above = H.head(p[ear])[0]
+    root[ear], tip[ear] = H.step(.050, .008, above), np.maximum(H.step(-.005, .12, above), .6*(bowl[ear] > 1.5))
+    colour = blend(colour, INK, .65*tip)
+    colour[ear] = blend(colour[ear], SILVER, H.step(.03, 0, above)*silvering(p[ear], lie[ear]))
+    inside = blend(blend(np.broadcast_to(np.array(C('#bd9391')), p.shape), C('#8d7479'), H.step(1.29, 1.16, z)), SILVER, .35*H.step(.0, .9, hairs(p, lie)))
+    colour = blend(colour, inside, .9*H.step(1.0, .55, bowl)*ear*(1-root))
+    return colour*(1+.15*hairs(p, lie))[:, None]
+
+
+where, covered = spread_facts(polygons, BODY_ATLAS)
+print('TSUKI_ATLAS body filled', round(covered.mean(), 2))
+fur_mat=MAT_BODY.copy()
+fur_mat.name='Tsuki short coat'
+nodes,links=fur_mat.node_tree.nodes,fur_mat.node_tree.links
+tex=nodes.new('ShaderNodeTexImage')
+tex.image=coat_texture('Tsuki body coat',covered,body_paint(where[covered].astype(float)))
+multiply=nodes.new('ShaderNodeMix')
+multiply.data_type,multiply.blend_type='RGBA','MULTIPLY'
+multiply.inputs[0].default_value=1
+links.new(next(n for n in nodes if n.type=='VERTEX_COLOR').outputs['Color'],next(i for i in multiply.inputs if i.identifier=='A_Color'))
+links.new(tex.outputs['Color'],next(i for i in multiply.inputs if i.identifier=='B_Color'))
+links.new(next(o for o in multiply.outputs if o.identifier=='Result_Color'),nodes['Principled BSDF'].inputs['Base Color'])
+for obj,_ in SKINS:
+    obj.data.materials.clear()
+    obj.data.materials.append(fur_mat)
+
+# Her harness: straps follow the skin with a padded middle, and their edges carry a lighter binding.
 cloth_parts=[]
-def strap(name,rows,edge=True):
+def pad(j,n,edge=.007,rise=.011):
+    return edge+rise*math.sin(math.pi*j/(n-1))
+def strap(name,rows):
     n=len(rows[0])
     faces=[(i*n+j,i*n+j+1,(i+1)*n+j+1,(i+1)*n+j) for i in range(len(rows)-1) for j in range(n-1)]
-    obj=mesh_object(name,[p for row in rows for p in row],faces,cloth_color)
-    for v in obj.data.vertices:
-        j=v.index%n
-        color=C('#e59493') if edge and j in (1,n-2) else C('#772e3c') if j in (0,n-1) else C('#bd4056')
-        obj.data.color_attributes['Col'].data[v.index].color=(*color,1)
-    obj.data.materials[0].use_backface_culling=False
+    tones=np.array([C('#8a2430') if j in (0,n-1) else C('#ee9a86') if j in (1,n-2) else C('#c9323c') for j in range(n)]*len(rows))
+    obj=mesh_object(name,[p for row in rows for p in row],faces,lambda p:tones)
     cloth_parts.append(obj)
 from mathutils.bvhtree import BVHTree
 skin_surface=BVHTree.FromObject(dog,bpy.context.evaluated_depsgraph_get())
@@ -638,85 +752,59 @@ def girth(y,a,lift):
         return ((rx+lift)*math.sin(a),y,zc+(rz+lift)*math.cos(a))
     return tuple(hit+radial*lift)
 
-def sternum(x,z):
-    hit,_,_,_=skin_surface.ray_cast(Vector((x,-1.3,z)),Vector((0,1,0)),1.7)
-    return (x,hit.y-.010,z)
-
-# Two bound straps fork around the white flash and meet over the breastbone.
+# One bound strap a side runs from the breastbone, around the white flash and
+# over the shoulder to the dorsal saddle, turning flat with the skin all the way.
+def nearest(point):
+    hit,normal,_,_=skin_surface.find_nearest(point)
+    return hit,normal
+path=H.spline([(.004,-.50,.468),(.072,-.50,.555),(.138,-.48,.665),(.196,-.42,.765),(.200,-.335,.85),(.150,-.235,.905),(.078,-.165,.935)],49)
 for side in [-1,1]:
+    middle=[nearest(Vector((side*x,y,z))) for x,y,z in path]
+    for _ in range(14):   # iron out bumps in the skin
+        middle=middle[:1]+[nearest((a[0]+b[0])/2) for a,b in zip(middle,middle[2:])]+middle[-1:]
     rows=[]
-    for i in range(29):
-        t=i/28
-        z=.41+.36*t
-        mid=.018+.181*t
-        half=.021+.012*math.sin(math.pi*t)
-        rows.append([sternum(side*(mid+(j/8-.5)*2*half),z) for j in range(9)])
-    strap('Y harness chest webbing',rows)
-# Continue each breast strap over the shoulder to the dorsal saddle. The
-# search direction turns forward at the neck so it cannot hit a front paw.
-for side in [-1,1]:
-    rows=[]
-    for i in range(39):
-        t=i/38
-        x=.073+.126*math.sin(t*math.pi/2)
-        y=-.151-.332*t
-        z=.912-.142*t*t
-        outward=Vector((side*.53*math.sin(t*math.pi),-t,1-t)).normalized()
-        row=[]
-        for j in range(9):
-            across=(j/8-.5)*.066
-            start=Vector((side*(x+across),y,z))+outward
-            hit,_,_,_=skin_surface.ray_cast(start,-outward,1.65)
-            row.append(tuple(hit+outward*.011))
-        rows.append(row)
-    strap('Shoulder binding',rows)
+    for i,(at,normal) in enumerate(middle):
+        run=middle[min(i+1,48)][0]-middle[max(i-1,0)][0]
+        across=run.cross(normal).normalized()*(.027+.006*math.sin(math.pi*i/48))
+        under=1-smoothstep(33,40,i)   # the end is sewn in under the saddle
+        rows.append([(lambda hit,n:hit+n*under*pad(j,9,.007+.007*smoothstep(20,6,i)))(*nearest(at+across*(j/4-1))) for j in range(9)])
+    rows=np.array(rows)
+    for _ in range(10):   # webbing bridges the hollows of the shoulder
+        rows[1:-1]=rows[1:-1]*.5+(rows[:-2]+rows[2:])*.25
+    strap('Y harness chest webbing',rows.tolist())
+# The moon pin sits where they cross. Record its seat for the game.
+seat,facing,_,_=skin_surface.ray_cast(Vector((0,-1.3,.462)),Vector((0,1,0)),1.7)
+seat=seat+facing*.026
 rows=[]
-for i in range(81):
-    a=i*math.tau/80
-    rows.append([girth(.064+(j/8-.5)*.069,a,.015+.002*math.sin(j*math.pi/8)) for j in range(9)])
+for i in range(65):
+    a=i*math.tau/64
+    rows.append([girth(.064+(j/8-.5)*.069,a,pad(j,9)) for j in range(9)])
 strap('Rib strap',rows)
 rows=[]
 for i in range(37):
     t=i/36
-    y=-.315+.424*t
+    y=-.262+.371*t
     span=.39+.24*(.5+.5*math.cos(t*math.tau))
-    rows.append([girth(y,span*(j/12-1),.025) for j in range(25)])
+    flat=.25+.75*smoothstep(0,.2,t) if i else -.4   # its front edge lies close to her neck and is sewn down
+    rows.append([girth(y,span*(j/12-1),flat*pad(j,25,.010,.012)) for j in range(25)])
 strap('Saddle with bound edges',rows)
-# Raised handle is a flattened fabric loop with daylight beneath it.
-rows=[]
-for i in range(45):
-    t=i/44
-    y=-.247+.306*t
-    z=girth(y,0,.026)[2]+.071*math.sin(math.pi*t)**.8
-    rows.append([((j/8-.5)*.061,y,z+.004*math.sin(j*math.pi/8)) for j in range(9)])
-strap('Harness handle',rows)
-# Twist and stitching are visible from the trailing camera.
-for side in [-1,1]:
-    rows=[]
-    for i in range(19):
-        t=i/18;y=-.294+.373*t
-        a=side*(1.09+.15*math.sin(math.pi*t))
-        # Lie flat on the coat, rising only to pass over the rib strap.
-        lift=.008+.010*smoothstep(-.01,.03,y)
-        rows.append([girth(y,a+(j/6-.5)*.17,lift) for j in range(7)])
-    strap('Side tape',rows)
-    for offset in [-.025,.025]:
-        rows=[]
-        for i in range(11):
-            a=side*(1.02+i*.022)
-            rows.append([girth(.048+offset+j*.002,a,.024) for j in range(5)])
-        buckle=mesh_object('Gunmetal slide',[p for row in rows for p in row],
-             [(i*5+j,i*5+j+1,(i+1)*5+j+1,(i+1)*5+j) for i in range(10) for j in range(4)],
-             lambda x,y,z:C('#6d7172'))
-        cloth_parts.append(buckle)
+# The leash ring lies on the saddle under a sewn tab.
+RING=[Vector(girth(y,0,.022)) for y in (.045,.055,.065)]
+rows=[[girth(-.018+.052*i/8,.20*(j/8-.5),.020+.018*math.sin(math.pi*i/8)) for j in range(9)] for i in range(9)]
+strap('Leash tab',rows)
+harness=join('Rib strap',cloth_parts)
+webbing=BVHTree.FromObject(harness,bpy.context.evaluated_depsgraph_get())
+def beside_harness(points):
+    gap=np.array([webbing.find_nearest(Vector(p))[3] for p in points])
+    return (.45+.55*H.step(.006,.040,gap))[:,None]*np.ones(3)
+set_colors(dog,beside_harness)
+for ear,_ in ears:set_colors(ear,np.ones_like)
 
 # ================================================================ skeleton
 # Joint centres sit inside the sculpt: the point of the shoulder in front of
 # the brisket, the elbow tucked under it, a short forearm to the carpus; on the
 # hind leg the hip socket, the forward stifle and the high, set-back hock.
 from mathutils import Matrix
-from mathutils.bvhtree import BVHTree
-import numpy as np
 
 GROUND = min(v.co.z for v in dog.data.vertices)    # lowest sole in the sculpt
 
@@ -735,12 +823,14 @@ FORE_CHAIN = ('upperarm', 'forearm', 'forepaw', 'foretoes')
 HIND_CHAIN = ('thigh', 'shin', 'hindfoot', 'hindtoes')
 
 
+def ear_seam(points):
+    return np.abs(H.head(points)[0]) < .012
+
+
 def ear_axis(suffix):
-    """Base and tip of a pinna, measured on the sculpt."""
-    points = [v.co.copy() for v in bpy.data.objects['Pinna '+suffix].data.vertices]
-    low = min(p.z for p in points)
-    base = [p for p in points if p.z < low+.03]
-    return sum(base, Vector())/len(base) - Vector((0, 0, .02)), max(points, key=lambda p: p.z)
+    """The middle of the seam where a pinna grows out of the skull, and its tip."""
+    points = np.array([v.co for v in bpy.data.objects['Pinna '+suffix].data.vertices])
+    return Vector(points[ear_seam(points)].mean(0)), Vector(points[points[:, 2].argmax()])
 
 
 SKELETON = [('root', (0, 0, 0), (0, -.25, 0), None),
@@ -815,7 +905,7 @@ def relax_weights(mesh, table, passes):
     return [{b: grid[i, k] for k, b in enumerate(bones) if grid[i, k] > 1e-3} for i in range(len(table))]
 
 
-TAIL_ROOT = Vector((.025, .532, .715))
+TAIL_ROOT = Vector((.022, .540, .722))
 
 
 def skin_weights(co):
@@ -832,7 +922,7 @@ def skin_weights(co):
                'neck': neck, 'head': skull}
     # The skin over each shoulder blade rolls with it; the screw tail is its own piece.
     blade = smoothstep(.06, .16, out)*math.exp(-((y+.25)/.12)**2-((z-.66)/.11)**2)*.55
-    tail = smoothstep(.11, .065, (co-TAIL_ROOT).length)
+    tail = smoothstep(.095, .05, (co-TAIL_ROOT).length)
     weights = {b: w*(1-blade)*(1-tail) for b, w in weights.items()}
     weights['scapula.'+s] = blade*(1-tail)
     weights['tail'] = tail
@@ -858,115 +948,137 @@ def skin_weights(co):
     return weights
 
 
-skin_table = relax_weights(dog.data, [skin_weights(v.co) for v in dog.data.vertices], 4)
+# The webbing stays on her shoulders when her neck bends, and so does the skin under it.
+skin_table = [skin_weights(v.co) for v in dog.data.vertices]
+for v, weights in zip(dog.data.vertices, skin_table):
+    held = .6*smoothstep(.07, .03, webbing.find_nearest(v.co)[3])*weights['neck']
+    weights['neck'] -= held
+    weights['chest'] += held
+skin_table = relax_weights(dog.data, skin_table, 4)
 write_weights(dog, skin_table)
 
-# The face, ears and jowls are separate sculpted surfaces with their own bones.
+# The head skin carries the jaw from the mouth opening back to the throat, the
+# flews on their own bones, and a little of the neck inside the collar.
+# An ear and the skin around it share this much of the ear's pull where they meet, so neither tears away.
+SEAM = .15
 for part in facial:
     points = [v.co for v in part.data.vertices]
-    side = 'L' if sum(p.x for p in points) >= 0 else 'R'
-    if part.name.startswith(('Lower jaw', 'Gumline', 'Tongue blade')):
-        table = [{'jaw': 1.} for _ in points]
-    elif part.name.startswith(('Upper lip', 'Whisker root')):
+    if part is head:
         table = []
-        for p in points:
-            flew = smoothstep(.93, .84, p.z)*smoothstep(.03, .12, abs(p.x))
-            table.append({'jowl.'+side: flew, 'head': 1-flew})
-    elif part.name.startswith(('Pinna', 'Ear cartilage')):
+        spots = np.array([v.co for ear, _ in ears for v in ear.data.vertices])
+        spots = spots[ear_seam(spots)]
+        for p, jaw in zip(points, JAW):
+            side = 'L' if p.x >= 0 else 'R'
+            flew = .8*(1-jaw)*smoothstep(.94, .85, p.z)*smoothstep(.03, .12, abs(p.x))*smoothstep(-.62, -.72, p.y)
+            neck = (1-jaw)*smoothstep(-.46, -.34, p.y)*smoothstep(.95, .78, p.z)*.8
+            ear = SEAM*smoothstep(.09, 0, np.linalg.norm(spots-p, axis=1).min())
+            table.append({'jaw': jaw, 'jowl.'+side: flew, 'neck': neck, 'ear.'+side: ear, 'head': max(0., 1-jaw-flew-neck-ear)})
+    elif part is tongue:
+        table = [{'jaw': 1.} for _ in points]
+    elif part.name.startswith('Pinna'):
+        side = part.name[-1]
         base, tip = HEADS['ear.'+side].z, TAILS['eartip.'+side].z
         table = []
-        for p in points:
-            h = (p.z-base)/(tip-base)
-            upper, skull = smoothstep(.35, .65, h), 1-smoothstep(.04, .16, h)
-            table.append({'eartip.'+side: upper, 'head': skull, 'ear.'+side: max(0., 1-upper-skull)})
+        for p, above in zip(points, H.head(np.array(points))[0]):
+            upper, pull = smoothstep(.30, .65, (p.z-base)/(tip-base)), SEAM+(1-SEAM)*smoothstep(0, .08, above)
+            table.append({'eartip.'+side: upper*pull, 'ear.'+side: (1-upper)*pull, 'head': 1-pull})
     else:
         table = [{'head': 1.} for _ in points]
     write_weights(part, table)
 
-# Harness pieces take the blended weights of the skin under each vertex.
+# The harness takes the blended weights of the skin under each vertex.
 skin_points = [v.co.copy() for v in dog.data.vertices]
 skin_faces = [p.vertices[:] for p in dog.data.polygons]
 skin_tree = BVHTree.FromPolygons(skin_points, skin_faces)
-for strap_part in cloth_parts:
-    table = []
-    for v in strap_part.data.vertices:
-        hit, _, face, _ = skin_tree.find_nearest(v.co)
-        mixed = {}
-        for corner in skin_faces[face]:
-            share = 1/max(.002, (skin_points[corner]-hit).length)**2
-            for bone, w in skin_table[corner].items():
-                mixed[bone] = mixed.get(bone, 0.) + share*w
-        table.append(mixed)
-    write_weights(strap_part, table)
+table = []
+for v in harness.data.vertices:
+    hit, _, face, _ = skin_tree.find_nearest(v.co)
+    mixed = {}
+    for corner in skin_faces[face]:
+        share = 1/max(.002, (skin_points[corner]-hit).length)**2
+        for bone, w in skin_table[corner].items():
+            mixed[bone] = mixed.get(bone, 0.) + share*w
+    table.append(mixed)
+write_weights(harness, relax_weights(harness.data, table, 14))
 
-for part in [dog] + facial + cloth_parts:
+for part in [dog, harness] + facial:
     part.parent = arm
     part.modifiers.new("Armature", 'ARMATURE').object = arm
 
 
 # ================================================================ facial controls
-# Shape keys named for the game: Blink_L/R, Squint, Attentive, Pant, JowlLift.
-def add_shape(obj, name, offsets):
+def add_shape(obj, name, points):
     if not obj.data.shape_keys:
         obj.shape_key_add(name='Basis')
     key = obj.shape_key_add(name=name, from_mix=False)
     key.value = 0.
-    for v, point in zip(obj.data.vertices, key.data):
-        point.co = v.co + Vector(offsets(v.index, v.co))
+    key.data.foreach_set('co', np.asarray(points, np.float32).ravel())
 
 
-def objects(prefix):
-    return [o for o in facial if o.name.startswith(prefix)]
+REACH = np.abs(closed[:, 0])
+SIDE = np.where(closed[:, 0] >= 0, 1., -1.)
+FREE = H.step(.10, .80, lid_t)      # skin that is not tied to the globe
 
 
-for rim in objects('Lid margin and orbit'):
-    ring_size = 80
-    co = [v.co.copy() for v in rim.data.vertices]
-
-    def lids(index, _, upper_share=1., lower_share=1., raise_brow=0.):
-        ring, j = divmod(index, ring_size)
-        a = math.tau*j/ring_size
-        across = math.sqrt(max(0., 1-math.cos(a)**2))
-        upper = co[j] if math.sin(a) > 0 else co[(ring_size-j) % ring_size]
-        lower = co[(ring_size-j) % ring_size] if math.sin(a) > 0 else co[j]
-        gap = upper.z-lower.z
-        fade = (1-ring/7)**1.4
-        if math.sin(a) > 0:     # upper lid rolls down over the cornea
-            dz = upper_share*(-.80*gap-.003) + raise_brow*(.006*fade + .004*ring/7)*across
-            return (0, upper_share*-.026*across*fade, dz*fade if not raise_brow else dz)
-        return (0, lower_share*-.004*across*fade, lower_share*(.20*gap+.003)*fade)
-
-    side = rim.name[-1]
-    add_shape(rim, 'Blink_'+side, lids)
-    add_shape(rim, 'Squint', lambda i, p: lids(i, p, .30, 1.6))
-    add_shape(rim, 'Attentive', lambda i, p: lids(i, p, 0., 0., 1.))
-
-HINGE = Vector((0, -.60, .80))
-GAPE = Matrix.Rotation(math.radians(14), 3, 'X')
+def lift(centre, radius, by):
+    """A soft, mirrored push of the skin around one point; exactly zero outside it."""
+    d = np.linalg.norm(np.column_stack([REACH, closed[:, 1:]])-centre, axis=1)/radius
+    return (np.clip(1-d*d, 0, 1)**2*FREE)[:, None]*np.column_stack([SIDE*by[0], np.full(len(closed), by[1]), np.full(len(closed), by[2])])
 
 
-def gape(p):
-    return GAPE @ (p-HINGE) + HINGE - p
+def lids(sides=(1, -1), start=None, **pose):
+    """Move the lid rings to another opening."""
+    out = np.zeros_like(closed)
+    for side in sides:
+        rest, target = H.lid_rings(**(start or {})), H.lid_rings(**pose)
+        out[LIDS[side]:LIDS[side]+N_LID] = ((target-rest)*[side, 1, 1]).reshape(-1, 3)
+    return out
 
 
-for part in objects('Lower jaw') + objects('Gumline'):
-    add_shape(part, 'Pant', lambda i, p: gape(p))
-for part in objects('Tongue blade'):
-    def lolling(i, p):
-        out = smoothstep(-.70, -.86, p.y)
-        return gape(p) + Vector((0, -.095*out, -.035*out*out))
-    add_shape(part, 'Pant', lolling)
-for part in objects('Oral vault'):
-    add_shape(part, 'Pant', lambda i, p: Vector((0, 0, gape(p).z*.9*smoothstep(.80, .755, p.z))))
+def corners_of_mouth(out, back, up, follow=1.):
+    """Pull the corners of the lips; `follow` is how much of it the front of the lower lip takes."""
+    x, y, z = REACH, closed[:, 1], closed[:, 2]
+    lips = FREE*H.step(.990, .82, z)*H.step(.030, .145, x)*H.step(-.58, -.70, y)
+    lips = lips*(1-(1-follow)*JAW*H.step(-.66, -.74, y))
+    return lips[:, None]*np.column_stack([SIDE*out, np.full(len(x), back), np.full(len(x), up)])
 
 
-def smile(i, p):
-    lift = .040*smoothstep(.04, .22, abs(p.x))*smoothstep(.90, .80, p.z)
-    return (math.copysign(.15*lift, p.x), .25*lift, lift)
+one = lambda side: (SIDE == side)[:, None]
+cheek = lift((.226, -.690, .912), .12, (.020, -.004, .018))
+grin = corners_of_mouth(.024, .018, .056, .35)+cheek
+brow = lift((.160, -.770, 1.102), .095, (0, -.012, .024))
+squeeze = lift((.201, -.750, .940), .095, (.004, -.010, .020))
+SHAPES = {'Attentive': lids(wide=1)+.45*brow,
+          'Squint': lids(smile=1)+squeeze,
+          'Beam': lids(shut=1, smile=1)-lids(shut=1)+squeeze,   # turns shut lids into smiling ones
+          'Worry': lids(worry=1)+lift((.074, -.790, 1.106), .095, (-.006, -.012, .034))+lift((.243, -.715, 1.092), .10, (0, 0, -.018)),
+          'JowlLift': grin, 'Smirk': (corners_of_mouth(.024, .016, .045)+lift((.189, -.725, .780), .105, (.016, .006, .072))+1.5*cheek)*one(-1)+corners_of_mouth(.012, .008, .040)*one(1),
+          'MouthDown': corners_of_mouth(-.004, -.004, -.020),
+          'Pant': (H.turn_x(closed, math.radians(20))-closed)*JAW[:, None]}
+for name, side in (('L', 1), ('R', -1)):
+    half, shut = lids([side], shut=.5), lids([side], shut=1)
+    SHAPES['Blink_'+name] = shut
+    # A lid slides over a ball, not along a chord: this bulge peaks half way.
+    SHAPES['BlinkArc_'+name] = half-.5*shut
+    SHAPES['BrowUp_'+name] = brow*one(side)
+for name, offset in SHAPES.items():
+    add_shape(head, name, closed+offset)
+
+lick = np.array([v.co for v in tongue.data.vertices])
+tooth = np.arange(len(lick)) >= TONGUE
+s = np.clip((-.676-lick[:, 1])/.184, 0, 1)
 
 
-for part in objects('Upper lip') + objects('Whisker root'):
-    add_shape(part, 'JowlLift', smile)
+def loll(reach, rise, droop, degrees):
+    """Slide the tongue out over the lower lip, then turn it and the teeth down with the jaw."""
+    out = np.column_stack([lick[:, 0]*(1-.20*H.step(.25, .6, s)), -.676-s*reach, lick[:, 2]+rise*H.step(.2, .7, s)-droop*H.step(.74, 1.05, s)])
+    return H.turn_x(np.where(tooth[:, None], lick, out), math.radians(degrees))
+
+
+pant = loll(.262, .044, .120, 20)
+add_shape(tongue, 'Pant', pant)
+# Half way out she lifts it over the lip, or it would slide straight through her chin.
+add_shape(tongue, 'PantArc', lick+loll(.226, .036, .014, 10)-.5*(lick+pant))
 
 
 # ================================================================ pose solver
@@ -1331,7 +1443,7 @@ def rump_points():
 
 
 RUMP = rump_points()
-NOSE = Vector((0, -.96, .90))
+NOSE = Vector((0, -.96, .926))
 
 
 def nose_to(P, height):
@@ -1625,6 +1737,8 @@ for name, reach, swing in REPORT:
 
 for gait, settings in GAITS.items():
     arm[gait+'Stride'] = settings['stride']
+arm['leashRing'] = [RING[1].z+arm.location.z, -RING[1].y, math.atan2(RING[2].z-RING[0].z, RING[2].y-RING[0].y)]
+arm['moonPin'] = [seat.z+arm.location.z, -seat.y, math.asin(max(-1, min(1, facing.z)))]
 dog["clip_names"] = ",".join(name for name, *_ in CLIPS)
 
 # ================================================================ save and export
@@ -1658,19 +1772,15 @@ def optimize_glb(path):
     # Map each bufferView index to replacement raw bytes if quantized.
     bv_bytes = [blob[bv.get('byteOffset', 0):bv.get('byteOffset', 0) + bv['byteLength']] for bv in g['bufferViews']]
     used_quant = False
-    used_tex_xform = False
     # Check if any accessor shares a bufferView with another accessor before rewriting.
     bv_refs = {}
     for ai, a in enumerate(g['accessors']):
         if 'bufferView' in a:
             bv_refs.setdefault(a['bufferView'], []).append(ai)
 
-    # Track UV scale per material so KHR_texture_transform stays consistent across primitives.
-    mat_uv_scale = {}
     for mesh in g.get('meshes', []):
         for prim in mesh.get('primitives', []):
             attrs = prim.get('attributes', {})
-            mi = prim.get('material')
             for sem, ai in attrs.items():
                 a = g['accessors'][ai]
                 bvi = a.get('bufferView')
@@ -1718,31 +1828,12 @@ def optimize_glb(path):
                         a.pop('min', None); a.pop('max', None)
                         g['bufferViews'][bvi].pop('byteStride', None)
                         used_quant = True
-                    elif mi is not None and max(abs(lo), abs(hi)) <= 4.0:
-                        scale = 4.0
-                        if mi in mat_uv_scale and mat_uv_scale[mi] != scale:
-                            continue
-                        mat_uv_scale[mi] = scale
-                        q = np.clip(np.round((v / scale) * 32767.0), -32767, 32767).astype('<i2')
-                        bv_bytes[bvi] = q.tobytes()
-                        a['componentType'], a['normalized'] = 5122, True
-                        a.pop('min', None); a.pop('max', None)
-                        g['bufferViews'][bvi].pop('byteStride', None)
-                        used_quant = True
-                        used_tex_xform = True
 
-    for mi, scale in mat_uv_scale.items():
-        pbr = g['materials'][mi].get('pbrMetallicRoughness', {})
-        bct = pbr.get('baseColorTexture')
-        if bct is not None:
-            bct.setdefault('extensions', {})['KHR_texture_transform'] = {'scale': [scale, scale]}
-
-    for ext, active in (('KHR_mesh_quantization', used_quant), ('KHR_texture_transform', used_tex_xform)):
-        if active:
-            for key in ('extensionsUsed', 'extensionsRequired'):
-                lst = g.setdefault(key, [])
-                if ext not in lst:
-                    lst.append(ext)
+    if used_quant:
+        for key in ('extensionsUsed', 'extensionsRequired'):
+            lst = g.setdefault(key, [])
+            if 'KHR_mesh_quantization' not in lst:
+                lst.append('KHR_mesh_quantization')
 
     chunks = []
     offset = 0
@@ -1781,8 +1872,6 @@ bpy.ops.export_scene.gltf(
     export_animations=True, export_animation_mode='ACTIONS', export_force_sampling=False,
     export_optimize_animation_size=True)
 optimize_glb(GLB_OUT)
-sys.path.insert(0, os.path.join(ROOT, "art"))
-import pack_glb
 pack_glb.pack(GLB_OUT)
 print("TSUKI_OK blend=%s glb=%s bytes=%d" % (BLEND_OUT, GLB_OUT, os.path.getsize(GLB_OUT)))
 

@@ -26,7 +26,7 @@ Support walking, camera orbit, the bone hunt, direct links and the plain directo
 Cute, whimsical, old-school adventure. Keep Tsuki’s real markings and expressive movement.
 
 ## Evidence on Hand
-The coat study, animated rig, project sources and playable town inform the experience.
+The animated rig, project sources and playable town inform the experience.
 
 ## Product Principles
 Meet Tsuki first. Let the visitor play immediately. Give each project something specific to do.

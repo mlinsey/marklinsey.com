@@ -21,6 +21,13 @@ PUBLIC_PROJECTS = (
     "crossboard", "tsukiland", "launchmas", "bench",
 )
 
+# How far one of the shape keys on Tsuki's face is applied.
+FACE = """(name => {
+    const {morphTargetDictionary: keys, morphTargetInfluences: weights} =
+        __play.actor.hero.getObjectByName('Cranium,_stop_and_cheek_folds');
+    return weights[keys[name]];
+})"""
+
 
 def full_catalog_data_js():
     """Test-only js/data.js with hidden landmarks unhidden to exercise expanded town layouts."""
@@ -251,17 +258,31 @@ def check_welcome(browser, motion):
     page.evaluate("""() => {
         const {actor, player, cam, camera} = __play;
         if (Math.cos(player.heading - cam.yaw) > -.8) throw Error('Tsuki should greet the visitor');
-        // Both ears are joined into the left one.
-        for (const name of ['Tsuki', 'Cranium,_stop_and_cheek_folds', 'Pinna_L_1']) {
+        // How hard each joint pulls on one vertex.
+        const four = new THREE.Vector4(), root = new THREE.Vector3(), pore = new THREE.Vector3();
+        const pulls = ({skinIndex, skinWeight}, i) => {
+            const joints = four.fromBufferAttribute(skinIndex, i).toArray(), all = {};
+            four.fromBufferAttribute(skinWeight, i).toArray().forEach((pull, n) => all[joints[n]] = (all[joints[n]] || 0) + pull);
+            return all;
+        };
+        for (const name of ['Tsuki', 'Cranium,_stop_and_cheek_folds']) {
             const skin = actor.hero.getObjectByName(name), fur = skin.getObjectByName(name + ' fur');
-            if (!fur.isSkinnedMesh || fur.skeleton !== skin.skeleton ||
-                ['skinIndex', 'skinWeight'].some(key => {
-                    const {array, itemSize} = skin.geometry.attributes[key], copy = fur.geometry.attributes[key].array;
-                    // Each lock has three corners, which all follow its root.
-                    return copy.length !== array.length * 3 ||
-                        copy.some((value, i) => value !== array[Math.floor(i / itemSize / 3) * itemSize + i % itemSize]);
-                }))
-                throw Error('Detached coat at ' + name);
+            const hide = skin.geometry.attributes, hair = fur.geometry.attributes;
+            if (!fur.isSkinnedMesh || fur.skeleton !== skin.skeleton || hair.root.count < 30000) throw Error('No coat at ' + name);
+            // Hairs move with the nearest skin. The step is no multiple of three, so it tries all the corners of a hair.
+            for (let i = 0; i < hair.root.count; i += 401) {
+                root.fromBufferAttribute(hair.root, i);
+                let nearest = 0, reach = Infinity;
+                for (let n = 0; n < hide.position.count; n++) {
+                    const far = pore.fromBufferAttribute(hide.position, n).distanceToSquared(root);
+                    if (far < reach) [nearest, reach] = [n, far];
+                }
+                const mine = pulls(hair, i), its = pulls(hide, nearest);
+                const total = Object.values(mine).reduce((sum, pull) => sum + pull, 0);
+                const apart = Object.keys({...mine, ...its}).reduce((sum, n) => sum + Math.abs((mine[n] || 0) - (its[n] || 0)), 0);
+                if (Math.abs(total - 1) > .01 || apart > .8)
+                    throw Error(`Detached coat at ${name}: corner ${i} weighs ${total} and is ${apart} off its skin`);
+            }
         }
         const gate = new THREE.Vector3(0, __play.height(0,21)+5.42, 21).project(camera);
         const paw = new THREE.Vector3(player.x, player.y, player.z).project(camera);
@@ -343,12 +364,13 @@ def check_welcome(browser, motion):
     page.goto((ROOT / "index.html").as_uri() + "?hidden#lens")
     card.wait_for()
     assert page.evaluate("!__play.active")
-    # The project behind the arch is directly selectable during the greeting.
+    # The project behind the arch is directly selectable during the greeting,
+    # from the part of its roof that shows past Tsuki.
     shop = page.locator('.mark[data-id="ownthread"]')
     if portrait:
-        shop.tap()
+        shop.tap(position={"x": 7, "y": 70})
     else:
-        shop.click()
+        shop.click(position={"x": 7, "y": 70})
     page.wait_for_function("__play.target?.landmarkId === 'ownthread' && !__play.target.tour")
     page.goto((ROOT / "index.html").as_uri() + "?landmark#beanmap")
     page.wait_for_function("window.__play?.active?.id === 'beanmap'")
@@ -395,8 +417,13 @@ def check_wake(browser, motion):
         page.wait_for_function("awake() && __play.target?.tour", timeout=2000)
         assert page.evaluate("__play.cam.rise === 0")
     else:
+        # The page watches for the bark itself. It is over before a busy machine asks.
+        page.evaluate("""() => (function watch() {
+            window.barked = __play.actor.barking && __play.target?.tour;
+            if (!barked) requestAnimationFrame(watch);
+        })()""")
         page.keyboard.press("b")
-        page.wait_for_function("__play.actor.barking && __play.target?.tour")
+        page.wait_for_function("barked")
         page.wait_for_function("!prop('Gate cat').visible && !prop('Fresh bread').visible")
         page.wait_for_function("__play.cam.rise > .8 && __play.player.y > 2")
         page.wait_for_function("""() => {
@@ -494,7 +521,7 @@ def check_trails(browser, motion):
         # The meadow just inside the southern fence is visible and tappable.
         x, y = page.evaluate("""() => {
             const {height, camera} = __play;
-            const v = new THREE.Vector3(-6.5, height(-6.5,43), 43).project(camera);
+            const v = new THREE.Vector3(-4.5, height(-4.5,43), 43).project(camera);
             return [(1+v.x)*innerWidth/2,(1-v.y)*innerHeight/2];
         }""")
         page.touchscreen.tap(x, y)
@@ -683,13 +710,13 @@ def check_bridge(browser):
     page.keyboard.up("Shift")
     assert abs(page.evaluate("__play.player.y") + 1.3) < .01
     # From the middle of the bridge the camera looks through a cutaway
-    # post. Tap the plank behind it and check where Tsuki actually stops.
+    # post. Tap the plank behind it, beside Tsuki, and check where she actually stops.
     pixel = page.evaluate("""async () => {
         const {cam, player, height, camera} = __play;
-        Object.assign(player, {x:-38,z:25.5,vx:0,vz:0});
+        Object.assign(player, {x:-37.2,z:25.5,vx:0,vz:0});
         Object.assign(cam, {yaw:0,hold:20});
         await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-        const p = new THREE.Vector3(-38,height(-38,24.5),24.5).project(camera);
+        const p = new THREE.Vector3(-38.7,height(-38.7,24.5),24.5).project(camera);
         return [innerWidth*(1+p.x)/2,innerHeight*(1-p.y)/2];
     }""")
     page.touchscreen.tap(*pixel)
@@ -886,6 +913,11 @@ def check_town(browser, width, height, density, motion):
     page.goto((ROOT / "index.html").as_uri())
     page.wait_for_function("window.__play && __play.fps > 0")
     check_fonts(page, ["400 16px Figtree", "700 16px Figtree", "600 16px Spectral"])
+    # A copied paint must fade in front of Tsuki like the original.
+    assert page.evaluate("""() => {
+      const copy = Kit.cutaway(Kit.cutaway(Kit.toon()).clone());
+      return copy.customProgramCacheKey().includes('cutaway');
+    }"""), "copied scenery stays solid in front of Tsuki"
     check_resume(page)
     page.keyboard.press("Escape")
     page.wait_for_function("document.querySelector('#talk').hidden && __play.cam.lift < .1")
@@ -977,14 +1009,20 @@ def check_town(browser, width, height, density, motion):
             if (node.isSkinnedMesh) skins++;
             if (node.morphTargetInfluences?.length) shapes++;
             const {position, normal, color} = geometry.attributes;
-            if (node.material.name === 'Tsuki short coat' && node.material.map && color) {
-                let darkest = 1, lightest = 0;
-                for (let i = 0; i < color.count; i++) {
-                    const red = color.getX(i);
-                    darkest = Math.min(darkest, red);
-                    lightest = Math.max(lightest, red);
+            if (node.name === 'Tsuki' && node.material.map) {
+                // Her flanks carry pale streaks over dark in the painted coat.
+                const {image} = node.material.map, {uv} = geometry.attributes;
+                const pen = Object.assign(document.createElement('canvas'), {width: image.width, height: image.height}).getContext('2d');
+                pen.drawImage(image, 0, 0);
+                const {data} = pen.getImageData(0, 0, image.width, image.height), reds = [];
+                for (let i = 0; i < uv.count; i++) {
+                    if (Math.abs(position.getX(i)) < .15 || position.getY(i) < .5 || Math.abs(position.getZ(i)) > .3) continue;
+                    const x = Math.floor(uv.getX(i) * image.width), y = Math.floor(uv.getY(i) * image.height);
+                    reds.push(data[(y * image.width + x) * 4]);
                 }
-                brindled = darkest < .70 && lightest - darkest > .10;
+                reds.sort((a, b) => a - b);
+                window.brindle = [reds.length, reds[Math.floor(reds.length * .1)], reds[Math.floor(reds.length * .9)]];
+                brindled = brindle[2] - brindle[1] > 25;
             }
             for (const attr of [position, normal, color].filter(Boolean)) {
                 const count = attr.isInstancedBufferAttribute ? geometry.instanceCount : position.count;
@@ -997,7 +1035,7 @@ def check_town(browser, width, height, density, motion):
             }
         });
         if (!skins || !shapes) throw Error("Missing exported skin or facial shapes");
-        if (!brindled) throw Error("The grain texture must multiply the torso's brindle pigment");
+        if (!brindled) throw Error("The painted coat has lost its brindle: " + brindle);
     }""")
     if motion == "no-preference":
         # Check both the idle animation and the display after a visit.
@@ -1323,6 +1361,10 @@ def check_cameos(browser, motion="no-preference"):
     # Fast-forward the quiet interval at the shop entrance, away from the clothes.
     page.wait_for_function("__play.actor.current === 'sit'", timeout=6000)
     assert page.evaluate("__play.actor.behavior.napping === 0")
+    if motion == "no-preference":
+        # Her lids droop just before she curls up, one lower than the other. A blink shuts both alike.
+        page.evaluate("__play.player.quiet = 26.1")
+        page.wait_for_function(f"{FACE}('Blink_L') > .7 && {FACE}('Blink_R') > {FACE}('Blink_L') + .05 && __play.player.quiet < 30")
     page.evaluate("__play.player.quiet = 29.5")
     page.wait_for_function("__play.player.quiet > 29.7")
     assert page.evaluate("__play.player.quiet < 30 && __play.actor.behavior.napping === 0")
@@ -1352,7 +1394,7 @@ def check_cameos(browser, motion="no-preference"):
     assert page.evaluate("""p => {
         const {actor: {hero}, camera} = __play;
         const anchor = hero.position.clone();
-        anchor.y += 1.38;
+        anchor.y += 1.46;
         const bubbleX = (anchor.project(camera).x + 1) * innerWidth / 2;
         const left = parseFloat(document.querySelector('#tsuki-thought').style.left);
         return Math.hypot(hero.position.x - p.x, hero.position.z - p.z) < .03 &&
@@ -1521,15 +1563,16 @@ def check_pelican(browser, motion):
     }""")
     if motion == "reduce":
         assert ride["lap"]["travelled"] == 0 and ride["lap"]["gap"] > .45, ride
-        # Tap the ground beyond the parked bike from three sides. Tsuki walks around it and arrives.
-        for heading in (math.pi / 2, 5 * math.pi / 4, 7 * math.pi / 4):
-            goal = page.evaluate("""heading => {
+        # Tap the ground beyond the parked bike from three sides, looking past Tsuki from a little
+        # to one side. She walks around it and arrives.
+        for heading, aside in ((math.pi / 2, -.3), (5 * math.pi / 4, -.55), (7 * math.pi / 4, .38)):
+            goal = page.evaluate("""([heading, aside]) => {
                 const {player, cam, cameos} = __play, {x, z} = cameos.pelican.solid;
                 const dx = Math.sin(heading), dz = -Math.cos(heading);
                 Object.assign(player, {x: x - 2.4*dx, z: z - 2.4*dz, vx: 0, vz: 0, speed: 0, heading});
-                Object.assign(cam, {yaw: heading, face: null, hold: 20});
+                Object.assign(cam, {yaw: heading + aside, face: null, hold: 20});
                 return {x: x + 1.9*dx, z: z + 1.9*dz};
-            }""", heading)
+            }""", [heading, aside])
             page.wait_for_timeout(350)
             page.mouse.click(*page.evaluate("""({x, z}) => {
                 const v = new THREE.Vector3(x, __play.height(x, z), z).project(__play.camera);
@@ -1585,25 +1628,20 @@ def check_bone_hunt(browser):
     assert page.evaluate("__play.facts.every(f => !f.node.visible)")
 
     # Bark still works without a station game and returns to the resting pose,
-    # keeping head and body still throughout under reduced motion.
+    # keeping head, ears and body still throughout under reduced motion.
     page.wait_for_function("__play.actor.current === 'sit'", timeout=8000)
-    page.wait_for_timeout(300)
+    page.wait_for_timeout(2500)  # A dog still sitting down holds her mood back.
     jaw = "__play.actor.hero.getObjectByName('jaw').quaternion.toArray()"
     before = page.evaluate(jaw)
     page.evaluate("""() => {
-        const head = __play.actor.hero.getObjectByName('head');
-        const body = __play.actor.hero.getObjectByName('body');
-        const h0 = head.quaternion.toArray(), b0 = body.quaternion.toArray();
+        const angles = () => ['head', 'earL', 'earR', 'body'].flatMap(name =>
+            __play.actor.hero.getObjectByName(name).quaternion.toArray());
+        const still = angles();
         window.__barkDrift = 0;
         const orig = __play.actor.pose;
         __play.actor.pose = (...args) => {
             orig(...args);
-            if (__play.actor.barking) {
-                const h = head.quaternion.toArray(), b = body.quaternion.toArray();
-                for (let k = 0; k < 4; k++) {
-                    window.__barkDrift = Math.max(window.__barkDrift, Math.abs(h[k] - h0[k]), Math.abs(b[k] - b0[k]));
-                }
-            }
+            window.__barkDrift = Math.max(window.__barkDrift, ...angles().map((value, i) => Math.abs(value - still[i])));
         };
     }""")
     page.locator(".bark-fab").tap()
@@ -1722,6 +1760,7 @@ def check_ball_chase(browser, motion):
     else:
         assert page.evaluate("throwTrace.peak > .35 && ball.rotation.x > 0")
     assert page.evaluate("throwTrace.catch.gap < 1.2 && throwTrace.catch.carrying")
+    page.wait_for_function(f"{FACE}('Smirk') > .4")
 
     # Barking while carrying the ball squeaks it in her mouth instead of throwing or normal barking.
     page.wait_for_timeout(180)
@@ -1757,6 +1796,217 @@ def check_ball_chase(browser, motion):
     page.wait_for_function("!__play.target")
     page.keyboard.up("ArrowRight")
     page.wait_for_function("() => !__play.carryingBall && Math.hypot(__play.player.x - ball.position.x, __play.player.z - ball.position.z) > 2")
+
+
+def check_petting(browser, motion, phone):
+    page = browser.new_page(viewport={"width": 390 if phone else 1280, "height": 844 if phone else 800},
+                            has_touch=phone, is_mobile=phone, reduced_motion=motion)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto((ROOT / "index.html").as_uri())
+    page.wait_for_function("window.__play?.actor && __play.fps > 0")
+    page.evaluate("""() => {
+        const {actor, player, cam, camera, height} = __play;
+        window.ball = actor.hero.parent.getObjectByName('TennisBall');
+        window.ring = actor.hero.parent.getObjectByName('walk-hover');
+        window.pixel = pos => {
+            const p = pos.clone().project(camera);
+            return [(1 + p.x)*innerWidth/2, (1 - p.y)*innerHeight/2];
+        };
+        window.bone = name => pixel(actor.hero.getObjectByName(name).getWorldPosition(new THREE.Vector3()));
+        window.chest = () => bone('chest');
+        window.ground = (x, z) => pixel(new THREE.Vector3(x, height(x, z), z));
+        window.stand = (x, z) => {
+            Object.assign(player, {x, z, vx: 0, vz: 0, heading: 0, idle: 0, quiet: 0});
+            Object.assign(cam, {yaw: 0, face: null, hold: 20});
+        };
+        // Every bone and every key on her face, once two frames have passed.
+        window.posed = async () => {
+            for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+            const all = [];
+            actor.hero.traverse(node => {
+                if (node.isBone) all.push(...node.matrixWorld.elements);
+                if (node.morphTargetInfluences) all.push(...node.morphTargetInfluences);
+            });
+            return all.join();
+        };
+        addEventListener('pointerup', () => window.aloft = !player.grounded, true);
+    }""")
+    press = page.touchscreen.tap if phone else page.mouse.click
+    still = motion == "reduce"
+    settled = "__play.player.idle > 2"
+    blissful = f"__play.petted && __play.actor.current === 'sit' && {FACE}('Beam') > .9"
+    asking = f"__play.petted && __play.actor.current === 'sit' && {FACE}('Worry') > .6 && Math.max({FACE}('Pant'), {FACE}('Blink_L')) < .1"
+    heart = page.locator(".tsuki-thought.is-heart")
+
+    # At the gate her face covers part of Ownthread's invisible roof button, and her face wins.
+    # She enjoys it, and Mark carries on with his greeting. The middle slips out from
+    # behind her cheek as she looks around, so press just right of it.
+    shop = page.locator('.mark[data-id="ownthread"]')
+    page.wait_for_function("__play.actor.current === 'sit'")
+    box = shop.bounding_box()
+    spot = {"x": box["width"] / 2 + 24, "y": box["height"] / 2}
+    shop.tap(position=spot) if phone else shop.click(position=spot)
+    page.wait_for_function(blissful)
+    assert heart.is_visible() and "\u2665" in heart.inner_text()
+    assert page.locator("#town-announcement").text_content() == "You pet Tsuki. She leans into your hand."
+    if not phone:
+        page.wait_for_function("!ring.visible && getComputedStyle(scene).cursor === 'grab'")
+    # The seventh pat or so in a row finds the spot that sets her leg going.
+    for pat in range(2, 11):
+        press(*page.evaluate("chest()"))
+        page.wait_for_timeout(200)
+        if page.evaluate("__play.actor.behavior.scratch > 0"):
+            break
+    assert pat == 10 if still else 7 <= pat < 10, pat
+    if still:
+        assert page.evaluate("posed()") == page.evaluate("posed()")
+    assert page.evaluate("__play.petted && !__play.target") and page.locator("#talk.welcome").is_visible()
+    # She asks for more, then goes back to her greeting.
+    page.wait_for_function(asking)
+    page.wait_for_function(f"!__play.petted && {FACE}('Pant') > .7 && {FACE}('Beam') < .1")
+    assert page.locator("#talk.welcome").is_visible()
+
+    # Ownthread still opens from the part of its roof that shows past her.
+    # Petting her on the way there stops her, and steering ends the petting.
+    corner = {"x": 7, "y": 70}
+    shop.tap(position=corner) if phone else shop.click(position=corner)
+    page.wait_for_function("!__play.petted && __play.target?.landmarkId === 'ownthread' && __play.player.speed > 1")
+    press(*page.evaluate("chest()"))
+    page.wait_for_function(f"!__play.target && {blissful}")
+    assert page.evaluate("__play.player.speed < .05 && !__play.active")
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("!__play.petted && __play.player.speed > .5")
+    page.keyboard.up("ArrowUp")
+
+    if phone:
+        # The hint that mentions petting still fits on one line of a narrow phone.
+        page.set_viewport_size({"width": 360, "height": 640})
+        assert page.evaluate("document.querySelector('.touch-controls').getClientRects().length") == 1
+        page.set_viewport_size({"width": 390, "height": 844})
+
+    # From behind, she turns to show her face. With reduced motion she is there at once.
+    page.evaluate("stand(-6, 40)")
+    page.wait_for_function(settled)
+    press(*page.evaluate("chest()"))
+    if still:
+        assert page.evaluate("posed()") == page.evaluate("posed()")
+    else:
+        page.wait_for_function(blissful)
+    facing = "Math.cos(__play.player.heading - __play.cam.yaw) < -.85"
+    assert page.evaluate(f"__play.petted && {facing}")
+    # As it wears off she asks for more, still facing the visitor. Another pat makes her happy again.
+    page.wait_for_function(asking)
+    assert page.evaluate(facing)
+    if still:
+        assert page.evaluate("posed()") == page.evaluate("posed()")
+    press(*page.evaluate("chest()"))
+    page.wait_for_function(blissful)
+    page.wait_for_function(asking)
+    page.keyboard.press("b")
+    page.wait_for_function("!__play.petted")
+
+    # P pets her too, with her head held straight. Holding the key or typing doesn't.
+    page.evaluate("stand(-6, 40)")
+    page.wait_for_function(settled)
+    page.keyboard.down("p")
+    page.wait_for_function(blissful)
+    tilt = page.evaluate("__play.actor.hero.getObjectByName('head').matrixWorld.elements[1]")
+    assert -.05 < tilt < .15, tilt
+    page.keyboard.press("b")
+    page.wait_for_function("!__play.petted")
+    page.keyboard.down("p")
+    page.keyboard.up("p")
+    page.evaluate("document.body.append(Object.assign(document.createElement('input'), {id: 'field'})); field.focus()")
+    page.keyboard.press("p")
+    assert page.evaluate("field.value === 'p' && !__play.petted")
+    page.evaluate("field.remove()")
+
+    # A click on her in mid-air neither pets her nor sends her walking.
+    for _ in range(5):
+        page.evaluate("stand(-6, 40)")
+        page.wait_for_function(settled)
+        page.keyboard.press(" ")
+        press(*page.evaluate("chest()"))
+        page.wait_for_timeout(100)
+        if page.evaluate("aloft"):
+            break
+    assert page.evaluate("aloft && !__play.petted && !__play.target")
+
+    # A boulder in front of her takes the click.
+    page.evaluate("stand(-86.5, 30.4)")
+    page.wait_for_function(settled)
+    press(*page.evaluate("chest()"))
+    page.wait_for_function("__play.target?.z > 31")
+    assert not page.evaluate("__play.petted")
+
+    # A drag that starts on her still turns the camera.
+    page.evaluate("stand(-6, 40)")
+    page.wait_for_function(settled)
+    x, y = page.evaluate("chest()")
+    if phone:
+        touch = page.context.new_cdp_session(page)
+        for kind, points in ("touchStart", [{"x": x, "y": y}]), ("touchMove", [{"x": x + 70, "y": y}]), ("touchEnd", []):
+            touch.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+    else:
+        page.mouse.move(x, y)
+        page.mouse.down(button="right")
+        page.mouse.move(x + 70, y, steps=4)
+        page.mouse.up(button="right")
+    assert page.evaluate("Math.abs(__play.cam.yaw) > .2 && !__play.petted && !__play.target")
+    # The ground beside her is still for walking, and so is the end of a left-drag that starts on her.
+    for drag in (False,) if phone else (False, True):
+        page.evaluate("stand(-6, 40)")
+        page.wait_for_function(settled)
+        x, y = page.evaluate("ground(-5.2, 40)")
+        if drag:
+            page.mouse.move(*page.evaluate("chest()"))
+            page.mouse.down()
+            page.mouse.move(x, y, steps=4)
+            page.mouse.up()
+        else:
+            press(x, y)
+        page.wait_for_function("__play.target && Math.hypot(__play.target.x + 5.2, __play.target.z - 40) < .15")
+        assert not page.evaluate("__play.petted")
+        page.wait_for_function("!__play.target")
+
+    # Once it wears off she can still doze off. A pat in her sleep leaves her as she is.
+    page.evaluate("stand(-6, 40)")
+    page.wait_for_function(settled)
+    press(*page.evaluate("chest()"))
+    page.wait_for_function("__play.petted")
+    page.wait_for_function("!__play.petted && !__play.target && __play.actor.current === 'sit'")
+    page.evaluate("__play.player.quiet = 29.5")
+    page.wait_for_function("__play.actor.behavior.napping === 1")
+    page.wait_for_function(f"{FACE}('Pant') < .01")
+    press(*page.evaluate("chest()"))
+    heart.wait_for()
+    page.wait_for_timeout(400)
+    assert page.evaluate(f"!__play.petted && {FACE}('Pant') < .01 && __play.actor.behavior.napping === 1")
+
+    # She turns the ball in her mouth under the hand, but keeps it while she is petted. Then it is for throwing.
+    page.evaluate("stand(ball.position.x - 1, ball.position.z + 2)")
+    page.keyboard.press("b")
+    page.wait_for_function("__play.carryingBall && !__play.target && __play.player.speed < .05")
+    page.evaluate("stand(-6, 40)")
+    page.wait_for_function(settled)
+    press(*page.evaluate("bone('pelvis')"))
+    page.wait_for_function(blissful)
+    for pat in range(2, 11):
+        press(*page.evaluate("pixel(ball.position)"))
+        page.wait_for_timeout(200)
+        assert page.evaluate("__play.petted && __play.carryingBall && !__play.target")
+        if page.evaluate("__play.actor.behavior.scratch > 0"):
+            break
+    assert pat == 10 if still else 7 <= pat < 10, pat
+    page.keyboard.press("b")
+    page.wait_for_function("!__play.petted && !__play.squeaking")
+    page.evaluate("stand(-6, 40)")
+    page.wait_for_function(settled)
+    press(*page.evaluate("pixel(ball.position)"))
+    page.wait_for_function("__play.target?.ballChase")
+    assert not page.evaluate("__play.petted")
+    assert not errors, errors
 
 
 def check_pond(browser, motion):
@@ -1869,10 +2119,10 @@ def check_ball_and_pond_picks(browser):
     page.wait_for_function("!__play.target")
     page.keyboard.up("ArrowLeft")
     # The elm's leaves frame a clear view of Lantern Reader's arrow. A hit on
-    # the transparent part of a leaf card should reach the sign behind it.
+    # the transparent part of a leaf card should reach the end of it that shows past Tsuki.
     page.evaluate("stand(-6.75,17.28)")
     page.wait_for_function("__play.player.idle > .15")
-    x, y = page.evaluate("project(westPost.localToWorld(new THREE.Vector3(0,2.23,0)))")
+    x, y = page.evaluate("project(westPost.localToWorld(new THREE.Vector3(-1.4,2.23,0)))")
     page.mouse.move(x, y)
     page.wait_for_function("stage.classList.contains('over-sign') && !hover.visible", timeout=3000)
     page.mouse.click(x, y)
@@ -1941,7 +2191,7 @@ def check_pointer_focus(browser):
 
     # Both a click and a primary drag use the release point, with a marker on the actual ground.
     for drag in (False, True):
-        end = page.evaluate("pickGround(.7)")
+        end = page.evaluate("pickGround(1.1)")
         start = page.evaluate("pickGround(-.8)") if drag else end
         yaw = page.evaluate("__play.cam.yaw")
         page.mouse.move(start["px"], start["py"])
@@ -1998,7 +2248,7 @@ def check_pointer_focus(browser):
     page.mouse.click(x, y)
     page.wait_for_function("__play.target?.landmarkId === 'crossboard'", timeout=3000)
     assert page.evaluate("document.activeElement === document.body")
-    # Double-clicking open ground sends Tsuki straight into a zoomie gallop.
+    # Double-clicking open ground, clear of her ears, sends Tsuki straight into a zoomie gallop.
     page.keyboard.down("ArrowLeft")
     page.wait_for_function("!__play.target")
     page.keyboard.up("ArrowLeft")
@@ -2010,7 +2260,7 @@ def check_pointer_focus(browser):
         "Math.abs(__play.actor.hero.position.z - 24) < .05 && Math.abs(__play.camera.position.x) < .2 && __play.player.idle > .45"
     )
     gx, gy = page.evaluate("""() => {
-        const v = new THREE.Vector3(0, __play.height(0, 14), 14).project(__play.camera);
+        const v = new THREE.Vector3(2, __play.height(2, 14), 14).project(__play.camera);
         return [(1 + v.x) * innerWidth / 2, (1 - v.y) * innerHeight / 2];
     }""")
     page.mouse.dblclick(gx, gy)
@@ -2224,11 +2474,16 @@ def check_terrain_grass_rocks(browser):
         return { cx: slab.cx, cz: slab.cz, topY: slab.topY, baseY: slab.baseY };
     }""")
     # Approach Ownthread's north curb from the courtyard grass and climb UP onto it.
+    # Let go over the middle of the stone; releasing at the edge can leave her on its lower lip.
+    # The page releases the key itself, or she can trot right over while a busy machine catches up.
     page.evaluate("""c => {
         window.__curbTrace = { up: false, down: false };
         function watch() {
             if (__play.player.climb?.up === true) window.__curbTrace.up = true;
             if (__play.player.climb?.up === false) window.__curbTrace.down = true;
+            if (!window.__curbTrace.released && __play.player.z <= c.cz + 0.05) {
+                window.__curbTrace.released = dispatchEvent(new KeyboardEvent('keyup', {key: 'ArrowUp'}));
+            }
             if (!window.__curbTrace.stop) requestAnimationFrame(watch);
         }
         watch();
@@ -2237,9 +2492,7 @@ def check_terrain_grass_rocks(browser):
     }""", curb)
     page.wait_for_function("c => Math.abs(__play.actor.hero.position.z - (c.cz + 1.05)) < 0.15", arg=curb)
     page.keyboard.down("ArrowUp")
-    page.wait_for_function("__play.player.climb?.up === true", timeout=4000)
-    # Let go over the middle of the stone; releasing at the edge can leave her on its lower lip.
-    page.wait_for_function("c => __play.player.z <= c.cz + 0.05", arg=curb, timeout=4000)
+    page.wait_for_function("__curbTrace.up && __curbTrace.released", timeout=4000)
     page.keyboard.up("ArrowUp")
     page.wait_for_function("c => __play.actor.current === 'idle' && __play.player.y >= c.baseY + 0.18 && !__play.player.climb && __play.player.grounded", arg=curb, timeout=4000)
     assert page.evaluate("""c => {
@@ -2647,6 +2900,9 @@ if __name__ == "__main__":
                 check_ball_chase(browser, motion)
             with launch() as browser:
                 check_pond(browser, motion)
+            for phone in (False, True):
+                with launch() as browser:
+                    check_petting(browser, motion, phone)
         with launch() as browser:
             check_hosted(browser)
         with launch() as browser:
