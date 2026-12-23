@@ -547,8 +547,8 @@ def check_trails(browser, motion):
             assert r > b + 40, (r, b)
     # At the windmill, the slope formerly buried the forefeet and left
     # both hind paws in the air. Compare the toe joints to their own ground.
-    page.evaluate("standAt(-2,-56,0)")
-    page.wait_for_function("__play.actor.hero.position.z === -56 && __play.actor.current === 'idle'")
+    page.evaluate("standAt(-2,-39,0)")
+    page.wait_for_function("__play.actor.hero.position.z === -39 && __play.actor.current === 'idle'")
     assert page.evaluate("""() => {
         const {actor, height} = __play;
         return ['foretoesL','foretoesR','hindtoesL','hindtoesR'].every(name => {
@@ -557,8 +557,8 @@ def check_trails(browser, motion):
             return above > 0 && above < .12;
         });
     }""")
-    for x, z, yaw in [(55, 45.7, 3.14159), (-111.75, -12, -1.571),
-                      (111.75, -12, 1.571), (0, -69.75, 0)]:
+    for x, z, yaw in [(15, 45.7, 3.14159), (-86.25, -12, -1.571),
+                      (95.25, -12, 1.571), (0, -52.75, 0)]:
         page.evaluate("args => standAt(...args)", [x,z,yaw])
         page.keyboard.down("ArrowUp")
         page.wait_for_function("__play.player.idle > .15", timeout=3000)
@@ -572,7 +572,7 @@ def check_trails(browser, motion):
             const a = Math.atan2(m.x-p.x,p.z-m.z) - cam.yaw;
             const needle = new DOMMatrix(getComputedStyle(link.querySelector('g')).transform);
             return !link.hidden && link.classList.contains('homeward') && link.textContent.includes(m.name) &&
-                Math.abs(p.x) <= 112.001 && p.z >= -70.001 && p.z <= 46.001 &&
+                p.x >= -86.501 && p.x <= 95.501 && p.z >= -53.001 && p.z <= 46.001 &&
                 Math.abs(needle.a-Math.cos(a)) < .001 && Math.abs(needle.b-Math.sin(a)) < .001;
         }""")
     # At the north fence she can turn to show the way. The camera stays
@@ -582,7 +582,7 @@ def check_trails(browser, motion):
         const {player, cam, marks} = __play;
         const m = marks.find(m => '#' + m.id === document.querySelector('#compass').hash);
         const bearing = Math.atan2(m.x-player.x,player.z-m.z);
-        return Math.abs(cam.yaw) < .001 && Math.abs(player.z + 70) < .01 &&
+        return Math.abs(cam.yaw) < .001 && Math.abs(player.z + 53) < .01 &&
             (mobile ? Math.abs(player.heading) < .001 : Math.cos(bearing - player.heading) > .95);
     }""", mobile)
     page.locator("#guide-open").click()
@@ -599,9 +599,9 @@ def check_trails(browser, motion):
         compass.click()
     page.wait_for_function("id => __play.active?.id === id", arg=dest)
     assert compass.is_hidden()
-    # Follow a district sign from the cross-town lane. Both choices should
+    # Follow a district sign from the fountain lane. Both choices should
     # fit the view when she reaches the fork, even on a narrow phone.
-    page.evaluate("standAt(64,25.5,1.46)")
+    page.evaluate("standAt(18,-3,1.571)")
     page.wait_for_function("!__play.active")
     page.keyboard.press("Escape")
     page.wait_for_function("__play.cam.lift < .1 && document.querySelector('#talk').hidden")
@@ -615,7 +615,7 @@ def check_trails(browser, motion):
         page.touchscreen.tap(x, y)
     else:
         page.mouse.click(x, y)
-    page.wait_for_function("__play.target?.x === 74", timeout=3000)
+    page.wait_for_function("__play.target?.x === 37", timeout=3000)
     page.wait_for_function("!__play.target && __play.cam.face === null")
     assert page.evaluate("""() => ['crossboard','tsukiland'].every(id => {
         const v = posts.get(id).localToWorld(new THREE.Vector3(0,2.23,0)).project(__play.camera);
@@ -638,7 +638,7 @@ def check_trails(browser, motion):
     assert compass.get_attribute("href") == "#crossboard"
     page.wait_for_function("__play.active?.id === 'crossboard' && !__play.target")
     if mobile:
-        page.evaluate("standAt(-74,-5,Math.PI)")
+        page.evaluate("standAt(-30,-3,Math.PI)")
         page.wait_for_function("!__play.active && !document.querySelector('#find').hidden")
         page.keyboard.press("Escape")
         for width, height in [(320,568), (568,240)]:
@@ -832,18 +832,22 @@ def check_wayfinding(page):
         if (first?.dataset.id !== 'ownthread' || first.nextElementSibling !== reader ||
             reader.nextElementSibling?.dataset.id !== 'lantern-podcasts')
             throw Error('Featured Main Street keyboard tour starts out of order');
-        // Tsuki can walk the middle of the cross-street and turn onto Workshop Row.
-        for (const solid of __play.solids) {
-            const x = Math.max(64, Math.min(74, solid.x));
-            const z = Math.max(12, Math.min(25.5, solid.z));
-            if (Math.min(Math.hypot(solid.x-x, solid.z-25.5), Math.hypot(solid.x-74, solid.z-z)) < solid.r + .4)
-                throw Error('Workshop junction is blocked');
+        // Tsuki can walk the middle of the fountain lane and turn off to every shop.
+        const lanes = [[10,-3,58,-3], [-10,-3,-36,-3], [-50,25.5,-50,2],
+            ...__play.marks.map(m => [m.lane.x, m.lane.z, m.sx, m.sz])];
+        for (const [x, z, u, v] of lanes) {
+            const dx = u - x, dz = v - z;
+            for (const solid of __play.solids) {
+                const t = Math.max(0, Math.min(1, ((solid.x-x)*dx + (solid.z-z)*dz) / (dx*dx + dz*dz)));
+                if (Math.hypot(x + t*dx - solid.x, z + t*dz - solid.z) < solid.r + .4)
+                    throw Error('The lane from ' + [x,z] + ' to ' + [u,v] + ' is blocked');
+            }
         }
         const {camera, cam, player, height} = __play;
-        Object.assign(player, {x: 0, z: 25.5, y: height(0, 25.5), vx: 0, vz: 0, speed: 0});
-        // From the follow camera on the cross-street, the crown of each district landmark
-        // must lie down the lane and have a clear view up to its own belfry or bunting.
-        for (const [name, east] of [['Lantern belfry', -1], ['RibbonSpool', 1]]) {
+        // From the follow camera at the start of its lane, the crown of each district landmark
+        // must lie straight ahead and have a clear view up to its own belfry or bunting.
+        for (const [name, east, x, z] of [['Lantern belfry', -1, 0, 25.5], ['RibbonSpool', 1, 10, -3]]) {
+            Object.assign(player, {x, z, y: height(x, z), vx: 0, vz: 0, speed: 0});
             Object.assign(cam, {yaw: east * Math.PI/2, hold: 60, face: null});
             player.heading = cam.yaw;
             for (let f = 0; f < 24; f++) await new Promise(requestAnimationFrame);
@@ -853,14 +857,14 @@ def check_wayfinding(page):
             crown.y = bounds.max.y - .75;
             const aim = crown.sub(eye);
             if (east * aim.x <= 0 || Math.abs(aim.z / aim.x) > .20)
-                throw Error(name + ' is outside the crossroads view');
+                throw Error(name + ' is outside the view down its lane');
             const ray = new THREE.Raycaster(eye, aim.clone().normalize(), .1, aim.length() - 4);
             ray.layers.enable(1); // Kit.batchScene keeps the originals of repeated props there.
             const scenery = [];
             scene.traverseVisible(mesh => {
                 if (mesh.isMesh && !mesh.isInstancedMesh && mesh.material.depthWrite) scenery.push(mesh);
             });
-            if (ray.intersectObjects(scenery, false).length) throw Error(name + ' is obscured at the crossroads');
+            if (ray.intersectObjects(scenery, false).length) throw Error(name + ' is obscured from the start of its lane');
         }
         // Looking west from Ownthread's gate across Main Street, Lantern Reader's beacon stands clear.
         Object.assign(player, {x: 13.3, z: 10, y: height(13.3, 10), vx: 0, vz: 0, speed: 0});
@@ -881,6 +885,56 @@ def check_wayfinding(page):
         if (document.querySelector('#compass').hash !== '#lantern-podcasts')
             throw Error('Expected compass to suggest Lantern Podcasts north of Lantern Reader, got ' + document.querySelector('#compass').hash);
     }""")
+
+
+def check_wandering(browser, query=""):
+    """From Ownthread, following only the shop fronts in sight leads to every project."""
+    page = browser.new_page(viewport={"width": 640, "height": 400})
+    page.route("https://**/*", lambda route: route.abort())
+    page.goto((ROOT / "index.html").as_uri() + query + "#mill-bridge")
+    page.wait_for_function("window.__play?.actor && __play.fps > 0")
+    seen = page.evaluate("""() => {
+        const {marks, height, actor} = __play, scene = actor.hero.parent;
+        for (const m of marks) m.group.visible = true;
+        scene.updateMatrixWorld(true);
+        const ray = new THREE.Raycaster();
+        ray.layers.enable(1); // Kit.batchScene keeps the originals of repeated props there.
+        const solid = [];
+        const visit = node => {
+            // Foliage thins out in front of her. Judge the buildings, signs and rocks.
+            if (node === actor.hero || /meadow|border|flower|crown|fence/i.test(node.name)) return;
+            if (node.isMesh && node.material.depthWrite && !(node.material.alphaTest > 0)) solid.push(node);
+            node.children.forEach(visit);
+        };
+        visit(scene);
+        const within = (node, group) => { for (; node; node = node.parent) if (node === group) return true; };
+        const fronts = {};
+        for (const from of marks) {
+            // Walk three metres out of the yard and look around.
+            const x = from.sx + 3 * from.nx, z = from.sz + 3 * from.nz;
+            const eye = new THREE.Vector3(x, height(x, z) + 2.4, z);
+            fronts[from.id] = marks.filter(to => {
+                const dx = x - to.x, dz = z - to.z;
+                if (to === from || Math.hypot(dx, dz) > 65 || dx * to.nx + dz * to.nz <= 0) return false;
+                let open = 0;
+                for (const across of [-2.2, 0, 2.2]) for (const up of [.45, .8]) {
+                    const line = new THREE.Vector3(to.x + .6*to.nx + across*to.nz,
+                        height(to.x, to.z) + up*to.tall, to.z + .6*to.nz - across*to.nx).sub(eye);
+                    ray.far = line.length() - 3.2;
+                    ray.set(eye, line.normalize());
+                    if (ray.intersectObjects(solid, false).every(hit => within(hit.object, to.group))) open++;
+                }
+                return open >= 3;
+            }).map(to => to.id);
+        }
+        return fronts;
+    }""")
+    found, trail = {"ownthread"}, ["ownthread"]
+    for stop in trail:
+        new = [project for project in seen[stop] if project not in found]
+        found.update(new)
+        trail += new
+    assert found == set(seen), (set(seen) - found, seen)
 
 
 def check_town(browser, width, height, density, motion):
@@ -1133,10 +1187,10 @@ def check_town(browser, width, height, density, motion):
         ["ownthread", 24, 10], ["lantern-reader", -24, 10], ["lantern-podcasts", -24, -16],
     ]
     assert page.evaluate("__play.marks.filter(m => m.zone === 'old').map(m => [m.id, m.x, m.z])") == [
-        ["beanmap", -50, 8], ["ebb", -98, 8],
+        ["beanmap", -70, 2], ["ebb", -70, 25.5],
     ]
     assert page.evaluate("__play.marks.filter(m => m.zone === 'work').map(m => [m.id, m.x, m.z])") == [
-        ["crossboard", 50, 12], ["tsukiland", 98, 12], ["launchmas", 50, -15], ["bench", 98, -15],
+        ["crossboard", 47, -23], ["tsukiland", 47, 17], ["launchmas", 80, -14.5], ["bench", 80, 8.5],
     ]
     # A ray through the old washing line must be clear above the loom.
     page.evaluate("""() => {
@@ -1174,7 +1228,7 @@ def check_town(browser, width, height, density, motion):
             const {active:m, player} = __play;
             const across = {crossboard:0, ebb:-2.36, launchmas:-2.36, beanmap:-3.1, 'lantern-podcasts':-3.1};
             const x = across[m.id] ?? 3.1, z = m.id === 'crossboard' ? 6.1 : 5.9;
-            Object.assign(player, {x:m.x + m.nx*z, z:m.z - m.nx*x, vx:0, vz:0});
+            Object.assign(player, {x:m.x + m.nx*z + m.nz*x, z:m.z + m.nz*z - m.nx*x, vx:0, vz:0});
             await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
             if (__play.active !== m || m.exhibit.toy || __play.toy) throw Error(m.id);
         }""")
@@ -2225,7 +2279,7 @@ def check_pointer_focus(browser):
     page.wait_for_function("!__play.target")
     page.keyboard.up("ArrowLeft")
     page.evaluate("""() => {
-        Object.assign(__play.player, {x:60,z:8.2,heading:Math.PI/2,idle:0,vx:0,vz:0});
+        Object.assign(__play.player, {x:37,z:-3,heading:Math.PI/2,idle:0,vx:0,vz:0});
         Object.assign(__play.cam, {yaw:Math.PI/2,hold:20,face:null});
     }""")
     page.wait_for_function("__play.player.idle > .25")
@@ -2236,7 +2290,7 @@ def check_pointer_focus(browser):
         const v = post.localToWorld(new THREE.Vector3(0,2.23,0)).project(__play.camera);
         return [(1+v.x)*innerWidth/2,(1-v.y)*innerHeight/2];
     }""")
-    assert page.evaluate("([x,y]) => document.elementFromPoint(x,y).closest('.mark')?.dataset.id", [x,y]) == "tsukiland"
+    assert page.evaluate("([x,y]) => document.elementFromPoint(x,y).closest('.mark')?.dataset.id", [x,y]) == "launchmas"
     page.mouse.click(x, y)
     page.wait_for_function("__play.target?.landmarkId === 'crossboard'", timeout=3000)
     assert page.evaluate("document.activeElement === document.body")
@@ -2289,11 +2343,11 @@ def check_terrain_grass_rocks(browser):
                 }
             }
         }
-        // Check genuine >1.0m local hill prominence in Main Street, Workshop Row, and Lantern Quarter.
+        // Check genuine >1.0m local hill prominence in Main Street, Workshop Row and Brookside.
         if (terrain(13, 33.5) < 0.85) throw Error('Expected south meadow knoll: ' + terrain(13, 33.5));
-        if (terrain(24, -52) < 1.8) throw Error('Expected north meadow hill: ' + terrain(24, -52));
-        if (terrain(55, 36) - 2.2 < 1.4) throw Error('Expected Workshop Row hill: ' + terrain(55, 36));
-        if (terrain(-90, 35) - (-1.3) < 1.4) throw Error('Expected Lantern Quarter hill: ' + terrain(-90, 35));
+        if (terrain(25, -47) < 1.4) throw Error('Expected north meadow hill: ' + terrain(25, -47));
+        if (terrain(64, -40) - 1.5 < 1.4) throw Error('Expected Workshop Row hill: ' + terrain(64, -40));
+        if (terrain(-76, -21) - (-1.3) < 1.4) throw Error('Expected Brookside hill: ' + terrain(-76, -21));
         if (!rocks || rocks.formations.length < 15) throw Error('Expected climbable rock formations');
         const scene = actor.hero.parent;
         if (!scene.getObjectByName('ClimbableRocks')) throw Error('Missing ClimbableRocks mesh');
@@ -2382,7 +2436,7 @@ def check_terrain_grass_rocks(browser):
     # 4. Climb onto a boulder from its climbable side and climb tier-by-tier onto a multi-tier rock outcrop summit
     # via click-to-walk, then walk off and verify smooth descent (no instant teleport down).
     boulder = page.evaluate("""() => {
-        const b = __play.rocks.formations.find(f => f.kind === 'boulder');
+        const b = __play.rocks.formations.find(f => f.id === 'north-west-boulder');
         const lobe = b.lobes[0];
         let best = null;
         for (const [ux, uz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -2826,6 +2880,8 @@ if __name__ == "__main__":
             check_profile(browser)
         with launch() as browser:
             check_landscape_cards(browser)
+        with launch() as browser:
+            check_wandering(browser)
         with launch() as browser:
             check_town(browser, 1280, 800, 1, "no-preference")
         with launch() as browser:

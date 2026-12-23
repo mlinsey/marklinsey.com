@@ -169,18 +169,11 @@ window.TsukiRocks = (() => {
     } = config;
     const rand = mulberry(4409);
 
-    const testStandpoints = [
-      [-2, -56], [-12, 44], [-6.75, 17.28], [60, 8.2],
-      [64, 25.5], [-3.375, -3.64], [0, 21], [0, 25.5],
-      [startPose.x, startPose.z], [-29, 25.5], [-38, 25.5],
-      [55, 45.7], [-111.75, -12], [111.75, -12], [0, -69.75],
-    ];
-
     function zoneFor(x) {
-      return x > 37 ? 'work' : x < -38 ? 'old' : 'lawn';
+      return x > 34 ? 'work' : x < -38 ? 'old' : 'lawn';
     }
 
-    function footprintClear(cx, cz, radius, allowPondEdge = false) {
+    function footprintClear(cx, cz, radius) {
       if (townEdge(cx, cz) >= 0.93) return false;
       if (toPath(cx, cz) <= radius + 2.1) return false;
       if (brook.shore(cx, cz) <= radius + 1.8) return false;
@@ -190,14 +183,12 @@ window.TsukiRocks = (() => {
       if (Math.hypot(cx - startPose.x, cz - startPose.z) < 6.0 + radius) return false;
       // Keep the mobile south-tap meadow corridor clear.
       if (cx > -9.5 - radius && cx < 0.5 + radius && cz > 25 - radius && cz < 46 + radius) return false;
-      // Keep pond interior clear (pond edge rock sits outside POND.r + radius * 0.7).
-      const pondPad = allowPondEdge ? POND.r + radius * 0.72 : POND.r + radius + 1.2;
-      if (Math.hypot(cx - POND.x, cz - POND.z) < pondPad) return false;
+      if (Math.hypot(cx - POND.x, cz - POND.z) < POND.r + radius + 1.2) return false;
       // Keep Lantern Mill footprint and Windmill knoll center clear.
       if (Math.hypot(cx + 47, cz - 36) < 7.5 + radius) return false;
       if (Math.hypot(cx + 2, cz - windmillZ) < 6.5 + radius) return false;
-      // Keep cross-town wayfinding sightline clear.
-      if (Math.abs(cz - 25.5) < 4.5 + radius && cx > -76 && cx < 76) return false;
+      // Keep the view from the gate over the bridge clear.
+      if (Math.abs(cz - 25.5) < 4.5 + radius && cx > -52 && cx < 4) return false;
       // Keep tennis ball lane clear.
       if (cx > 3.65 - 2.2 - radius && cx < 3.65 + 2.2 + radius && cz > 5.0 - radius && cz < 15.5 + radius) return false;
       // Keep all dynamic project courtyards clear.
@@ -206,8 +197,6 @@ window.TsukiRocks = (() => {
       if (FACTS.some(f => Math.hypot(cx - f.x, cz - f.z) < radius + 1.8)) return false;
       // Keep existing solids clear.
       if (solids.some(s => Math.hypot(cx - s.x, cz - s.z) < s.r + radius + 1.1)) return false;
-      // Keep smoke test standpoints clear.
-      if (testStandpoints.some(([tx, tz]) => Math.hypot(cx - tx, cz - tz) < radius + 2.1)) return false;
       return true;
     }
 
@@ -237,7 +226,7 @@ window.TsukiRocks = (() => {
     }
 
     function tryAddFormation(spec) {
-      const { id, kind, x, z, yaw = 0, allowPondEdge = false, tiers } = spec;
+      const { id, kind, x, z, yaw = 0, tiers } = spec;
       const zone = zoneFor(x);
       const cos = Math.cos(yaw), sin = Math.sin(yaw);
       const pending = [];
@@ -246,7 +235,7 @@ window.TsukiRocks = (() => {
         const wx = x + tier.dx * cos - tier.dz * sin;
         const wz = z + tier.dx * sin + tier.dz * cos;
         const maxR = Math.max(tier.rx, tier.rz) * 1.24;
-        if (!footprintClear(wx, wz, maxR, allowPondEdge)) return false;
+        if (!footprintClear(wx, wz, maxR)) return false;
         // Also avoid colliding with already-placed formations.
         if (lobes.some(other => Math.hypot(wx - other.cx, wz - other.cz) < maxR + other.maxR + 1.4)) return false;
         const localGround = terrain(wx, wz);
@@ -270,8 +259,8 @@ window.TsukiRocks = (() => {
     // stands 0.90-1.45m tall and blocks horizontally unless climbed from the stepped side or jumped!
     const multiTierSpecs = [
       {
-        // Immediately visible southeast of the entrance/crossroads on the first meadow hill!
-        id: 'meadow-overlook', kind: 'outcrop', x: 11.2, z: 32.0, yaw: 0.45,
+        // In the first meadow, on the right as Tsuki leaves the gate. The low step faces her.
+        id: 'meadow-overlook', kind: 'outcrop', x: 22.5, z: 27.2, yaw: 0.45,
         tiers: [
           { dx: -1.45, dz: -0.95, rx: 1.55, rz: 1.40, rise: 0.48, dome: 0.06, absolute: true, moss: 0.0 },
           { dx: 0.05, dz: -0.10, rx: 1.65, rz: 1.50, rise: 0.94, dome: 0.08, absolute: true, moss: -0.05 },
@@ -279,19 +268,11 @@ window.TsukiRocks = (() => {
         ],
       },
       {
-        // West bank of the Duck Pond: climb up to watch the ducklings!
-        id: 'pond-lookout', kind: 'outcrop', x: -17.8, z: 36.2, yaw: -0.35, allowPondEdge: true,
+        // Climb up to watch the ducklings from west of the Duck Pond.
+        id: 'pond-lookout', kind: 'outcrop', x: -27.5, z: 38.5, yaw: -0.35,
         tiers: [
           { dx: -1.15, dz: 0.90, rx: 1.40, rz: 1.30, rise: 0.46, dome: 0.06, absolute: true, moss: -0.15 },
           { dx: 0.20, dz: -0.25, rx: 1.55, rz: 1.45, rise: 0.92, dome: 0.08, absolute: true, moss: -0.20 },
-        ],
-      },
-      {
-        // Overlooking Mill Brook south of Ebb.
-        id: 'brook-ledge', kind: 'outcrop', x: -29.2, z: 18.5, yaw: 1.15,
-        tiers: [
-          { dx: -1.10, dz: 0.85, rx: 1.35, rz: 1.25, rise: 0.46, dome: 0.06, absolute: true, moss: -0.12 },
-          { dx: 0.25, dz: -0.25, rx: 1.45, rz: 1.35, rise: 0.92, dome: 0.07, absolute: true, moss: -0.18 },
         ],
       },
       {
@@ -305,7 +286,7 @@ window.TsukiRocks = (() => {
       },
       {
         // High northern Windmill Ridge boulders.
-        id: 'windmill-west-crag', kind: 'outcrop', x: -13.5, z: -50.5, yaw: 0.6,
+        id: 'windmill-west-crag', kind: 'outcrop', x: -19.5, z: -45.5, yaw: 0.6,
         tiers: [
           { dx: -1.25, dz: 0.95, rx: 1.45, rz: 1.35, rise: 0.46, dome: 0.07, absolute: true },
           { dx: 0.10, dz: -0.10, rx: 1.60, rz: 1.45, rise: 0.94, dome: 0.08, absolute: true },
@@ -313,15 +294,14 @@ window.TsukiRocks = (() => {
         ],
       },
       {
-        id: 'windmill-east-crag', kind: 'outcrop', x: 17.5, z: -48.5, yaw: 2.3,
+        id: 'windmill-east-crag', kind: 'outcrop', x: 19.5, z: -46.0, yaw: 2.3,
         tiers: [
           { dx: -1.20, dz: 0.80, rx: 1.50, rz: 1.35, rise: 0.46, dome: 0.06, absolute: true },
           { dx: 0.20, dz: -0.35, rx: 1.55, rz: 1.45, rise: 0.94, dome: 0.08, absolute: true, moss: -0.1 },
         ],
       },
       {
-        // Workshop Row terrace crag along the hillside approach.
-        id: 'workshop-terrace-crag', kind: 'outcrop', x: 46.5, z: 33.8, yaw: -0.5,
+        id: 'workshop-terrace-crag', kind: 'outcrop', x: 47.0, z: 30.5, yaw: -0.5,
         tiers: [
           { dx: -1.35, dz: -0.80, rx: 1.50, rz: 1.35, rise: 0.46, dome: 0.06, absolute: true },
           { dx: 0.05, dz: 0.05, rx: 1.60, rz: 1.45, rise: 0.94, dome: 0.08, absolute: true },
@@ -329,22 +309,14 @@ window.TsukiRocks = (() => {
         ],
       },
       {
-        id: 'workshop-north-outcrop', kind: 'outcrop', x: 60.5, z: -23.0, yaw: 1.7,
+        id: 'workshop-north-outcrop', kind: 'outcrop', x: 62.0, z: -38.0, yaw: 1.7,
         tiers: [
           { dx: -1.25, dz: 0.80, rx: 1.50, rz: 1.35, rise: 0.48, dome: 0.06, absolute: true },
           { dx: 0.15, dz: -0.30, rx: 1.60, rz: 1.45, rise: 0.95, dome: 0.08, absolute: true },
         ],
       },
       {
-        id: 'lantern-mill-crag', kind: 'outcrop', x: -63.5, z: 34.0, yaw: 0.25,
-        tiers: [
-          { dx: -1.30, dz: -0.80, rx: 1.50, rz: 1.35, rise: 0.46, dome: 0.06, absolute: true, moss: -0.2 },
-          { dx: 0.05, dz: 0.10, rx: 1.55, rz: 1.45, rise: 0.92, dome: 0.08, absolute: true, moss: -0.22 },
-          { dx: 1.35, dz: 0.90, rx: 1.45, rz: 1.35, rise: 1.36, dome: 0.09, absolute: true, moss: -0.25 },
-        ],
-      },
-      {
-        id: 'lantern-north-crag', kind: 'outcrop', x: -89.0, z: -18.0, yaw: -1.2,
+        id: 'brookside-north-crag', kind: 'outcrop', x: -74.0, z: -18.0, yaw: -1.2,
         tiers: [
           { dx: -1.25, dz: 0.85, rx: 1.45, rz: 1.35, rise: 0.46, dome: 0.06, absolute: true, moss: -0.2 },
           { dx: 0.15, dz: -0.25, rx: 1.55, rz: 1.45, rise: 0.94, dome: 0.08, absolute: true, moss: -0.22 },
@@ -355,20 +327,17 @@ window.TsukiRocks = (() => {
 
     // 2. Medium climbable boulders & twin-rock pairs (0.40-0.62m tall, climbable from all sides).
     const boulderCoords = [
-      ['south-meadow-boulder', 22.8, 34.5, 1.55, 1.30, 0.54, 0.3],
-      ['pond-south-boulder', -14.8, 41.2, 1.35, 1.15, 0.48, 1.1],
-      ['east-ridge-boulder', 35.8, 16.5, 1.45, 1.25, 0.56, -0.5],
-      ['east-north-boulder', 36.2, -17.5, 1.50, 1.30, 0.52, 0.8],
-      ['west-north-boulder', -34.5, -21.0, 1.45, 1.25, 0.54, 1.9],
+      ['south-meadow-boulder', 31.0, 25.0, 1.55, 1.30, 0.54, 0.3],
+      ['east-ridge-boulder', 34.0, 13.5, 1.45, 1.25, 0.56, -0.5],
+      ['east-north-boulder', 30.0, -15.0, 1.50, 1.30, 0.52, 0.8],
+      ['west-north-boulder', -41.0, -12.0, 1.45, 1.25, 0.54, 1.9],
       ['north-west-boulder', -19.5, -37.5, 1.60, 1.35, 0.58, -0.9],
-      ['north-east-boulder', 25.5, -43.5, 1.55, 1.30, 0.54, 0.4],
-      ['workshop-east-boulder', 91.5, 34.5, 1.60, 1.35, 0.56, 2.1],
-      ['workshop-far-north', 82.0, -39.5, 1.65, 1.40, 0.58, -0.4],
-      ['workshop-meadow-pair', 52.0, -40.5, 1.50, 1.30, 0.52, 0.7],
-      ['lantern-west-boulder', -86.5, 33.0, 1.60, 1.35, 0.54, 1.4],
-      ['lantern-mid-boulder', -56.5, -13.5, 1.45, 1.25, 0.50, -0.8],
-      ['lantern-north-boulder', -68.0, -42.0, 1.65, 1.40, 0.56, 0.2],
-      ['south-east-knoll-stone', 32.5, 38.5, 1.45, 1.25, 0.52, -1.3],
+      ['north-east-boulder', 28.5, -36.5, 1.55, 1.30, 0.54, 0.4],
+      ['workshop-south-boulder', 77.0, 24.0, 1.50, 1.25, 0.56, 2.1],
+      ['workshop-far-north', 77.0, -33.5, 1.65, 1.40, 0.58, -0.4],
+      ['workshop-meadow-pair', 48.0, -40.5, 1.50, 1.30, 0.52, 0.7],
+      ['brookside-mid-boulder', -58.5, -13.5, 1.45, 1.25, 0.50, -0.8],
+      ['brookside-north-boulder', -45.0, -33.0, 1.65, 1.40, 0.56, 0.2],
     ];
     for (const [id, x, z, rx, rz, rise, yaw] of boulderCoords) {
       const tiers = [{ dx: 0, dz: 0, rx, rz, rise, dome: 0.08 }];
@@ -384,17 +353,14 @@ window.TsukiRocks = (() => {
 
     // 3. Low flat stepping stones & mossy meadow slabs (0.24-0.40m tall).
     const steppingCoords = [
-      ['entry-east-slabs', 6.8, 30.2, 0.2],
-      ['pond-trail-slabs', -24.5, 32.0, 1.1],
+      ['entry-east-slabs', 14.0, 31.0, 0.2],
       ['south-ridge-slabs', 18.0, 41.2, -0.4],
-      ['windmill-path-slabs', -8.5, -42.5, 0.7],
-      ['north-loop-slabs', 11.0, -46.5, 2.0],
-      ['east-verge-slabs', 37.5, 3.0, -0.8],
-      ['west-verge-slabs', -35.5, -5.0, 0.5],
-      ['workshop-south-slabs', 58.0, 38.0, 1.3],
-      ['workshop-outer-slabs', 96.0, -14.0, -0.3],
-      ['lantern-south-slabs', -76.5, 38.5, 0.9],
-      ['lantern-outer-slabs', -95.0, -34.0, -1.1],
+      ['windmill-path-slabs', -11.5, -31.0, 0.7],
+      ['east-meadow-slabs', 19.0, -24.0, 2.0],
+      ['west-verge-slabs', -41.5, -19.5, 0.5],
+      ['workshop-south-slabs', 62.0, 25.0, 1.3],
+      ['workshop-north-slabs', 71.0, -28.5, -0.3],
+      ['brookside-outer-slabs', -66.0, -26.0, -1.1],
     ];
     for (const [id, x, z, yaw] of steppingCoords) {
       tryAddFormation({

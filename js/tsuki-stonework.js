@@ -290,8 +290,8 @@ window.TsukiStonework = (() => {
     for (let i = 0; i <= 360; i++) {
       const a = i * Math.PI / 180;
       const x = town.rx * Math.cos(a), z = town.rz * Math.sin(a);
-      const scale = 1 / edge(x, town.z + z);
-      const next = new T.Vector2(x * scale, town.z + z * scale);
+      const scale = 1 / edge(town.x + x, town.z + z);
+      const next = new T.Vector2(town.x + x * scale, town.z + z * scale);
       if (last) outline.add(new T.LineCurve(last, next));
       last = next;
     }

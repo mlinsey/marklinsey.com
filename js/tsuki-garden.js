@@ -967,7 +967,9 @@ window.TsukiGarden = (() => {
 
   // Festival walks. Amber lanterns identify the quiet reading quarter,
   // painted pinwheels spin along Workshop Row and the square flies bunting.
-  function festival(scene, height) {
+  // Each way out of the fountain square has its own decorations. Bunting leads to
+  // the windmill, paper lanterns to Brookside and pinwheels to Workshop Row.
+  function festival(scene, height, windmillZ) {
     const {G, C, S, solids, add, mat, batchScenery, anim, pennants} = Kit;
     const wood = '#764631', gold = '#e6ad4e', green = '#255545';
     const garlands = G(scene);
@@ -981,41 +983,43 @@ window.TsukiGarden = (() => {
     ],3));
     vane.setIndex([0,3,1, 1,3,2, 0,5,4, 0,4,3, 3,4,2]);
     vane.computeVertexNormals();
-    for (const [x,rows] of [[-74, [17, 1, -11, -26]], [74, [17, 4, -8, -24]], [0, [-11, -24, -36]]]) {
-      for (const [i,z] of rows.entries()) {
-        const y = height(x,z);
-        const points = [];
-        for (const s of [-1,1]) {
-          const px = x + s * (i === 0 && x ? 5.75 : 4.45), pz = z + s * .94;
-          const py = height(px, pz) - 0.1;
-          const top = py + 5.2;
-          points.push(new T.Vector3(px, top, pz));
-          C(garlands, wood, .065,.12,5.32,px,py + 2.66,pz);
-          C(garlands, green, .18,.27,.78,px,py + .39,pz);
-          for (const h of [.78,5.03,5.26]) C(garlands, gold, .15,.15,.09,px,py + h,pz);
-          S(garlands, gold, .155,px,top + .2,pz);
-          solids.push({x:px,z:pz,r:.22});
-          if (x !== 74) continue;
-          const wheel = G(scene,px,top - .4,pz + .19);
-          spinners.push(wheel);
-          for (let j = 0; j < 6; j++) {
-            const angle = j * Math.PI / 3;
-            add(wheel, vane, mat(j % 2 ? '#e04a33' : '#ffbd28')).rotation.z = angle;
-          }
-          S(wheel, green,.15,0,0,.08);
-          S(wheel, gold,.082,0,0,.207);
-          batchScenery(wheel, paper);
+    const spots = [];
+    for (let z = -11; z > windmillZ + 9; z -= 11) spots.push({kind:'bunting', x:0, z, dx:1, dz:0, half:4.45});
+    for (const x of [-15, -24, -33]) spots.push({kind:'lanterns', x, z:-3, dx:0, dz:1, half:2.7});
+    for (const z of [8, 16]) spots.push({kind:'lanterns', x:-50, z, dx:1, dz:0, half:3.6});
+    for (const x of [13, 20]) spots.push({kind:'pinwheels', x, z:-3, dx:0, dz:1, half:2.8});
+    for (const {kind, x, z, dx, dz, half} of spots) {
+      const points = [];
+      for (const s of [-1,1]) {
+        // Stagger each pair a little so the poles don't hide behind each other.
+        const px = x + s * (half * dx + .94 * dz), pz = z + s * (half * dz + .94 * dx);
+        const py = height(px, pz) - 0.1;
+        const top = py + 5.2;
+        points.push(new T.Vector3(px, top, pz));
+        C(garlands, wood, .065,.12,5.32,px,py + 2.66,pz);
+        C(garlands, green, .18,.27,.78,px,py + .39,pz);
+        for (const h of [.78,5.03,5.26]) C(garlands, gold, .15,.15,.09,px,py + h,pz);
+        S(garlands, gold, .155,px,top + .2,pz);
+        solids.push({x:px,z:pz,r:.22});
+        if (kind !== 'pinwheels') continue;
+        const mount = G(scene,px - .19 * dz,top - .4,pz + .19 * dx,dz ? -Math.PI / 2 : 0);
+        const wheel = G(mount);
+        spinners.push(wheel);
+        for (let j = 0; j < 6; j++) {
+          const angle = j * Math.PI / 3;
+          add(wheel, vane, mat(j % 2 ? '#e04a33' : '#ffbd28')).rotation.z = angle;
         }
-        const [a,b] = points;
-        if (x === 74) continue;
-        if (!x) {
-          pennants(garlands,[[...a.toArray(),...b.toArray()]],14,.84,.66);
-          continue;
-        }
-        const c = new T.QuadraticBezierCurve3(a, new T.Vector3(x, Math.min(a.y, b.y) - 2.1, z), b);
-        add(garlands, new T.TubeGeometry(c,26,.027,5),mat(wood));
-        for (let j = 1; j < 10; j++) hooks.push(c.getPoint(j / 10));
+        S(wheel, green,.15,0,0,.08);
+        S(wheel, gold,.082,0,0,.207);
+        batchScenery(wheel, paper);
       }
+      const [a,b] = points;
+      if (kind === 'bunting') pennants(garlands,[[...a.toArray(),...b.toArray()]],14,.84,.66);
+      if (kind !== 'lanterns') continue;
+      const c = new T.QuadraticBezierCurve3(a, new T.Vector3(x, Math.min(a.y, b.y) - 1.5, z), b);
+      add(garlands, new T.TubeGeometry(c,26,.027,5),mat(wood));
+      const count = Math.round(half * 2.2);
+      for (let j = 1; j < count; j++) hooks.push(c.getPoint(j / count));
     }
     batchScenery(garlands);
     lanterns(garlands, hooks);

@@ -133,33 +133,53 @@ Promise.resolve().then(async () => {
   const activeLandmarks = [...SITE.landmarks, ...unlockedLandmarks];
 
   const plots = window.TsukiPlots;
-  // The bunting plaza stands beside the turn into Workshop Row.
-  const WORK = { x: 74, z: 32 };
-  const OLD = { x: -74, z: 9 };
-  const district = (zone, x, firstRow, spacing, marks) => ({
-    zone, x, marks, rows: Array.from({ length: Math.ceil(marks.length / 2) }, (_, i) => firstRow - i * spacing),
-  });
-  const mainMarks = activeLandmarks.filter(m => m.district === 'main');
-  // Lead with Ownthread at the end of the entrance path, followed by
-  // Lantern Reader across Main Street and Lantern Podcasts just north of it.
+  // Every lane out of the fountain square ends at the front of a project. Workshop
+  // Row's shops stand around the ribbon mast with the open side towards Main Street.
+  // Brookside's shops share a landing beside the spring.
+  const WORK = { x: 61, z: -3 };
+  const OLD = { x: -50, z: 13.75, r: 7.4 };
+  // A plot faces (nx, nz). Its lane leaves the street at (lx, lz).
+  const plot = (x, z, nx, nz, lx, lz) => ({ x, z, nx, nz, lx, lz });
+  const north = i => 26 * Math.floor(i / 2);
+  const PLOTS = {
+    main: i => {
+      // Lead with Ownthread at the end of the entrance path, Lantern Reader across
+      // Main Street and Lantern Podcasts just north of it.
+      const nx = i === 0 || i > 2 && i % 2 ? -1 : 1;
+      const z = 10 - north(i);
+      return plot(-24 * nx, z, nx, 0, 0, z);
+    },
+    workshop: i => [
+      plot(47, -23, 0, 1, 47, -3), plot(47, 17, 0, -1, 47, -3),
+      plot(80, -14.5, -1, 0, 61, -14.5), plot(80, 8.5, -1, 0, 61, 8.5),
+    ][i] || plot(61 + (i % 2 ? 19 : -19), -43.5 - north(i - 4), i % 2 ? -1 : 1, 0, 61, -43.5 - north(i - 4)),
+    brookside: i => {
+      const z = i ? 25.5 - 23.5 * (i > 1 ? i : 0) : 2;
+      return plot(-70, z, 1, 0, -50, z);
+    },
+  };
+  const ZONES = { main: 'lawn', workshop: 'work', brookside: 'old' };
   const streetOrder = ['ownthread', 'lantern-reader', 'lantern-podcasts', 'mockfinch', 'likeso', 'blog', 'github'];
   const streetRank = mark => {
     const rank = streetOrder.indexOf(mark.id);
     return rank < 0 ? streetOrder.length : rank;
   };
-  const districts = [
-    district('lawn', 0, 10, 26, mainMarks.sort((a, b) => streetRank(a) - streetRank(b))),
-    district('work', WORK.x, 12, 27, activeLandmarks.filter(m => m.district === 'workshop')),
-    district('old', OLD.x, 8, 26, activeLandmarks.filter(m => m.district === 'brookside')),
-  ];
-  const lastRow = Math.min(...districts.flatMap(d => d.rows));
+  const districts = Object.keys(ZONES).map(name => ({
+    zone: ZONES[name],
+    marks: activeLandmarks.filter(m => m.district === name)
+      .sort((a, b) => name === 'main' ? streetRank(a) - streetRank(b) : 0)
+      .map((project, i) => ({ project, ...PLOTS[name](i) })),
+  }));
+  const surveyed = districts.flatMap(d => d.marks);
+  const farthest = zone => Math.min(...surveyed.filter(m => ZONES[m.project.district] === zone).map(m => m.z));
+  const lastRow = Math.min(...surveyed.map(m => m.z));
   const streetExtension = Math.max(0, -69 - lastRow);
   const EDGE = { x: 4, z: -13 - streetExtension / 2, rx: 145, rz: 104 + streetExtension * .85 };
   // Keep the highlands as scenery. A rounded rectangle follows the last
   // courtyards much more closely than the ellipse of the distant ridgeline.
-  const windmillZ = Math.min(-61, ...districts[0].rows.map(z => z - 19));
-  const north = Math.min(windmillZ - 9, lastRow - 26);
-  const town = { x: 0, z: (46 + north) / 2, rx: 112, rz: (46 - north) / 2 };
+  const windmillZ = Math.min(-44, farthest('lawn') - 19);
+  const northEdge = Math.min(windmillZ - 9, lastRow - 18);
+  const town = { x: 4.5, z: (46 + northEdge) / 2, rx: 91, rz: (46 - northEdge) / 2 };
   const entrance = {x: 0, z: 21, heading: 1.18};
   const startSpot = { x: entrance.x - 6.6 * Math.sin(entrance.heading), z: entrance.z + 6.6 * Math.cos(entrance.heading) };
   const POND = { x: -12, z: 35, r: 3.4 };
@@ -168,10 +188,10 @@ Promise.resolve().then(async () => {
     [-5, -10.5, 'You two can help with this house rule. I like taking machinery out when I can. Tsuki, let’s start by putting that wrench down.'],
     [5, -30, 'Good nose, Tsuki. Espresso Map started with over a thousand Manhattan coffee permits, checking the house bean and espresso machine one counter at a time.'],
     [-50, 25.5, 'Hear that hum, you two? My Mac mini runs the checks for every project in town. Good ears, Tsuki.'],
-    [-74, -5, 'Good ears, Tsuki. Lantern Podcasts grew out of Lantern Reader after beta testers asked to listen to their morning briefing — five stories and five reactions in ten minutes.'],
-    [74, 13.6, 'Good digging, Tsuki. Crossboard runs on a custom Fairy-Stockfish fork so chess, checkers, shogi and xiangqi armies can play by each other’s rules on one board.'],
-    [85, -15, 'You found a Launchmas shipping list. I built this series of launches to ship playable tools one after another instead of leaving them half-built on a shelf.'],
-    [60, 25.5, 'Here’s my house rule for you both. Two different models review each change. By round five, Tsuki, I figure the review itself has a bug.'],
+    [-30, -3, 'Good ears, Tsuki. Lantern Podcasts grew out of Lantern Reader after beta testers asked to listen to their morning briefing — five stories and five reactions in ten minutes.'],
+    [42, -4.6, 'Good digging, Tsuki. Crossboard runs on a custom Fairy-Stockfish fork so chess, checkers, shogi and xiangqi armies can play by each other’s rules on one board.'],
+    [61, -21, 'You found a Launchmas shipping list. I built this series of launches to ship playable tools one after another instead of leaving them half-built on a shelf.'],
+    [-12, 41, 'Here’s my house rule for you both. Two different models review each change. By round five, Tsuki, I figure the review itself has a bug.'],
   ].map(([x, z, fact]) => ({ x, z, fact }));
   const smooth = (a, b, x) => {
     const t = clamp((x - a) / (b - a), 0, 1);
@@ -190,25 +210,20 @@ Promise.resolve().then(async () => {
     // Main Street north & flanks
     [16.0, -34.5, 8.2, 7.0, 1.95, 0.30, 7.5],
     [-16.0, -35.5, 8.2, 6.8, 1.85, -0.45, 8.8],
-    [24.0, -52.0, 9.6, 8.4, 2.30, 0.15, 10.1],
-    [-24.0, -50.0, 9.2, 8.0, 2.15, -0.35, 11.4],
-    [38.0, -2.0, 6.2, 6.8, 1.20, 0.10, 12.7],
+    [25.0, -47.0, 9.6, 8.0, 2.10, 0.15, 10.1],
+    [-29.0, -42.0, 9.2, 8.0, 2.15, -0.35, 11.4],
+    [27.0, -21.0, 6.2, 6.8, 1.20, 0.10, 12.7],
     [-35.5, -10.0, 6.2, 6.6, 1.15, -0.20, 14.0],
     // Workshop Row meadows
-    [55.0, 36.0, 7.4, 6.2, 1.65, 0.40, 15.3],
-    [96.0, 36.0, 7.2, 6.2, 1.55, -0.30, 16.6],
-    [56.0, -15.0, 7.8, 6.8, 1.75, 0.25, 17.9],
+    [48.0, 32.0, 7.4, 6.0, 1.45, 0.40, 15.3],
+    [38.0, -38.0, 7.8, 6.8, 1.75, 0.25, 17.9],
     [92.0, -20.0, 7.8, 6.6, 1.65, -0.50, 19.2],
-    [72.0, -50.0, 9.6, 8.2, 2.25, 0.18, 20.5],
-    // Lantern Quarter meadows
-    [-62.0, 36.5, 7.0, 6.0, 1.55, -0.35, 21.8],
-    [-90.0, 35.0, 8.2, 6.8, 1.85, 0.42, 23.1],
+    [64.0, -40.0, 9.6, 8.2, 2.10, 0.18, 20.5],
+    // Brookside meadows
     [-56.0, -20.0, 7.6, 6.6, 1.65, -0.22, 24.4],
-    [-92.0, -22.0, 8.6, 7.4, 1.95, 0.55, 25.7],
-    [-72.0, -48.0, 9.6, 8.2, 2.20, -0.15, 27.0],
-    // Smaller grassy hummocks near trails and meadow shoulders
-    [20.5, 31.5, 4.4, 3.8, 0.68, 0.80, 28.3],
-    [-19.5, 34.0, 4.2, 3.6, 0.62, -0.70, 29.6],
+    [-76.0, -21.0, 8.2, 7.0, 1.85, 0.55, 25.7],
+    [-48.0, -36.0, 9.6, 8.2, 2.10, -0.15, 27.0],
+    // A smaller hummock beside the brook
     [-29.0, 17.5, 4.6, 4.0, 0.65, 0.50, 30.9],
   ].map(([x, z, rx, rz, h, yaw, seed]) => {
     const maxR = Math.max(rx, rz) * 1.22;
@@ -300,7 +315,7 @@ Promise.resolve().then(async () => {
     if (shoreFade <= 0.0001) return 0;
     const mask = flatMask(x, z);
     if (mask <= 0.0001) return 0;
-    const crossRoad = (x > -76 && x < 76) ? smooth(2.6, 5.8, Math.abs(z - 25.5)) : 1;
+    const crossRoad = (x > OLD.x && x < 4) ? smooth(2.6, 5.8, Math.abs(z - 25.5)) : 1;
     const roadFactor = crossRoad * (0.18 + 0.82 * smooth(1.4, 5.0, toPathNear(x, z)));
     if (roadFactor <= 0.0001) return 0;
     let sum = 0.34 * Math.sin(x * 0.14 + z * 0.09)
@@ -326,7 +341,7 @@ Promise.resolve().then(async () => {
   // Both the picker mesh and walking surface share this level landing.
   // The four slopes meet the plaza, project fences and pond at their old grades.
   function terraces(x, z) {
-    const valley = 2.2 * smooth(32, 42, x) - 1.3 * (1 - smooth(-43, -33, x));
+    const valley = 1.5 * smooth(31, 37, x) - 1.3 * (1 - smooth(-43, -33, x));
     if (x <= -11 || x >= 11 || z <= 10 || z >= 32) return valley;
     return valley + 3.4 * smooth(-11, -7, x) * (1 - smooth(1.9, 11, x))
       * smooth(10, 16, z) * (1 - smooth(26.8, 32, z));
@@ -355,7 +370,7 @@ Promise.resolve().then(async () => {
     return Math.max(g, r);
   };
   const height = (x, z) => supportHeight(x, z);
-  const zoneOf = (p) => p.x > 37 ? 'work' : p.x < -38 ? 'old' : 'lawn';
+  const zoneOf = (p) => p.x > 34 ? 'work' : p.x < -38 ? 'old' : 'lawn';
   const ZONE_NAMES = { lawn: 'Main Street', work: 'Workshop Row', old: 'Brookside' };
   const ZONE_SUBS = { lawn: 'startup ideas', work: 'fun stuff', old: 'personal software' };
 
@@ -751,76 +766,63 @@ Promise.resolve().then(async () => {
     });
   }
   // Terrain colors blend the meadow, clay paths, plaza and cliff strata.
-  const PATHS = [[OLD.x, 25.5, WORK.x, 25.5]];
-  for (const d of districts) {
-    if (!d.rows.length) continue;
-    const start = Math.max(d.zone === 'old' ? 25.5 : 31, d.rows[0] + 5);
-    const end = Math.min({ lawn: windmillZ + 6, work: -24, old: -22 }[d.zone], d.rows.at(-1) - (d.zone === 'old' ? 3 : 6));
-    PATHS.push([d.x, start, d.x, end]);
+  const PATHS = [];
+  function trail(...points) {
+    for (let i = 1; i < points.length; i++) PATHS.push([...points[i - 1], ...points[i]]);
   }
+  // Main Street runs from the pond to the windmill.
+  trail([0, 31], [0, windmillZ + 6]);
+  // The fountain lane crosses it. West of the square it rounds the head of the brook
+  // to Brookside, and east of it climbs to the ribbon mast.
+  trail([0, -3], [-36, -3], [-44, 0], [OLD.x, 2]);
+  trail([0, -3], [WORK.x, -3]);
+  // The gate lane crosses Mill Bridge to Ebb, so Brookside is a round trip.
+  trail([0, 25.5], [OLD.x, 25.5]);
+  // Skirt the knoll from Lantern Reader to the bridge.
+  trail([-9.4, 9], [-11.4, 18], [-12.5, 25.5]);
+  trail([OLD.x, 25.5], [OLD.x, Math.min(2, farthest('old'))]);
+  trail([WORK.x, 8.5], [WORK.x, farthest('work')]);
   const marks = [];
   for (const district of districts) {
-    district.marks.forEach((project, i) => {
-      let nx = i % 2 ? -1 : 1;
-      // Put Ownthread on the east side at the end of the entrance path, Lantern Reader
-      // directly across on the west, and Lantern Podcasts immediately north of Lantern Reader.
-      if ((district.zone === 'lawn' || district.zone === 'old') && i < 2) nx = -nx;
-      const x = district.x - nx * 24, z = district.rows[Math.floor(i / 2)];
+    for (const {project, x, z, nx, nz, lx, lz} of district.marks) {
       const townMeta = project.town && typeof project.town === 'object' ? project.town : null;
       const [name, area, accent, blurb] = Object.hasOwn(plots.entries, project.id)
         ? plots.entries[project.id]
         : [project.name, townMeta?.area || ZONE_NAMES[district.zone], townMeta?.accent || '#758e7b', townMeta?.blurb || project.blurb];
-      marks.push({ ...project, name, area, accent, blurb, zone: district.zone, street: district.x, x, z, nx, nz: 0,
-        sx: x + nx * 10.7, sz: z, yaw: Math.atan2(-nx, 0) });
-      PATHS.push([district.x, z, x + nx * plots.front, z]);
-    });
+      marks.push({ ...project, name, area, accent, blurb, zone: district.zone, x, z, nx, nz, lane: {x: lx, z: lz},
+        sx: x + nx * 10.7, sz: z + nz * 10.7, yaw: Math.atan2(-nx, nz) });
+      PATHS.push([lx, lz, x + nx * plots.front, z + nz * plots.front]);
+    }
   }
-  // A northern loop joins the three formerly dead-end streets.
-  for (const d of districts.filter(d => d.zone !== 'lawn' && d.rows.length)) {
-    const bend = Math.min(-34, d.rows.at(-1) - 16);
-    PATHS.push([d.x, d.rows.at(-1) - 3, d.x, bend],
-      [d.x, bend, d.x * .52, bend - 2], [d.x * .52, bend - 2, d.x * .41, -29],
-      [d.x * .41, -29, 0, -29]);
-  }
-  // Loop around the pond and the backs of the outer shops. Each lane
-  // reconnects to a project street at both ends.
-  function trail(...points) {
-    for (let i = 1; i < points.length; i++) PATHS.push([...points[i - 1], ...points[i]]);
-  }
+  // Loop around the pond.
   trail([-23,25.5], [-21,36], [-16,41], [-8,41], [0,34], [0,25.5]);
   // Follow the foot of the knoll. Leave the direct climb to the door open.
   trail(...[[0,10],[-8,7],[-11,1],[-9,-4],[-5,-6],[1,-6],[6,-3],[7,3],[4,8],[0,10]]
     .map(([x,dz]) => [x,windmillZ + dz]));
-  for (const side of [-1, 1]) {
-    const x = side * 74;
-    trail([x,25.5], [side * 100,25.5], [side * 108,20], [side * 108,-26],
-      [side * 102,-33], [x,-33]);
-  }
-  trail([0,34], [15,39], [34,37], [51,25.5]);
-  trail([-74,25.5], [-68,36], [-57,36], [-55,25.5]);
-  // Cut the two empty corners back to the last lanes and courtyards.
+  // Cut the empty corners back to the last lanes and courtyards.
   // Find the outermost projection on each diagonal and leave a four-metre
   // verge. The resulting convex boundary keeps straight routes inside.
-  function corner(slope) {
-    const reach = (x,z) => town.z - z + slope * x;
+  function corner(south, slope) {
+    const reach = (x,z) => south * (z - town.z) + slope * (x - town.x);
     let last = 0;
     for (const [x,z,u,v] of PATHS) last = Math.max(last, reach(x,z), reach(u,v));
     for (const m of marks) {
-      for (const end of [plots.front, plots.back]) {
-        last = Math.max(last, reach(m.x + m.nx * end, m.z - plots.halfWidth));
+      for (const along of [plots.front, plots.back]) {
+        for (const across of [-plots.halfWidth, plots.halfWidth]) {
+          last = Math.max(last, reach(m.x + m.nx * along + m.nz * across, m.z + m.nz * along - m.nx * across));
+        }
       }
     }
     const distance = Math.max(town.rz, last + 4 * Math.hypot(1,slope));
     return (x,z) => reach(x,z) / distance;
   }
-  const west = corner(-.4), east = corner(.72);
+  const corners = [corner(-1, -.4), corner(-1, .72), corner(1, .35)];
   const invTownRx = 1 / town.rx, invTownRz = 1 / town.rz;
   function townEdge(x, z) {
-    const ux = x * invTownRx, uz = (z - town.z) * invTownRz;
+    const ux = (x - town.x) * invTownRx, uz = (z - town.z) * invTownRz;
     const ux2 = ux * ux, uz2 = uz * uz;
     const round = Math.pow(ux2 * ux2 * ux2 + uz2 * uz2 * uz2, 1 / 6);
-    const w = west(x, z), e = east(x, z);
-    return round > w ? (round > e ? round : e) : (w > e ? w : e);
+    return Math.max(round, corners[0](x, z), corners[1](x, z), corners[2](x, z));
   }
   const PATH_SEGS = PATHS.map(([ax, az, bx, bz]) => {
     const dx = bx - ax, dz = bz - az;
@@ -1040,7 +1042,8 @@ Promise.resolve().then(async () => {
       if (x < -30) tint(colWest, .47 * (1 - smooth(-55, -30, x)));
       if (x > 40) tint(colEast, .46 * smooth(40, 68, x));
       const odx = x - OLD.x, odz = z - OLD.z;
-      if (odx * odx + odz * odz < 144) tint(colOld, 1 - smooth(5, 12, Math.sqrt(odx * odx + odz * odz)));
+      const landing = Math.sqrt(odx * odx + odz * odz) + .4 * Math.sin(x * .9 + z * .6);
+      if (landing < 13) tint(colOld, .8 * (1 - smooth(OLD.r, 13, landing)));
       // Steeper hillsides show warm earthy loam peeking through the turf.
       const steep = 1 - smooth(0.84, 0.955, normArr[idx + 1]);
       if (steep > 0.01 && shores[i] > 0.5) tint(colLoam, steep * 0.42);
@@ -1056,6 +1059,7 @@ Promise.resolve().then(async () => {
       if (x * x + z * z < 207.36) tint(colSq, (1 - smooth(13.2, 14.4, Math.sqrt(x * x + z * z))) * 0.85);
       const wdx = x - WORK.x, wdz = z - WORK.z;
       if (wdx * wdx + wdz * wdz < 129.96) tint(colWork, 1 - smooth(10.2, 11.4, Math.sqrt(wdx * wdx + wdz * wdz)));
+      if (landing < OLD.r + .6) tint(colWork, 1 - smooth(OLD.r - .6, OLD.r + .6, landing));
       const pdx = x - POND.x, pdz = z - POND.z;
       if (pdx * pdx + pdz * pdz < pondOuter2) tint(colPond, 1 - smooth(POND.r - 0.4, POND.r + 0.3, Math.sqrt(pdx * pdx + pdz * pdz)));
       if (e > 0.985) tint(colCliff1, smooth(0.985, 1.02, e));
@@ -1584,7 +1588,7 @@ Promise.resolve().then(async () => {
     }
   }
   {
-    // The ribbon mast closes the eastward view from the crossroads.
+    // The ribbon mast stands where Workshop Row's four shops can all be seen.
     const g = site(WORK.x, WORK.z);
     g.scale.y = 1.35;
     props.place(g, 'RibbonSpool');
@@ -1599,15 +1603,18 @@ Promise.resolve().then(async () => {
     S(crest, '#cf964f', .23, 0, 2.13, 0);
     solids.push({ x: WORK.x, z: WORK.z, r: 1.4, tall: true });
     const strings = [];
-    for (let i = 0; i < 7; i++) {
-      // Fan out around the plaza's far side, leaving the cross-street and its turn open.
-      const a = (-24 + i * 38) * Math.PI / 180;
-      const px = -8.4 * Math.cos(a);
-      const pz = 8.4 * Math.sin(a);
+    for (const degrees of [27, 63, 117, 153, 207, 243, 297, 333]) {
+      // Two poles to a corner leave the lanes and the shop fronts open.
+      const a = degrees * Math.PI / 180;
+      const px = 7.4 * Math.cos(a);
+      const pz = 7.4 * Math.sin(a);
       C(g, '#8a5a3a', 0.08, 0.1, 4.4, px, 2.2, pz, 6);
       strings.push([0, 6.4, 0, px, 4.4, pz]);
       solids.push({ x: WORK.x + px, z: WORK.z + pz, r: 0.3 });
     }
+    // From here you can see the fountain and the way home.
+    bench(streets, WORK.x + 6.3, WORK.z, -Math.PI / 2).position.y = height(WORK.x + 6.3, WORK.z);
+    solids.push({ x: WORK.x + 6.3, z: WORK.z, r: 0.75 });
     K.pennants(g, strings, 8, 0.5, .72);
   }
   let ducks, updateWater;
@@ -1711,8 +1718,8 @@ Promise.resolve().then(async () => {
   const wakeBakery = window.TsukiBakery(streets, height, 6.55, 12.35, -.58);
   const cameos = {};
   if (window.TsukiCameos) {
-    cameos.sushi = window.TsukiCameos.sushiCart(streets, height, -48.8, 21.2, 0.28);
-    cameos.helper = window.TsukiCameos.commanderHelper(streets, height, 68.5, 23.6);
+    cameos.sushi = window.TsukiCameos.sushiCart(streets, height, -46.2, 20.6, 0.28);
+    cameos.helper = window.TsukiCameos.commanderHelper(streets, height, 55.2, -5.8);
     const beanMark = marks.find(m => m.id === 'beanmap');
     if (beanMark?.group) {
       cameos.zorco = window.TsukiCameos.llamaZorco(beanMark, 2.25, 4.75, -1.76);
@@ -1725,12 +1732,21 @@ Promise.resolve().then(async () => {
     const benchMark = marks.find(m => m.id === 'bench');
     if (benchMark?.group) cameos.pelican = window.TsukiPelican.pelicanCyclist(benchMark, reducedMotion);
   }
-  window.TsukiGarden.festival(streets, height);
+  window.TsukiGarden.festival(streets, height, windmillZ);
+  // Keep the crowns out of the views from the gate and the fountain to every shop front.
+  const views = marks.flatMap(m => [[entrance.x, entrance.z], [0, -3], [m.lane.x, m.lane.z]].map(([x, z]) => {
+    const dx = m.x - x, dz = m.z - z;
+    return {x, z, dx, dz, invLenSq: 1 / (dx * dx + dz * dz)};
+  }));
+  const inView = (x, z, pad = 0) => views.some(v => {
+    const t = clamp(((x - v.x) * v.dx + (z - v.z) * v.dz) * v.invLenSq, 0, 1);
+    return Math.hypot(x - v.x - v.dx * t, z - v.z - v.dz * t) < 4.4 + pad;
+  });
   const clear = (x, z, pad = 0) =>
     edge(x, z) < 0.93 && brook.shore(x,z) > 2 && !(x > -33 && x < -18 && z > 25 && z < 37) &&
-    Math.hypot(x, z) > 24.5 + pad && Math.hypot(x - WORK.x, z - WORK.z) > 22.5 + pad && Math.hypot(x - OLD.x, z - OLD.z) > 12.5 + pad &&
+    Math.hypot(x, z) > 20 + pad && Math.hypot(x - WORK.x, z - WORK.z) > 15 + pad && Math.hypot(x - OLD.x, z - OLD.z) > 12.5 + pad &&
     !marks.some(m => plots.contains(m, x, z, pad + 2.5)) && !rocks.covers(x, z, Math.max(0.8, pad + 1.2)) && toPath(x, z) > 3 + pad && !(z > 13 && Math.abs(x) < 9) &&
-    !(x > 0 && x < WORK.x && Math.abs(z - (25.5 + x * (WORK.z - 25.5) / WORK.x)) < 4.5 + pad);
+    !inView(x, z, pad);
   const crowns = [];
   const treeNodes = [];
   function tree(x, z, s, amber) {
@@ -1747,25 +1763,13 @@ Promise.resolve().then(async () => {
   }
   tree(-8.8, 17.7, 1.23, false);
   tree(9.2, 22.85, 1.12, false);
-  // The gaps between neighboring plots form planted walks. Keep the
-  // cross-town lane at z=25.5 open and frame the outward-facing vistas.
-  for (const district of districts) {
-    for (const z of district.rows) {
-      for (const side of [-1, 1]) {
-        const x = district.x + side * 34.5;
-        if (toPath(x,z + side * 6) > 2 && brook.shore(x, z + side * 6) > 2 && !rocks.covers(x, z + side * 6, 1.0)) tree(x, z + side * 6, 1.12 + rand() * 0.28, district.zone === 'old' || rand() < 0.21);
-      }
-      if (z > 24 || Math.abs(z + 13 - 25.5) < 3.6) continue;
-      // Leave the northern return road clear where it cuts between plots.
-      if (toPath(district.x + 14, z + 13.3) < 2) continue;
-      // Keep the bench and its adjacent planter clear of house foundations.
-      if (solids.some(s => Math.hypot(s.x - district.x - 15.1, s.z - z - 13.3) < s.r + 2)) continue;
-      const green = site(district.x + 14, z + 13.3);
-      bench(green, 0, 0, -0.6);
-      const box = planter(green, 2.2, 0);
-      box.position.y = height(green.position.x + 2.2, green.position.z) - green.position.y;
-      solids.push({x: green.position.x, z: green.position.z, r: 0.85});
-      solids.push({x: green.position.x + 2.2, z: green.position.z, r: 0.52});
+  // A pair of trees behind each shop sets it apart from the next.
+  for (const m of marks) {
+    for (const side of [-1, 1]) {
+      const x = m.x - m.nx * 10.5 + m.nz * side * 6, z = m.z - m.nz * 10.5 - m.nx * side * 6;
+      if (toPath(x, z) < 2.4 || brook.shore(x, z) < 2 || inView(x, z) || rocks.covers(x, z, 1.0) ||
+        marks.some(other => plots.contains(other, x, z, .5)) || solids.some(s => Math.hypot(s.x - x, s.z - z) < s.r + 2.4)) continue;
+      tree(x, z, 1.12 + rand() * 0.28, m.zone === 'old' || rand() < 0.21);
     }
   }
   for (let i = 0, made = 0; i < 1400 && made < 92; i++) {
@@ -1825,6 +1829,8 @@ Promise.resolve().then(async () => {
     if (x * x + z * z <= 96.04) return false;
     const wx = x - WORK.x, wz = z - WORK.z;
     if (wx * wx + wz * wz <= 132.25) return false;
+    const ox = x - OLD.x, oz = z - OLD.z;
+    if (ox * ox + oz * oz <= OLD.r * OLD.r) return false;
     // Keep the downhill bend clear of grass, including the inside of the turn.
     if (x > 0 && x < 11.5 && Math.abs(z - (21 - .47*x - .045*x*x)) < 2.65) return false;
     const edz = z - 21;
@@ -1918,7 +1924,7 @@ Promise.resolve().then(async () => {
     const grassGeo = window.TsukiGarden.plantGeometry();
     scatter(grassGeo, plants, isMobile ? 9500 : 18000, walkableMeadow, 0, 1, null, false, town, 0.65, rockEdgeMats, rockEdgeCount);
     scatter(grassGeo, plants, isMobile ? 1200 : 3000, outerMeadow, 0, 1, null, false, EDGE, 0.65);
-    scatter(new T.IcosahedronGeometry(0.2, 1), mat('#e2433f'), 26, (x, z) => Math.hypot(x - OLD.x, z - OLD.z) < 12 && meadow(x, z), 0.03, 0.35, null, false, town, 0);
+    scatter(new T.IcosahedronGeometry(0.2, 1), mat('#e2433f'), 26, (x, z) => Math.hypot(x - OLD.x, z - OLD.z) < 14 && meadow(x, z), 0.03, 0.35, null, false, town, 0);
   }
   const meadowStalks = window.TsukiGarden && typeof window.TsukiGarden.meadowStalks === 'function'
     ? window.TsukiGarden.meadowStalks(scene, fastHeight, terrainGridNormal, meadow, rocks, town)
@@ -1944,30 +1950,27 @@ Promise.resolve().then(async () => {
     solids.push({ x, z, r: scale > 1 ? scale * .89 : .4 });
     return post;
   }
-  for (const side of [-1,1]) {
-    const workshop = side > 0;
-    const name = workshop ? ZONE_NAMES.work : ZONE_NAMES.old;
-    const x = workshop ? WORK.x : OLD.x;
-    const turn = {place: {x, z:workshop ? 23.5 : 20.5, yaw:0}};
-    if (workshop) signboard(name, 7, 23.7, -.24, turn);
-    else signboard(name, -12.2, 28.4, Math.PI + .18, turn);
-    // A tall, north-pointing arrow marks the turn even from the far
-    // end of the lane. Leave room for the path behind the last shop.
-    const post = signboard(name, x + side * 7.7, 21.35, Math.PI / 2, turn, 1.56);
-    window.crownJunction(post, workshop);
-    const inward = workshop ? Math.PI : 0;
-    signboard(name, side * 96, 28.5, inward, turn);
-    signboard(name, side * 96, -36, inward, {place: {x, z:-28, yaw:Math.PI}});
-  }
+  // Clicking a district sign walks Tsuki to where that district opens up ahead.
+  // The two tall landmarks show where the lanes arrive, even from the far end.
+  const stop = (x, z, yaw) => ({place: {x, z, yaw}});
+  const row = stop(37, -3, Math.PI / 2);
+  signboard(ZONE_NAMES.work, 11.4, -5.9, .12, row);
+  window.crownJunction(signboard(ZONE_NAMES.work, 33.6, -7.4, .8, row, 1.56), true);
+  signboard(ZONE_NAMES.lawn, 58.4, 11.4, 2.36, stop(8.6, -3, -Math.PI / 2));
+  signboard(ZONE_NAMES.old, -12.2, 28.4, Math.PI + .18, stop(-41, 25.5, -1.28));
+  signboard(ZONE_NAMES.old, -11.4, -5.9, Math.PI - .12, stop(-42, -.8, -1.75));
+  window.crownJunction(signboard(ZONE_NAMES.old, -53.6, 21.6, Math.PI / 2, stop(-48, 16, -.97), 1.56), false);
+  signboard(ZONE_NAMES.lawn, -46.6, 4.6, -.2, stop(-8.6, -3, Math.PI / 2));
   // Name every turn before the visitor reaches the perpendicular yard sign.
   // The blade points along the branch from both approaches to the junction.
   for (const mark of marks) {
-    const side = -mark.nx;
-    // Both choices should fit the phone's narrow view on arrival at the
-    // fork. The first pair on Main Street flank the fountain and benches.
-    const offset = mark.zone === 'lawn' && mark.z === 10 ? 6.75 : 4.05;
-    const post = signboard(mark.name, mark.street + side * offset, mark.z - 2.72,
-      side > 0 ? 0 : Math.PI, {project:mark.id});
+    // The arrow points from the lane to the shop. Both choices should fit the
+    // phone's narrow view on arrival at a fork. The first pair on Main Street
+    // flank the fountain and benches.
+    const offset = mark.zone !== 'lawn' ? 3.3 : mark.z === 10 ? 6.75 : 4.05;
+    const post = signboard(mark.name, mark.lane.x - mark.nx * offset - Math.abs(mark.nz) * 2.72,
+      mark.lane.z - mark.nz * offset - Math.abs(mark.nx) * 2.72,
+      Math.atan2(mark.nz, -mark.nx), {project:mark.id});
     // The same canvas can supply a texture, an atlas marker and the
     // compass thumbnail without repainting anything while walking.
     mark.picture = window.Paintings.painting(mark);
@@ -1983,8 +1986,8 @@ Promise.resolve().then(async () => {
       const side = Math.round(d / 6.5) % 2 ? 1 : -1;
       const x = ax + ((bx - ax) * d) / length - ((bz - az) / length) * 2.5 * side;
       const z = az + ((bz - az) * d) / length + ((bx - ax) / length) * 2.5 * side;
-      if (townEdge(x,z) > .975 || toPath(x,z) < 2 || brook.shore(x, z) < 3 || Math.hypot(x, z) < 15 || Math.hypot(x - WORK.x, z - WORK.z) < 19 || Math.hypot(x - OLD.x, z - OLD.z) < 11 || solids.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + 1.6)) continue;
-      // Keep posts out of the crossroads and the arrival camera's view through the gate.
+      if (townEdge(x,z) > .975 || toPath(x,z) < 2 || brook.shore(x, z) < 3 || Math.hypot(x, z) < 15 || Math.hypot(x - WORK.x, z - WORK.z) < 11 || Math.hypot(x - OLD.x, z - OLD.z) < OLD.r || marks.some(m => Math.hypot(x - m.lane.x, z - m.lane.z) < 7) || solids.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + 1.6)) continue;
+      // Keep posts out of the forks and the arrival camera's view through the gate.
       if (Math.hypot(x, z - 25.5) < 8 || Math.hypot(x - OLD.x, z - 25.5) < 9) continue;
       if (Math.hypot(x - (entrance.x - 11 * Math.sin(entrance.heading)),
                      z - (entrance.z + 11 * Math.cos(entrance.heading))) < 3.5) continue;
@@ -2278,7 +2281,7 @@ Promise.resolve().then(async () => {
     }
     if (brook.onBridge(x, z)) return 'stone';
     if (rocks && rocks.topAt(x, z, y + 0.25) > terrainGridHeight(x, z) + 0.03) return 'stone';
-    if (toPathNear(x, z) < 2.2 || x * x + z * z < 100 || Math.hypot(x - WORK.x, z - WORK.z) < 11.5) return 'stone';
+    if (toPathNear(x, z) < 2.2 || x * x + z * z < 100 || Math.hypot(x - WORK.x, z - WORK.z) < 11.5 || Math.hypot(x - OLD.x, z - OLD.z) < OLD.r) return 'stone';
     if (active && plots.contains(active, x, z)) return 'stone';
     return 'grass';
   }
@@ -2630,9 +2633,9 @@ Promise.resolve().then(async () => {
     crash: 'See my AI-graded homework', bench: 'Test an AI’s judgment',
   };
   const atlas = $('#atlas');
-  const atlasCamera = new T.OrthographicCamera(-120, 120, 43 + (-70 - north) * .58, -34, 1, 350);
-  atlasCamera.position.set(0, 119, 165);
-  atlasCamera.lookAt(0, 0, -5);
+  const atlasCamera = new T.OrthographicCamera(-98, 98, 43 + (-70 - northEdge) * .58, -34, 1, 350);
+  atlasCamera.position.set(town.x, 119, 165);
+  atlasCamera.lookAt(town.x, 0, -5);
   const dot = $('#pin');
   function fitPin() {
     // Only turn the pin inward when its rotated head would be clipped.
@@ -2651,7 +2654,7 @@ Promise.resolve().then(async () => {
   function drawAtlas() {
     if (!atlas.width) {
       atlas.width = isMobile ? 904 : 1808;
-      atlas.height = Math.round((atlasCamera.top - atlasCamera.bottom) * atlas.width / 240);
+      atlas.height = Math.round((atlasCamera.top - atlasCamera.bottom) * atlas.width / (atlasCamera.right - atlasCamera.left));
       const target = new T.WebGLRenderTarget(atlas.width, atlas.height);
       const pixels = new Uint8Array(atlas.width * atlas.height * 4);
       const far = scene.fog.far;
@@ -2676,7 +2679,7 @@ Promise.resolve().then(async () => {
       // Hang the junction paintings over the same projected footprints
       // used by pointer picking. Keep them upright when the atlas flips.
       for (const m of marks) {
-        const stop = new T.Vector3(m.x + 3 * m.nx, m.group.position.y + 2, m.z).project(atlasCamera);
+        const stop = new T.Vector3(m.x + 3 * m.nx, m.group.position.y + 2, m.z + 3 * m.nz).project(atlasCamera);
         const stamp = m.picture;
         stamp.setAttribute('aria-hidden','true');
         stamp.className = 'map-stop';
@@ -2990,6 +2993,7 @@ Promise.resolve().then(async () => {
       // Barking at the gate walks Tsuki to her first stop on her own.
       window.TownVisit?.reached(mark.id, routing ? 'jump' : target?.tour ? 'bark' : 'walk');
       mark.button.classList.add('is-near');
+      mark.seen = true;
       // The exhibit moves on its own, without taking over the walk.
       mark.enteredAt = clock;
       if (reducedMotion) mark.exhibit.tick(6, clock);
@@ -3103,7 +3107,7 @@ Promise.resolve().then(async () => {
       player.z -= dz * penetration;
       // Round off any remainder at the junction with a diagonal fence.
       const scale = Math.max(1, townEdge(player.x, player.z));
-      player.x /= scale;
+      player.x = town.x + (player.x - town.x) / scale;
       player.z = town.z + (player.z - town.z) / scale;
     }
   }
@@ -3939,10 +3943,11 @@ Promise.resolve().then(async () => {
       for (const mark of marks) {
         if (mark.id === (target?.landmarkId || active?.id)) { choice = mark; break; }
         const dx = mark.x - player.x, dz = mark.z - player.z;
-        // Favor nearby roofs in the direction of travel. Keep the current
-        // suggestion through small changes of heading near a fork.
+        // Favor nearby roofs in the direction of travel, and shops she hasn't
+        // reached yet over those she has. Keep the current suggestion through
+        // small changes of heading near a fork.
         const facing = Math.cos(Math.atan2(dx, -dz) - cam.yaw);
-        const score = Math.hypot(dx, dz) - 16 * facing - (suggested === mark ? 3 : 0);
+        const score = Math.hypot(dx, dz) - 16 * facing - (suggested === mark ? 3 : 0) + (mark.seen ? 200 : 0);
         if (score < best) { best = score; choice = mark; }
       }
       if (suggested !== choice) {

@@ -12,13 +12,15 @@ Additional projects in `data/projects.json` can be hidden from public pages and 
 
 At sunrise, tap **Bark!** or press **B** to start the tour. Watch the pigeons take off and follow Tsuki down the hill to Ownthread. Walk or pick a destination at any time to take over. Direct links open in an awake town. With reduced motion, the shops open instantly and the camera skips the sweeping view.
 
-Follow the stone path under the arch to Ownthread. Tap a wooden arrow or the picture hanging from it to follow the sign. The gear clock marks the turn into Workshop Row. The three hanging lanterns mark the turn into Brookside.
+Follow the stone path under the arch to Ownthread. From there you can wander to every project by eye. Each lane ends at the front of a shop, and from each doorstep you can see the next. Tap a wooden arrow or the picture hanging from it to follow the sign.
 
-The compass under the district name points toward a nearby project. Face the fence and it turns gold and shows you the project’s picture. Tap **Visit** to go straight to its doorstep.
+Three walks leave the fountain. Pinwheels and the gear clock lead east to Workshop Row, where four shops face the ribbon mast. Paper lanterns lead west to Brookside’s landing beside the spring. Bunting leads north past Lantern Podcasts to the windmill.
+
+The compass under the district name points toward a nearby project Tsuki hasn’t reached yet. Face the fence and it turns gold and shows you the project’s picture. Tap **Visit** to go straight to its doorstep.
 
 Choose **Neighborhood Map** to explore the town. Click a picture on the map or choose the project’s name below.
 
-Take the bridge west to Brookside, passing the mill and waterfall. The northern road loops back through Main Street and Workshop Row. Open `index.html#mill-bridge` to start by the brook.
+Below the gate, a second lane crosses the bridge to Brookside, passing the mill and waterfall. Open `index.html#mill-bridge` to start by the brook.
 
 **CV** opens Mark’s work history and a bulleted project list. **Contact Mark** links to LinkedIn and X and sends messages directly to `hello@marklinsey.com` through Resend. Visitors can also use the email link without JavaScript. The build toggles the **Blog** link’s `hidden` attribute in `index.html` when the first post without `placeholder: true` appears.
 
@@ -78,7 +80,7 @@ A honeypot and in-memory limits (5 attempts per IP and 20 sends total per minute
 | Courtyard signs, paving and orchard fence | `js/tsuki-plots.js`, `js/tsuki-stonework.js` | nothing |
 | Walking routes | `js/tsuki-path.js` | nothing |
 | Coat, gaze, moods and harness fittings | `js/tsuki-actor.js` | nothing |
-| Hillside homes, clock tower, cascade and bread cart | `js/tsuki-village.js`, `js/tsuki-bakery.js` | nothing |
+| Bread cart | `js/tsuki-bakery.js` | nothing |
 | Entrance, clock and lantern tower | `js/tsuki-gate.js` | nothing |
 | Flowers and festival decorations | `js/tsuki-garden.js` | nothing |
 | Butterflies, swallows, gate pigeons and cat | `js/tsuki-wildlife.js` | nothing |
