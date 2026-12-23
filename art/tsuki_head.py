@@ -61,12 +61,12 @@ def spline(keys, count):
     return np.array(out)
 
 
-# One soft roll of skin runs over the nose and around the muzzle, with a crease along its outer side. Both are crisp
-# over the nose and sink into the cheeks before the jaw, so the muzzle never looks like a separate piece.
+# One soft roll of skin runs over the nose and around the muzzle, with a crease along its outer side. Both sink into
+# the cheeks below the eyes and are gone before the jaw, so the muzzle never looks like a separate piece.
 FOLD = spline([(0, -.838, 1.010), (.056, -.833, 1.000), (.104, -.822, .969), (.138, -.841, .926), (.164, -.843, .889), (.184, -.827, .853), (.191, -.796, .815)], 25)
-FOLD_R = np.interp(np.linspace(0, 1, 25), [0, .25, .5, 1], [.024, .026, .018, .006])
+FOLD_R = np.interp(np.linspace(0, 1, 25), [0, .25, .42, 1], [.024, .026, .0234, .010])
 CREASE = spline([(0, -.817, 1.023), (.033, -.815, 1.020), (.064, -.809, 1.010), (.094, -.797, .993), (.129, -.800, .961), (.163, -.823, .931), (.194, -.823, .902), (.215, -.802, .866), (.223, -.768, .826), (.212, -.705, .790)], 37)
-CREASE_R = np.interp(np.linspace(0, 1, 37), [0, .4, .65, .8, 1], [.004, .003, -.003, -.010, -.020])
+CREASE_R = np.interp(np.linspace(0, 1, 37), [0, .4, 1], [.004, .005, -.036])
 
 
 def turn_x(p, angle):
@@ -94,9 +94,9 @@ def upper(p):
     pads = ell(p, (.084, -.812, .852), (.088, .102, .094))               # flews, full enough to hang over the lower lip
     pads = smin(pads, ell(p, (.152, -.742, .854), (.084, .122, .092)), .05)   # and over the corners of the mouth
     pads = smin(pads, ell(p, (0, -.796, .846), (.034, .085, .044)), .02)  # median lip, set back in a cleft
-    side = step(.09, .19, x)                                             # wide, soft joins on the cheeks
-    d = smin(d, pads, .026 + .049 * side)
+    d = smin(d, pads, .026)
     d = smin(d, ell(p, (.160, -.530, 1.110), (.080, .075, .095)), .09)    # fleshy ear base
+    side = step(.11, .19, x) * step(1, 1.6, from_eye(p))                 # softer edges on the cheeks, clear of the eyelids
     d = smin(d, tube(p, FOLD, FOLD_R), .010 + .020 * side)
     d = smax(d, -tube(p, CREASE, CREASE_R), .018 + .032 * side)
     d = smax(d, -ell(p, (0, -.930, .948), (.086, .092, .043)), .015)      # seat of the nose leather
@@ -240,8 +240,13 @@ def lid_rings(**pose):
     return np.array(out)
 
 
+def from_eye(p):
+    """How far a point of the +X half lies from the middle of the eye. It is 1 on the ring where the lids meet the face."""
+    u, v = (p - EYE) @ E1, (p - EYE) @ E2
+    return np.hypot(u / np.where(u > 0, RIM[0], RIM[1]), v / np.where(v > 0, RIM[2], RIM[3]))
+
+
 def in_socket(p, grow=1.):
     """Is this point of the +X half inside the ring that the lids replace?"""
     q = p - EYE
-    u, v, w = q @ E1, q @ E2, q @ EYE_AXIS
-    return (np.hypot(u / np.where(u > 0, RIM[0], RIM[1]), v / np.where(v > 0, RIM[2], RIM[3])) < grow) & (w > -.03), np.arctan2(v, u)
+    return (from_eye(p) < grow) & (q @ EYE_AXIS > -.03), np.arctan2(q @ E2, q @ E1)

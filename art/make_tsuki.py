@@ -519,7 +519,8 @@ def head_paint(facts):
         spot = np.hypot(out-wx, z-wz)
         colour = blend(colour, INK, .8*H.step(.0050, .0022, spot)*front)
     ease = 1-.8*H.gauss(out, z, .115, .985, .036, .036)     # the fold passes close under her eyes, so shade it lightly there
-    side = H.step(.09, .16, out)*front*H.step(.80, .84, z)     # and more softly on her cheeks
+    # Her cheeks get half that shade. Her eyelids and brow keep all of it.
+    side = H.step(.09, .16, out)*front*H.step(.80, .84, z)*H.step(1.0, .95, z)*H.step(1, 1.3, H.from_eye(np.column_stack([out, y, z])))
     ease = ease*(1-.5*side)
     colour = colour*((1-.55*ease*H.step(.25, .95, shade))*(1-.5*ease*H.step(.10, .60, crease)))[:, None]
     # The deep crease over her nose, and the soft shade it throws. It fades out down her cheeks.
