@@ -107,8 +107,9 @@ def check_profile(browser):
     page.locator("#guide-open").wait_for()
     page.evaluate("document.fonts.ready")
     assert page.locator("#blog-link").is_visible() == page.evaluate("!document.querySelector('#blog-link').hidden")
-    for width in (320, 360, 375, 390, 412, 480, 611, 768, 1280):
-        page.set_viewport_size({"width": width, "height": 800})
+    for width, height in [(320, 800), (360, 800), (375, 800), (390, 800), (412, 800), (480, 800), (611, 800),
+                          (768, 800), (1280, 800), (667, 375), (844, 390)]:
+        page.set_viewport_size({"width": width, "height": height})
         assert page.evaluate("""() => {
             const blog = document.querySelector('#blog-link');
             const original = blog.hidden;
@@ -127,12 +128,19 @@ def check_profile(browser):
                 const boxes = selector => [...document.querySelectorAll(selector)]
                     .filter(el => el.checkVisibility()).map(el => el.getBoundingClientRect());
                 return boxes('.top-toggles > *').every(a => a.left >= 0 && a.right <= innerWidth &&
-                    boxes('.hud > *').every(b => a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom));
+                    boxes('.hud > *').every(b => a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom)) &&
+                    // The ? button takes taps a little past its edge, but never a neighbor's.
+                    [...document.querySelectorAll('.hud-btn, #sound-toggle')].filter(el => el.checkVisibility()).every(el => {
+                        const {left, right, top, bottom} = el.getBoundingClientRect();
+                        return [.1, .3, .5, .7, .9].every(across => [top + 2, bottom - 2].every(y =>
+                            document.elementFromPoint(left + (right - left) * across, y)?.id !== 'help-open'));
+                    });
             }));
             stage.classList.toggle('at-gate', atGate);
             blog.hidden = original;
             return fits && clear;
-        }"""), width
+        }"""), (width, height)
+    page.set_viewport_size({"width": 1280, "height": 800})
     page.get_by_role("link", name="CV", exact=True).click()
     page.get_by_role("heading", name="Mark Linsey").wait_for()
     page.get_by_role("link", name="Projects", exact=True).click()
@@ -512,6 +520,10 @@ def check_help(browser, motion):
     # The ring floats a little above the paving, so a tap at its center lands just behind it.
     page.wait_for_function("({x, z}) => __play.target && Math.hypot(__play.target.x - x, __play.target.z - z) < .5", arg=spot)
     page.wait_for_function("!__play.target && !__play.actor.hero.parent.getObjectByName('walk-tip').visible")
+    # Someone who can walk may click Mark's words to select them.
+    title.click()
+    page.wait_for_timeout(700)
+    assert "I smell projects" not in page.locator(".tsuki-thought-text").text_content()
     # She walks where she's told now, so the next quiet spell is about looking around.
     page.wait_for_function("__play.player.waited > 0", timeout=30000)
     page.evaluate("__play.player.waited = 8.9")
@@ -526,8 +538,10 @@ def check_help(browser, motion):
     ask.click()
     assert "the ground" in mark_says.text_content() and "my projects" in mark_says.text_content()
     assert not bark.is_visible()
+    ring_spot()
     ask.click()
     assert title.inner_text() == "Ownthread"
+    assert not page.evaluate("__play.actor.hero.parent.getObjectByName('walk-tip').visible")
     # Arriving somewhere doesn't cut him off. The project's card follows.
     page.evaluate("Object.assign(__play.player, {x: 0, z: 21, vx: 0, vz: 0})")
     page.wait_for_function("!__play.active")

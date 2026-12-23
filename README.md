@@ -12,7 +12,7 @@ Additional projects in `data/projects.json` can be hidden from public pages and 
 
 At sunrise, tap **Bark!** or press **B** to start the tour. Watch the pigeons take off and follow Tsuki down the hill to Ownthread. Walk or pick a destination at any time to take over. Direct links open in an awake town. With reduced motion, the shops open instantly and the camera skips the sweeping view.
 
-Nobody gets instructions up front. If a visitor goes quiet at the gate, Mark adds how to set off. If they go quiet in town before walking anywhere themselves, or tap something that does nothing, Tsuki tells them to tap the ground and a gold ring marks a spot that works. Her second tip is to look around for projects. Tap **?** or press **H** to hear it from Mark at any time, and again to dismiss him.
+Nobody gets instructions up front. If a visitor goes quiet at the gate, Mark adds how to set off. If they go quiet in town before walking anywhere themselves, or tap something that does nothing, Tsuki tells them to tap the ground and a gold ring marks a spot that works. Her second tip is to look around for projects. Tap **?** or press **H** to hear it from Mark at any time. In town, a second press sends him away.
 
 Follow the stone path under the arch to Ownthread. From there you can wander to every project by eye. Each lane ends at the front of a shop, and from each doorstep you can see the next. The sign on the way out of each yard names one you haven’t visited. Tap a wooden arrow or the picture hanging from it to follow the sign.
 

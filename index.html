@@ -433,7 +433,7 @@
       transition: background-color .16s ease, color .16s ease, border-color .16s ease, opacity .16s ease;
     }
     .help-open { font: 700 18px/1 var(--ui); }
-    .help-open::after { content: ''; position: absolute; inset: -9px -2px -3px -9px; }
+    .help-open::after { content: ''; position: absolute; inset: -4px -2px -4px -9px; }
     :is(.sound-toggle,.help-open):is(:hover,:focus-visible) { background: #ffe1a1; color: #17382e; opacity: 1; outline: 2px solid #255b52; }
     .sound-toggle[data-muted="true"] { opacity: 0.78; color: #c7d4cb; }
     .sound-toggle[data-muted="true"]:is(:hover,:focus-visible) { opacity: 1; color: #17382e; }
@@ -561,6 +561,7 @@
       .speech-copy .talk-body { grid-column: 2; grid-row: 1 / span 2; }
       .speech-copy .talk-links .btn { padding: 7px 9px; font-size: 14px; }
       .tour-cta { min-height: 32px; padding: 5px 11px; font-size: 13px; }
+      .hud { padding-top: 8px; }
       .top-toggles { top: 52px; right: 8px; gap: 5px; }
       .mood-toggle { min-height: 30px; padding: 4px 9px; font-size: 12px; gap: 4px; }
       .sound-toggle, .help-open { min-height: 30px; min-width: 30px; padding: 4px 7px; }

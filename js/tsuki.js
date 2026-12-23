@@ -2872,7 +2872,7 @@ Promise.resolve().then(async () => {
       if (tourCta.parentNode !== talk.firstChild) talk.firstChild.append(tourCta);
       tourCta.hidden = false;
     }
-    helping = false;
+    endHelp();
     talk.classList.remove('talk-leaving');
     talk.classList.toggle('welcome', !mark);
     talk.setAttribute('aria-label', mark ? 'Project dialogue' : words === GREETING ? 'Welcome from Mark' : 'Help from Mark');
@@ -2892,7 +2892,7 @@ Promise.resolve().then(async () => {
     }
   }
   function hideTalk() {
-    helping = false;
+    endHelp();
     talk.hidden = true;
     panelTopDirty = true;
     talk.classList.remove('welcome', 'talk-leaving');
@@ -3357,6 +3357,10 @@ Promise.resolve().then(async () => {
     puzzled = true;
     tip = 0;
   }
+  function endHelp() {
+    if (helping) walkFeedback.suggest(null);
+    helping = false;
+  }
   function explain() {
     if (atSunrise()) {
       explained = true;
@@ -3399,7 +3403,10 @@ Promise.resolve().then(async () => {
     return null;
   }
   function updateTips(dt) {
-    if (target || player.speed > .45) walkFeedback.suggest(null);
+    if (target || player.speed > .45) {
+      walkFeedback.suggest(null);
+      puzzled = false;
+    }
     while (TIPS[tip]?.learned()) tip++;
     if (atSunrise() ? explained : !TIPS[tip]) {
       puzzled = false;
@@ -4654,9 +4661,9 @@ Promise.resolve().then(async () => {
       seemLost();
     }
   });
-  // Tapping a project card doesn't move Mark along.
+  // Tapping a project card doesn't move Mark along. Someone who can walk may be selecting text.
   talk.addEventListener('click', event => {
-    if (!event.target.closest('a, button, summary')) seemLost();
+    if (!steered && !event.target.closest('a, button, summary')) seemLost();
   });
   stage.addEventListener('pointerleave', () => { mouse = null; });
   function cancelPress(event) {
