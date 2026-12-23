@@ -476,7 +476,7 @@ def check_trails(browser, motion):
             const post = posts.get(m.id);
             const position = post.getWorldPosition(new THREE.Vector3());
             const arrow = new THREE.Vector3(1,0,0).transformDirection(post.matrixWorld);
-            if ((m.x - position.x) * arrow.x <= 0) throw Error('Wrong direction at ' + m.id);
+            if ((m.x - position.x) * arrow.x + (m.z - position.z) * arrow.z <= 1) throw Error('Wrong direction at ' + m.id);
         }
         window.standAt = (x,z,yaw) => {
             Object.assign(player,{x,z,heading:yaw,idle:0,vx:0,vz:0});

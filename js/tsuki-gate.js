@@ -332,7 +332,7 @@ window.buildGate = function buildGate(arch) {
   anim(() => alignBeams());
 };
 
-// Crown the two turns off the cross-town lane. The arrow, clock and lamp
+// Crown the signs at the two ends of town. The arrow, clock and lamp
 // share the local coordinates of the carved fingerpost and turn with it.
 window.crownJunction = function (post, workshop) {
   'use strict';

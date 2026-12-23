@@ -1719,7 +1719,7 @@ Promise.resolve().then(async () => {
   const cameos = {};
   if (window.TsukiCameos) {
     cameos.sushi = window.TsukiCameos.sushiCart(streets, height, -46.2, 20.6, 0.28);
-    cameos.helper = window.TsukiCameos.commanderHelper(streets, height, 55.2, -5.8);
+    cameos.helper = window.TsukiCameos.commanderHelper(streets, height, 62, -7);
     const beanMark = marks.find(m => m.id === 'beanmap');
     if (beanMark?.group) {
       cameos.zorco = window.TsukiCameos.llamaZorco(beanMark, 2.25, 4.75, -1.76);
@@ -1732,7 +1732,7 @@ Promise.resolve().then(async () => {
     const benchMark = marks.find(m => m.id === 'bench');
     if (benchMark?.group) cameos.pelican = window.TsukiPelican.pelicanCyclist(benchMark, reducedMotion);
   }
-  window.TsukiGarden.festival(streets, height, windmillZ);
+  window.TsukiGarden.festival(streets, height, windmillZ, marks.filter(m => m.zone === 'lawn').map(m => m.lane.z));
   // Keep the crowns out of the views from the gate and the fountain to every shop front.
   const views = marks.flatMap(m => [[entrance.x, entrance.z], [0, -3], [m.lane.x, m.lane.z]].map(([x, z]) => {
     const dx = m.x - x, dz = m.z - z;
@@ -1959,7 +1959,7 @@ Promise.resolve().then(async () => {
   signboard(ZONE_NAMES.lawn, 58.4, 11.4, 2.36, stop(8.6, -3, -Math.PI / 2));
   signboard(ZONE_NAMES.old, -12.2, 28.4, Math.PI + .18, stop(-41, 25.5, -1.28));
   signboard(ZONE_NAMES.old, -11.4, -5.9, Math.PI + .5, stop(-42, -.8, -1.75));
-  window.crownJunction(signboard(ZONE_NAMES.old, -53.6, 21.6, Math.PI / 2, stop(-48, 16, -.97), 1.56), false);
+  window.crownJunction(signboard(ZONE_NAMES.old, -56, 13.75, Math.PI / 2, stop(-48, 16, -.97), 1.56), false);
   signboard(ZONE_NAMES.lawn, -46.6, 4.6, -.2, stop(-8.6, -3, Math.PI / 2));
   // Name every turn before the visitor reaches the perpendicular yard sign.
   // The blade points along the branch from both approaches to the junction.

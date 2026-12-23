@@ -965,11 +965,10 @@ window.TsukiGarden = (() => {
     });
   }
 
-  // Festival walks. Amber lanterns identify the quiet reading quarter,
-  // painted pinwheels spin along Workshop Row and the square flies bunting.
   // Each way out of the fountain square has its own decorations. Bunting leads to
   // the windmill, paper lanterns to Brookside and pinwheels to Workshop Row.
-  function festival(scene, height, windmillZ) {
+  // No bunting pole stands in a lane to a yard.
+  function festival(scene, height, windmillZ, lanes) {
     const {G, C, S, solids, add, mat, batchScenery, anim, pennants} = Kit;
     const wood = '#764631', gold = '#e6ad4e', green = '#255545';
     const garlands = G(scene);
@@ -984,7 +983,9 @@ window.TsukiGarden = (() => {
     vane.setIndex([0,3,1, 1,3,2, 0,5,4, 0,4,3, 3,4,2]);
     vane.computeVertexNormals();
     const spots = [];
-    for (let z = -11; z > windmillZ + 9; z -= 11) spots.push({kind:'bunting', x:0, z, dx:1, dz:0, half:4.45});
+    for (let z = -11; z > windmillZ + 9; z -= 11) {
+      if (lanes.every(lane => Math.abs(lane - z) > 3)) spots.push({kind:'bunting', x:0, z, dx:1, dz:0, half:4.45});
+    }
     for (const x of [-15, -24, -33]) spots.push({kind:'lanterns', x, z:-3, dx:0, dz:1, half:2.7});
     for (const z of [8, 16]) spots.push({kind:'lanterns', x:-50, z, dx:1, dz:0, half:3.6});
     for (const x of [15.5, 22]) spots.push({kind:'pinwheels', x, z:-3, dx:0, dz:1, half:2.8});
