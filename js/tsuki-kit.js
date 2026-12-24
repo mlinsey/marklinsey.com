@@ -183,6 +183,13 @@ window.Kit = (() => {
       batch(nodes, true, shape);
       for (const node of nodes) node.castShadow = false;
     }
+    // Plain copies get a white tint, so the shader of the tinted ones draws them too.
+    const plain = [];
+    scene.traverse(node => {
+      if (node.isInstancedMesh && !node.castShadow && !node.instanceColor && node.material.isMeshToonMaterial && !node.material.vertexColors) plain.push(node);
+    });
+    const white = new T.InstancedBufferAttribute(new Float32Array(3 * Math.max(...plain.map(node => node.instanceMatrix.count))).fill(1), 3);
+    for (const node of plain) node.instanceColor = white;
     const view = new T.Frustum(), projection = new T.Matrix4();
     // The renderer lists the meshes in view, then aims the sun and lists the casters. Both lists
     // go by the layers of the camera, so open layer 2 in between.
