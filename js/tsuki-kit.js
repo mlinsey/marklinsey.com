@@ -255,6 +255,11 @@ window.Kit = (() => {
     ['normal_fragment_begin', '#ifdef DOUBLE_SIDED', '#if 1'],
     ['lights_fragment_begin', 'irradiance += getLightProbeIrradiance( lightProbe, geometry.normal );', ''],
   ]) T.ShaderChunk[chunk] = T.ShaderChunk[chunk].replace(from, to);
+  // A shadow needs the painting only where it has holes.
+  Object.defineProperty(T.MeshDepthMaterial.prototype, 'map', {
+    get() { return this.alphaTest > 0 ? this.painting : null; },
+    set(painting) { this.painting = painting; },
+  });
   const atmosphere = {
     uTime: { value: 0 },
     uSunDir: { value: new T.Vector3(-40, 43, -10).normalize() },
@@ -294,7 +299,7 @@ window.Kit = (() => {
     const cfg = (options && typeof options === 'object' && !options.isColor)
       ? options
       : { color: options, ...(extra || {}) };
-    const { rim = 0.85, cloudShadow = 0.42, fogScale = 1.0, groundAO = false, ...matOpts } = cfg;
+    const { rim = 0.85, cloudShadow = 0.42, fogScale = 1.0, groundAO = false, plain = false, ...matOpts } = cfg;
     const material = new T.MeshToonMaterial({ ...matOpts, gradientMap: ramp });
     const aoCfg = groundAO
       ? (typeof groundAO === 'object'
@@ -314,6 +319,12 @@ window.Kit = (() => {
       shader.uniforms.uRim = { value: rim };
       shader.uniforms.uCloudShadow = { value: cloudShadow };
       shader.uniforms.uFogScale = { value: fogScale };
+      // Ungraded paint: the same shader with nothing to add.
+      if (plain) {
+        shader.uniforms.uShadowTint = shader.uniforms.uSunTint = { value: new T.Color('#ffffff') };
+        shader.uniforms.uRim = shader.uniforms.uCloudShadow = { value: 0 };
+        shader.uniforms.uHazeTint = shader.uniforms.fogColor;
+      }
       if (aoCfg) {
         shader.uniforms.uGroundAOHeight = { value: aoCfg.height };
         shader.uniforms.uGroundAOStrength = { value: aoCfg.strength };
@@ -597,7 +608,7 @@ window.Kit = (() => {
     draw(g, c);
     const tex = pixelTexture(c);
     const material = lit
-      ? toon({ map: tex, transparent: true, alphaTest: 0.5, side: T.DoubleSide, forceSinglePass: true })
+      ? windowGlow(toon({ map: tex, transparent: true, alphaTest: 0.5, side: T.DoubleSide, forceSinglePass: true }))
       : new T.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5, side: T.DoubleSide, toneMapped: false, forceSinglePass: true });
     material.userData = { canvas: c, ctx: g, tex };
     return material;
@@ -762,10 +773,16 @@ window.Kit = (() => {
       rect(g, '#735844', 0, 127, 120, 11);
       rect(g, '#c8ae83', 0, 126, 120, 4);
     });
+    material.userData.window = lit ? 1 : 0;
+    return material;
+  });
+  // Every card has this shader, so doors and posters need no other. Only the windows ever glow.
+  function windowGlow(material) {
     return composeShader(material, 'window-glow', shader => {
+      const { window: lit } = material.userData;
       shader.uniforms.uWinTime = atmosphere.uTime;
-      shader.uniforms.uWinDusk = atmosphere.uDusk;
-      shader.uniforms.uWinLit = { value: lit ? 1.0 : 0.0 };
+      shader.uniforms.uWinDusk = lit === undefined ? { value: 0 } : atmosphere.uDusk;
+      shader.uniforms.uWinLit = { value: lit || 0 };
       shader.vertexShader = 'varying vec2 vWinUv;\nvarying vec3 vWinWorld;\n' + shader.vertexShader.replace(
         '#include <project_vertex>', `
           #include <project_vertex>
@@ -816,7 +833,7 @@ window.Kit = (() => {
         #include <output_fragment>
       `);
     });
-  });
+  }
   const win = (g, x, y, z = 0.04, ry = 0, s = 1, frame = '#fff6dc', lit = false) => {
     const m = PL(g, WINDOW(frame, lit), 0.95 * s, 1.07 * s, x, y, z, ry);
     return m;

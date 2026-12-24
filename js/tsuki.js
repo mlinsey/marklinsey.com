@@ -1950,7 +1950,7 @@ Promise.resolve().then(async () => {
     const sign = site(x, z, rotY);
     const post = props.place(sign, 'Fingerpost');
     post.scale.setScalar(scale);
-    post.material = K.cutaway(post.material.clone()); // Light only the sign under the pointer.
+    post.material = K.cutaway(K.toon({vertexColors: true, plain: true})); // Light only the sign under the pointer.
     Object.assign(post.userData, destination);
     signboards.push(post);
     const face = K.cutaway(new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));

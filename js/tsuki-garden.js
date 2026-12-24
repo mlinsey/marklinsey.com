@@ -392,7 +392,6 @@ window.TsukiGarden = (() => {
         uniform vec4 trampleBounds;
         uniform vec4 tramplePos[${MAX_STAMPS}];
         uniform vec4 trampleFlow[${MAX_STAMPS}];
-        varying float vCrush;
       ` + RIPPLE + shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         #ifdef USE_INSTANCING
@@ -404,7 +403,6 @@ window.TsukiGarden = (() => {
           vec3 clumpWorld = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
           vec3 vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
         #endif
-        vCrush = 0.0;
         float sy = length(toWorld[1]);
         float crush = 0.0;
         float crushY = trampleBody.y;
@@ -468,7 +466,7 @@ window.TsukiGarden = (() => {
         }
 
         crush = min(crush, 1.0);
-        vCrush = crush;
+        vColor *= 1.0 - crush * 0.16;
         if (crush > 0.001) {
           vec2 pushDir = normalize(pushAccum + vec2(0.0001, 0.0));
           float groundApprox = sy < 0.10
@@ -490,10 +488,6 @@ window.TsukiGarden = (() => {
         transformed += vec3(dot(hop, toWorld[0]) / max(dot(toWorld[0], toWorld[0]), .00001),
           dot(hop, toWorld[1]) / max(dot(toWorld[1], toWorld[1]), .00001),
           dot(hop, toWorld[2]) / max(dot(toWorld[2], toWorld[2]), .00001));
-      `);
-      shader.fragmentShader = 'varying float vCrush;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
-        #include <color_fragment>
-        diffuseColor.rgb *= 1.0 - vCrush * 0.16;
       `);
     });
   }

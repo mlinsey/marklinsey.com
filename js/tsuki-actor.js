@@ -49,6 +49,8 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     furBands.length, 1, T.RGBAFormat);
   furRamp.minFilter = furRamp.magFilter = T.LinearFilter;
   furRamp.needsUpdate = true;
+  const white = new T.DataTexture(new Uint8Array(4).fill(255), 1, 1);
+  white.needsUpdate = true;
   // Short hair glows where it turns away from the viewer. Half of the town's
   // sun colour is taken back out, so a grey dog stays grey at golden hour.
   const cool = `
@@ -76,15 +78,17 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
     if (/coat/i.test(source.name)) {
       // Light comes through her ears, so their rims and her head throw only a soft shade into the bowls.
       // Her teeth, the one near-white paint on their material, stay ivory under her lip.
-      const glow = {
-        'Tsuki short coat': 'outgoingLight = max(outgoingLight, 1.75 * bowl * reflectedLight.indirectDiffuse);',
-        TsukiCoat: 'outgoingLight = mix(outgoingLight, diffuseColor.rgb, .55 * smoothstep(.8, .9, diffuseColor.g));',
-      }[source.name] || '';
-      material.customProgramCacheKey = () => source.name;
+      // The numbers and the white map let every part of the coat share one shader.
+      const ears = source.name === 'Tsuki short coat' ? 1.75 : 0, teeth = source.name === 'TsukiCoat' ? .55 : 0;
+      material.map ||= white;
       material.onBeforeCompile = shader => {
+        shader.uniforms.glow = {value: new T.Vector2(ears, teeth)};
         shader.vertexShader = 'varying float bowl;\n' + shader.vertexShader.replace('#include <begin_vertex>',
           '#include <begin_vertex>\nbowl = smoothstep(1.18, 1.29, position.y) * smoothstep(-.4, 0., normal.z);');
-        shader.fragmentShader = 'varying float bowl;\n' + shader.fragmentShader.replace('#include <output_fragment>', glow + plush + '#include <output_fragment>');
+        shader.fragmentShader = 'varying float bowl; uniform vec2 glow;\n' + shader.fragmentShader.replace('#include <output_fragment>', `
+          outgoingLight = max(outgoingLight, glow.x * bowl * reflectedLight.indirectDiffuse);
+          outgoingLight = mix(outgoingLight, diffuseColor.rgb, glow.y * smoothstep(.8, .9, diffuseColor.g));
+        ` + plush + '#include <output_fragment>');
       };
     }
     if (source.name === 'TsukiEye') {

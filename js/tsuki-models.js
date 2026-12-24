@@ -226,8 +226,7 @@ window.TownModels = (() => {
       }
       node.material = paint;
       if (['YardPennon', 'WaterLily', 'StripedCanvas', 'HarbourSail'].includes(node.name)) {
-        node.material = Kit.cutaway(paint.clone());
-        node.material.side = T.DoubleSide;
+        node.material = Kit.cutaway(Kit.toon({vertexColors: true, side: T.DoubleSide, plain: true}));
       }
       node.castShadow = node.receiveShadow = true;
       meshes.set(node.name, node);
