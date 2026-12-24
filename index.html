@@ -628,7 +628,7 @@
     /* CV and Contact Mark stay put while the book opens under them. */
     #loading.open:not([hidden]) ~ .hud { z-index: 6 }
     #guide-open { transition: opacity .3s }
-    #loading.open:not([hidden]) ~ .hud > #guide-open { opacity: 0 }
+    #loading.open:not([hidden]) ~ .hud > #guide-open { opacity: 0; pointer-events: none }
     .cover-awake, #loading.open .cover-asleep { opacity: 0 }
     #loading.open .cover-awake { opacity: 1 }
     #loading.open .cover-board { animation: cover-slide .95s .2s ease-in-out both,cover-turn .95s .2s cubic-bezier(.55,.02,.45,1) both }

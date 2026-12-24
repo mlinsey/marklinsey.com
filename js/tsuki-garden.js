@@ -173,21 +173,17 @@ window.TsukiGarden = (() => {
     return geometry;
   }
 
-  // A bark runs out through the meadow as a ring, faster as it goes. rippleTime is how long it
-  // takes to reach something, so a building can spring up as the ring passes.
-  const FAR = 110, CROSSING = 5;
-  const ripple = { value: new T.Vector4(0, 0, 0, 0) }; // centre x and z, radius, strength
-  const rippleTime = distance => CROSSING * Math.min(1, distance / FAR) ** .62;
-  let rippleAge = Infinity;
-  function bark(x, z) {
-    ripple.value.set(x, z, 0, 0);
-    rippleAge = 0;
-  }
+  // A bark runs out through the meadow as a ring. rippleTime is how long the ring takes to reach
+  // something, so a building can spring up as it passes.
+  const FAR = 110, SPEED = 23;
+  const ripple = { value: new T.Vector4(0, 0, FAR, 0) }; // centre x and z, radius, strength
+  const rippleTime = distance => Math.min(FAR, distance) / SPEED;
+  const bark = (x, z) => ripple.value.set(x, z, 0, 0);
   window.Kit.anim((time, dt) => {
-    if (rippleAge > CROSSING) return;
-    rippleAge += dt || 0;
-    const radius = ripple.value.z = FAR * (rippleAge / CROSSING) ** (1 / .62);
-    ripple.value.w = Math.min(1, rippleAge / .2) * Math.max(0, 1 - (radius / FAR) ** 2);
+    const ring = ripple.value;
+    if (ring.z >= FAR) return;
+    ring.z = Math.min(FAR, ring.z + SPEED * (dt || 0));
+    ring.w = Math.min(1, ring.z / 3) * (1 - (ring.z / FAR) ** 2);
   });
   const RIPPLE = `
     uniform vec4 ripple;
@@ -315,7 +311,7 @@ window.TsukiGarden = (() => {
           }
           vec3 hop = rippleHop(tuftWorld.xz);
           vGust += 3.2 * hop.y;
-          vec3 worldDelta = vec3(windDisp.x + pushXZ.x, dropY, windDisp.y + pushXZ.y) + hop * h * vec3(.9, 1.1, .9);
+          vec3 worldDelta = vec3(windDisp.x + pushXZ.x, dropY, windDisp.y + pushXZ.y) + hop * h * vec3(.5, .4, .5);
           vWorldPos = vWorld + worldDelta;
           vec3 c0 = instM[0], c1 = instM[1], c2 = instM[2];
           transformed += vec3(
@@ -1364,7 +1360,7 @@ window.TsukiGarden = (() => {
           }
           vec3 hop = rippleHop(baseW.xz);
           vGust += 2.0 * hop.y;
-          vec3 worldDelta = vec3(windDisp.x + pushXZ.x, dropY, windDisp.y + pushXZ.y) + hop * h * vec3(.6, .3, .6);
+          vec3 worldDelta = vec3(windDisp.x + pushXZ.x, dropY, windDisp.y + pushXZ.y) + hop * h * vec3(.4, .2, .4);
           vWorldPos = vertW + worldDelta;
           vec3 c0 = instM[0], c1 = instM[1], c2 = instM[2];
           transformed += vec3(
