@@ -246,6 +246,15 @@ window.Kit = (() => {
     if (!cache.has(key)) cache.set(key, make());
     return cache.get(key);
   };
+  // On a first visit every different piece of shader code costs about a tenth of a second. So let
+  // materials share theirs where the picture is the same: missing vertex colours are white, a
+  // one-sided material only ever shows its front, and the town has no light probes.
+  for (const [chunk, from, to] of [
+    ['color_pars_vertex', /#elif.*/, '#else'], ['color_vertex', /#elif.*/, '#else'],
+    ['color_pars_fragment', /#elif.*/, '#else'], ['color_fragment', /#elif.*/, '#else'],
+    ['normal_fragment_begin', '#ifdef DOUBLE_SIDED', '#if 1'],
+    ['lights_fragment_begin', 'irradiance += getLightProbeIrradiance( lightProbe, geometry.normal );', ''],
+  ]) T.ShaderChunk[chunk] = T.ShaderChunk[chunk].replace(from, to);
   const atmosphere = {
     uTime: { value: 0 },
     uSunDir: { value: new T.Vector3(-40, 43, -10).normalize() },
