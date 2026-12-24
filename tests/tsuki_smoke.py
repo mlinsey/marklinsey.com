@@ -383,14 +383,15 @@ def check_welcome(browser, motion):
     page.goto((ROOT / "index.html").as_uri() + "?hidden#lens")
     card.wait_for()
     assert page.evaluate("!__play.active")
-    # The project behind the arch is directly selectable during the greeting,
-    # from the part of its roof that shows past Tsuki.
-    shop = page.locator('.mark[data-id="ownthread"]')
+    # The project behind the arch is directly selectable during the greeting, from the part of its
+    # roof that shows past Tsuki. While the town is still folded, there is only meadow to walk to.
+    box = page.locator('.mark[data-id="ownthread"]').bounding_box()
     if portrait:
-        shop.tap(position={"x": 7, "y": 70})
+        page.touchscreen.tap(box["x"] + 7, box["y"] + 70)
+        page.wait_for_function("__play.target?.landmarkId === 'ownthread' && !__play.target.tour")
     else:
-        shop.click(position={"x": 7, "y": 70})
-    page.wait_for_function("__play.target?.landmarkId === 'ownthread' && !__play.target.tour")
+        page.mouse.click(box["x"] + 7, box["y"] + 70)
+        page.wait_for_function("__play.target && !__play.target.landmarkId && __play.popUp.share > 0")
     page.goto((ROOT / "index.html").as_uri() + "?landmark#beanmap")
     page.wait_for_function("window.__play?.active?.id === 'beanmap'")
     assert page.locator("#talk h2").inner_text() == "Espresso Map"
@@ -464,7 +465,7 @@ def check_wake(browser, motion):
 
 def check_pop_up(browser):
     """The town lies flat behind the gate until she barks, then every piece lands where it was built."""
-    page = browser.new_page(viewport={"width": 1100, "height": 780})
+    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("https://**/*", lambda route: route.abort())
@@ -477,27 +478,55 @@ def check_pop_up(browser):
         window.standing = () => pieces.map(({name, scale, position, rotation}) =>
             [name, ...[...scale.toArray(), position.y, rotation.y].map(value => +value.toFixed(3))].join());
         window.shown = () => yards.filter(yard => yard.visible).length;
+        window.biscuits = () => __play.facts.filter(fact => fact.node.visible).length;
+        // Trees and lamps that are too far away to draw. More turn up from the bridge.
+        const far = node => Math.hypot(node.position.x - __play.player.x, node.position.z - __play.player.z);
+        const props = new Set();
+        window.findProps = () => streets.children.forEach(node => {
+            if (!node.visible && !yards.includes(node) && far(node) > 80) props.add(node);
+        });
+        window.farAway = () => [...props].filter(node => far(node) > 100);
+        findProps();
         window.built = standing();
+        // An exhibit has put this away. It has to stay away.
+        window.stowed = yards[0].children.find(node => node.visible && !node.isSprite);
+        stowed.visible = false;
     }""")
     # A few props are always moving, whether the town is folded or not.
     page.wait_for_timeout(700)
     restless = page.evaluate("built.flatMap((was, i) => standing()[i] === was ? [] : [i])")
-    assert page.evaluate("__play.popUp.share === 1 && shown() > 0") and len(restless) < 12, restless
+    assert page.evaluate("__play.popUp.share === 1 && shown() > 0 && biscuits() === 8 && farAway().length > 20")
+    assert len(restless) < 20, restless
     page.evaluate("location.hash = ''")
-    page.wait_for_function("__play.popUp.share === 0 && shown() === 0")
+    page.wait_for_function("__play.popUp.share === 0 && shown() === 0 && biscuits() === 0")
+    # The map is only drawn once, so it shows the finished town even from the folded gate.
+    assert page.evaluate("""() => {
+        document.querySelector('#guide-open').click();
+        const prop = name => __play.actor.hero.parent.getObjectByName(name);
+        return shown() === __play.marks.length && prop('Fresh bread').visible && prop('StripedCanvas').scale.y === 1 &&
+            prop('ChimneySmoke').visible && prop('GroundShade').material.opacity === 1;
+    }""")
+    page.locator("#guide").press("Escape")
+    page.wait_for_function("shown() === 0 && __play.actor.hero.parent.getObjectByName('GroundShade').material.opacity === 0")
+    # A shop can be clicked once it is up. She runs on to the first one without waiting for the rest.
+    clickable = "__play.marks.filter(mark => getComputedStyle(mark.button).pointerEvents === 'auto').length"
+    assert page.evaluate(clickable) == 0
     page.keyboard.press("b")
-    page.wait_for_function("__play.popUp.share > .3 && __play.popUp.share < 1 && shown() > 0 && __play.cam.crane > .9")
-    assert page.evaluate("__play.target?.tour && __play.player.speed < .1")
+    page.wait_for_function("__play.popUp.share > .3 && __play.popUp.share < 1 && shown() > 0 && __play.target?.tour")
+    assert page.evaluate(f"{clickable} === shown()")
     page.wait_for_function("__play.active?.id === 'ownthread'")
     moved = page.evaluate("standing().flatMap((now, i) => now === built[i] ? [] : [[i, built[i], now]])")
     assert page.evaluate("__play.popUp.share === 1") and all(i in restless for i, *_ in moved), moved
-    # Leaving the gate any other way raises the town too.
+    assert page.evaluate(f"{clickable} === shown()" + " && biscuits() === 8 && !stowed.visible")
+    # Leaving the gate any other way raises the town too, but not the trees too far away to draw.
     page.evaluate("location.hash = 'mill-bridge'")
     page.wait_for_function("!__play.active")
+    page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))).then(findProps)")
     page.evaluate("location.hash = ''")
     page.wait_for_function("__play.popUp.share === 0")
     page.keyboard.press("Escape")
     page.wait_for_function("__play.popUp.share === 1 && shown() > 0")
+    assert page.evaluate("farAway().length > 20 && farAway().every(node => !node.visible)")
     assert not errors, errors
 
 
@@ -1146,7 +1175,7 @@ def check_town(browser, width, height, density, motion):
     }"""), "copied scenery stays solid in front of Tsuki"
     check_resume(page)
     page.keyboard.press("Escape")
-    page.wait_for_function("document.querySelector('#talk').hidden && __play.cam.lift < .1")
+    page.wait_for_function("document.querySelector('#talk').hidden && __play.cam.lift < .1 && __play.popUp.share === 1")
     if (width, height) == (1280, 800):
 
         # Stand west of Main Street's east shop looking down the row so near and far roofs overlap.
@@ -2072,7 +2101,7 @@ def check_petting(browser, motion, phone):
     page.wait_for_function("__play.actor.current === 'sit'")
     box = shop.bounding_box()
     spot = {"x": box["width"] / 2 + 24, "y": box["height"] / 2}
-    shop.tap(position=spot) if phone else shop.click(position=spot)
+    press(box["x"] + spot["x"], box["y"] + spot["y"])
     page.wait_for_function(blissful)
     assert heart.is_visible() and "\u2665" in heart.inner_text()
     assert page.locator("#town-announcement").text_content() == "You pet Tsuki. She leans into your hand."
@@ -2093,10 +2122,12 @@ def check_petting(browser, motion, phone):
     page.wait_for_function(f"!__play.petted && {FACE}('Pant') > .7 && {FACE}('Beam') < .1")
     assert page.locator("#talk.welcome").is_visible()
 
-    # Ownthread still opens from the part of its roof that shows past her.
+    # Ownthread still opens from the part of its roof that shows past her, or from the keyboard while it is folded.
     # Petting her on the way there stops her, and steering ends the petting.
-    corner = {"x": 7, "y": 70}
-    shop.tap(position=corner) if phone else shop.click(position=corner)
+    if still:
+        press(box["x"] + 7, box["y"] + 70)
+    else:
+        shop.press("Enter")
     # Reach for her once the gate's pennants no longer hang in front of her.
     page.wait_for_function("!__play.petted && __play.target?.landmarkId === 'ownthread' && __play.player.speed > 1 && __play.player.x > -4.5")
     press(*page.evaluate("chest()"))
@@ -2223,6 +2254,7 @@ def check_petting(browser, motion, phone):
     page.wait_for_function(settled)
     press(*page.evaluate("bone('pelvis')"))
     page.wait_for_function(blissful)
+    page.wait_for_function(asking)  # by now she has finished sitting down, so her leg is free to scratch
     for pat in range(2, 11):
         press(*page.evaluate("pixel(ball.position)"))
         page.wait_for_timeout(200)
@@ -2315,7 +2347,7 @@ def check_ball_and_pond_picks(browser):
     page.goto((ROOT / "index.html").as_uri())
     page.wait_for_function("window.__play?.actor && __play.fps > 0")
     page.keyboard.press("Escape")
-    page.wait_for_function("document.querySelector('#talk').hidden")
+    page.wait_for_function("document.querySelector('#talk').hidden && __play.popUp.share === 1")
     page.evaluate("""() => {
         const {actor, player, cam, camera} = __play;
         const world = actor.hero.parent;
@@ -2391,7 +2423,7 @@ def check_pointer_focus(browser):
     page.wait_for_function("window.__play && __play.fps > 0")
     page.keyboard.press("Escape")
     # Project test points only after the welcome's wide lens returns to the desktop field of view.
-    page.wait_for_function("document.querySelector('#talk').hidden && __play.cam.lift < .1 && Math.abs(__play.camera.fov - 50) < .05")
+    page.wait_for_function("document.querySelector('#talk').hidden && __play.cam.lift < .1 && Math.abs(__play.camera.fov - 50) < .05 && __play.popUp.share === 1")
     page.evaluate("""() => {
         const world = __play.actor.hero.parent;
         window.hover = world.getObjectByName('walk-hover');

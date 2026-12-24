@@ -12,7 +12,7 @@ Additional projects in `data/projects.json` can be hidden from public pages and 
 
 The town is a pop-up book. While it loads you see the cover, with Tsuki asleep on the moon and a shop lighting up for each step. The cover swings open on her at sunrise, in front of an empty meadow.
 
-Tap **Bark!** or press **B** to start the tour. The pigeons take off and Tsuki trots through the gate to the top of the hill. She barks again and the town springs up around the ripple in the grass, nearest first. Then she runs down to Ownthread. Walk or pick a destination at any time to take over: the town still pops up. Direct links open in a finished town. With reduced motion, the town is already standing and the camera skips the sweeping view.
+Tap **Bark!** or press **B** to start the tour. The pigeons take off, the bark ripples out through the grass and the town springs up as it passes, nearest first. Tsuki trots through the gate and runs down to Ownthread. Walk or pick a destination at any time to take over: the town still pops up. Direct links open in a finished town. With reduced motion, the town is already standing and the camera skips the sweeping view.
 
 Nobody gets instructions up front. If a visitor goes quiet at the gate, Mark adds how to set off. If they go quiet in town before walking anywhere themselves, or tap something that does nothing, Tsuki tells them to tap the ground and a gold ring marks a spot that works. Her second tip is to look around for projects. Tap **?** or press **H** to hear it from Mark at any time. In town, a second press sends him away.
 

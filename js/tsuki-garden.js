@@ -175,21 +175,19 @@ window.TsukiGarden = (() => {
 
   // A bark runs out through the meadow as a ring, faster as it goes. rippleTime is how long it
   // takes to reach something, so a building can spring up as the ring passes.
+  const FAR = 110, CROSSING = 5;
   const ripple = { value: new T.Vector4(0, 0, 0, 0) }; // centre x and z, radius, strength
-  const rippleTime = distance => 3.5 * (distance / 110) ** .62;
-  let rippleAge = 0, rippleReach = 0;
-  function bark(x, z, reach = 26) {
+  const rippleTime = distance => CROSSING * Math.min(1, distance / FAR) ** .62;
+  let rippleAge = Infinity;
+  function bark(x, z) {
     ripple.value.set(x, z, 0, 0);
     rippleAge = 0;
-    rippleReach = reach;
   }
   window.Kit.anim((time, dt) => {
-    if (!rippleReach) return;
+    if (rippleAge > CROSSING) return;
     rippleAge += dt || 0;
-    const radius = 110 * (rippleAge / 3.5) ** (1 / .62);
-    if (radius > rippleReach) rippleReach = 0;
-    ripple.value.z = radius;
-    ripple.value.w = rippleReach && Math.min(1, rippleAge / .2) * (1 - (radius / rippleReach) ** 2);
+    const radius = ripple.value.z = FAR * (rippleAge / CROSSING) ** (1 / .62);
+    ripple.value.w = Math.min(1, rippleAge / .2) * Math.max(0, 1 - (radius / FAR) ** 2);
   });
   const RIPPLE = `
     uniform vec4 ripple;

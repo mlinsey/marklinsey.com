@@ -29,6 +29,7 @@
       const portrait = new Image();
       portrait.src = 'assets/mark-dialogue.webp';
       preloads.portrait = portrait;
+      let received = 0;
       if (location.protocol !== 'file:') {
         for (const name of ['town', 'tsuki']) {
           const entry = { loaded: 0, total: 0, done: false, buffer: null, error: null, onprogress: null, onload: null, onerror: null };
@@ -36,9 +37,12 @@
           xhr.open('GET', 'assets/' + name + '.glb', true);
           xhr.responseType = 'arraybuffer';
           xhr.onprogress = e => {
+            received += e.loaded - entry.loaded;
             entry.loaded = e.loaded;
             entry.total = e.lengthComputable ? e.total : 0;
             if (entry.onprogress) entry.onprogress(entry.loaded, entry.total);
+            // Light the first shops on the cover until js/tsuki-models.js takes over.
+            else document.querySelector('#loading')?.style.setProperty('--p', Math.min(.42, received / 17e6));
           };
           xhr.onload = () => {
             if (xhr.status >= 200 && xhr.status < 300 && xhr.response) {
@@ -68,7 +72,7 @@
     /* Self-hosted Google Fonts latin files (licences in css/fonts/OFL.txt). */
     @font-face { font-family: 'Figtree'; src: url(css/fonts/Figtree.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
     @font-face { font-family: 'Spectral'; src: url(css/fonts/Spectral-500.woff2) format('woff2'); font-weight: 500; font-display: swap; }
-    @font-face { font-family: 'Spectral'; src: url(css/fonts/Spectral-600.woff2) format('woff2'); font-weight: 600; font-display: block; }
+    @font-face { font-family: 'Spectral'; src: url(css/fonts/Spectral-600.woff2) format('woff2'); font-weight: 600; font-display: swap; }
     @font-face { font-family: 'Spectral'; src: url(css/fonts/Spectral-500-italic.woff2) format('woff2'); font-weight: 500; font-style: italic; font-display: swap; }
     :root {
       --ink: #14122a;
@@ -111,7 +115,7 @@
       transition: opacity 0.18s, transform 0.18s;
     }
     .stage:not(.over-sign, .over-tsuki) .mark:hover .mark-name, .mark:focus-visible .mark-name, .mark.is-near .mark-name { opacity: 1; transform: translate(-50%, 0); }
-    .stage.folded .mark:not(:focus-visible) .mark-name { opacity: 0; } /* nothing to name until the town pops up */
+    .mark.folded { pointer-events: none; } /* a shop can't be clicked until it has popped up */
     .mark.is-near .mark-name { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
     .mark:focus-visible { outline: none; }
     .stage:has(.talk:not([hidden],.welcome)) .mark.is-near:not(:focus-visible) .mark-name { display: none; }
@@ -601,14 +605,14 @@
     #loading { z-index: 2; overflow: hidden; perspective: 170vmax; --p: 0; color: #fec }
     .cover-board { transform-style: preserve-3d; transform-origin: 0; will-change: transform }
     .cover-front,.cover-endpaper { backface-visibility: hidden; overflow: hidden }
-    .cover-front { background: #833 }
+    .cover-front { background: linear-gradient(#0000 9%,#eb5 0 9.4%,#0000 0 10%,#eb5 0 10.4%,#0000 0 89.6%,#eb5 0 90%,#0000 0 90.6%,#eb5 0 91%,#0000 0) #833 }
     .cover-art { left: 3.2vw; width: auto; overflow: hidden; font-size: min(47vh,80vw); --x: 50%; --t: 6vh; background: radial-gradient(circle at var(--x) calc(var(--t) + .5em),#bdb,#4a9486 .38em,#1f5d62 .587em,#9dc .59em,#2b767a .6em,#286d73 .8em,#114049 .917em,#5a9c98 .92em,#1c5560 .93em,#1a4e5a 1.24em,#0a2b38 1.397em,#3d7a7f 1.4em,#123f4c 1.41em,#103945 1.9em,#071f2a 2.077em,#285a62 2.08em,#0c2f3b 2.09em) }
     .cover-moon { left: var(--x); top: var(--t); width: 1em; height: 1em; margin-left: -.5em; transform-origin: 32% -60%; animation: cover-sway 6s ease-in-out infinite alternate }
     .cover-nap { transform-origin: 60% 75%; animation: cover-breathe 2.6s ease-in-out infinite alternate }
     .cover-twinkle { animation: cover-twinkle 2.4s ease-in-out infinite alternate }
     .cover-town { top: auto; bottom: 64px; height: 27vh }
     .cover-name { left: var(--x); top: 49vh; width: 1.5em; height: auto; margin-left: -.75em }
-    .cover-foot { inset: auto -8% 0; width: auto; height: 112px; padding-top: 24px; text-align: center; background: #0c2c2c; border-radius: 50% 50% 0 0/56px; box-shadow: 0 -1px #487,0 -8px 20px #0217; font: 500 17px/1.4 Figtree,sans-serif }
+    .cover-foot { inset: auto -8% 0; width: auto; height: 112px; padding: 24px 10% 0; text-align: center; background: #0c2c2c; border-radius: 50% 50% 0 0/56px; box-shadow: 0 -1px #487,0 -8px 20px #0217; font: 500 17px/1.4 Figtree,sans-serif }
     .cover-foot p { margin: 0 }
     .cover-foot a { display: inline-block; padding: 8px 14px; color: #fd9; font-size: 15px }
     .cover-frame { border: max(9px,1.7vmin) solid #174039; box-shadow: inset 0 0 0 2px #eb5,inset 3px 8px 22px #021a; overflow: hidden }
@@ -621,16 +625,20 @@
     .cover-edge { left: auto; width: 10px; background: #dca; transform-origin: 100%; transform: rotateY(90deg) }
     #loading.open { z-index: 5 }
     #loading.open, .cover-frame,.cover-shine { pointer-events: none }
+    /* CV and Contact Mark stay put while the book opens under them. */
+    #loading.open:not([hidden]) ~ .hud { z-index: 6 }
+    #guide-open { transition: opacity .3s }
+    #loading.open:not([hidden]) ~ .hud > #guide-open { opacity: 0 }
     .cover-awake, #loading.open .cover-asleep { opacity: 0 }
     #loading.open .cover-awake { opacity: 1 }
-    #loading.open .cover-board { animation: cover-slide .95s ease-in-out both,cover-turn .95s cubic-bezier(.55,.02,.45,1) both }
+    #loading.open .cover-board { animation: cover-slide .95s .2s ease-in-out both,cover-turn .95s .2s cubic-bezier(.55,.02,.45,1) both }
     @keyframes cover-sway { from { rotate: -1.2deg } to { rotate: 1.2deg } }
     @keyframes cover-breathe { to { transform: scale(1.012,1.035) } }
     @keyframes cover-twinkle { to { opacity: .25 } }
     @keyframes cover-slide { 36% { translate: 0 } 64% { translate: 17vw } to { translate: -6vw } }
     @keyframes cover-turn { to { rotate: y -172deg } }
     @media(orientation:portrait) { .cover-art { --t: 11vh } .cover-name { top: calc(11vh + .98em); width: 1.18em; margin-left: -.59em } .cover-town { height: 29vh } }
-    @media(max-height:480px) { .cover-art { --x: 29%; --t: 5vh; font-size: 56vh } .cover-name { left: 66%; top: 20vh } .cover-foot { height: 84px; padding-top: 20px } .cover-foot p { display: inline } }
+    @media(max-height:480px) { .cover-art { --x: 29%; --t: 5vh; font-size: min(56vh,28vw) } .cover-name { left: 66%; top: 20vh } .cover-foot { height: 84px; padding-top: 20px } .cover-foot p { display: inline } }
     @media(prefers-reduced-motion:reduce) { #loading * { animation: none !important } #loading.open { opacity: 0; transition: opacity .2s } }
     .nogl a { font-weight: 700; }
   </style>
@@ -650,7 +658,7 @@
     <linearGradient id="cover-gold" x2=".6" y2="1"><stop stop-color="#fff6d8"/><stop offset="1" stop-color="#f3ac40"/></linearGradient>
     <linearGradient id="cover-coat" x2=".4" y2="1"><stop stop-color="#bbc"/><stop offset="1" stop-color="#889"/></linearGradient>
     <linearGradient id="cover-hills" x2="0" y2=".5"><stop stop-color="#2f777b"/><stop offset="1" stop-color="#0e343c"/></linearGradient>
-    <path id="cover-title-line" d="M84 124Q320 58 556 124"/><path id="cover-byline" d="M70 195Q320 145 570 195"/>
+    <path id="cover-byline" d="M70 195Q320 145 570 195"/>
     <radialGradient id="cover-glow"><stop stop-color="#fb49"/><stop offset="1" stop-color="#fb40"/></radialGradient>
     </defs>
     <rect x="8%" width="1" height="20%"/><rect x="17%" width="1" height="11%"/><rect x="93%" width="1" height="19%"/>
@@ -685,10 +693,11 @@
     <g class="cover-paper" fill="#d9b068"><use href="#cover-tails"/><path id="cover-tails" d="M70 84L8 100 32 130 12 166 120 148V84zM570 84L632 100 608 130 628 166 520 148V84z"/></g>
     <g class="cover-paper" fill="#eb5"><use href="#cover-ribbon"/><path id="cover-ribbon" d="M84 158Q320 110 556 158L550 205Q320 157 90 205z"/></g>
     <g class="cover-paper" fill="#fff1c9"><use href="#cover-banner"/><path id="cover-banner" d="M50 52Q320-20 590 52L582 146Q320 76 58 146z"/></g>
-    <g fill="#143" font-weight="600" font-family="Spectral,Georgia,serif" text-anchor="middle"><g class="cover-paper" font-size="88"><use href="#cover-title" style="stroke-width:4"/><text id="cover-title" dx="0 -12" rotate="-4 3 -2 2 -3 2 -2 3 -3"><textPath href="#cover-title-line" startOffset="50%">TsukiLand</textPath></text></g>
-    <text font-size="27"><textPath href="#cover-byline" startOffset="50%">Mark Linsey’s little town on the web</textPath></text></g></svg></div>
+    <!-- "TsukiLand" in Spectral, drawn as shapes so the first frame doesn't wait for the font -->
+    <g class="cover-paper" fill="#143"><use href="#cover-title" style="stroke-width:4"/><path id="cover-title" d="M128.4 113.6 128 112.3 135.8 106.3 122.5 59.9 109.7 63.6 107.2 78.7 105.8 79.1 100.7 61.1 152.3 46.3 157.4 64.3 156.1 64.7 145.9 53.2 133.2 56.9 146.4 103.2 156.1 104.2 156.5 105.6ZM176.1 104.1Q171.8 104.6 168.7 104.2Q165.5 103.8 162.3 102.6L161.1 92.6L162.4 92.4L165.9 96.8Q169.4 101.3 175.3 100.6Q178.8 100.2 180.4 98.5Q182.1 96.9 181.8 94.3Q181.6 92.2 180.4 91.1Q179.1 89.9 176.8 89.1Q174.4 88.3 170.9 87.2Q165.9 85.7 163.3 83.4Q160.6 81.1 160.1 77Q159.7 73.4 161.2 70.3Q162.8 67.2 165.8 65.1Q168.8 63 172.5 62.6Q178.5 61.9 184.3 64L185.5 74.1L184.1 74.2L180.9 70.3Q179 67.9 177.1 67Q175.2 66 173 66.3Q170.2 66.6 168.7 68.2Q167.2 69.8 167.4 72.3Q167.7 74.8 169.8 76.1Q171.9 77.3 177 78.8Q179.6 79.5 182.2 80.5Q184.7 81.5 186.6 83.6Q188.5 85.7 189 89.8Q189.4 93.8 187.6 96.9Q185.8 100 182.7 101.9Q179.5 103.7 176.1 104.1ZM214.9 98.6Q209.7 99.4 206 97.3Q202.3 95.1 201.5 89.9L197.6 64.2L191.5 62.3L191.3 60.9L207 58.5L211 84.6Q211.5 88 213.8 89.4Q216.1 90.9 219.3 90.4Q221.2 90.1 223.3 89.1Q225.4 88.1 226.7 86.6L222.7 60.4L216.6 58.5L216.4 57.1L232.1 54.7L237.6 90.2L243.7 91.9L243.9 93.3L228.1 95.7L227.3 90.2L226.9 90.3Q224.2 93.9 221.5 96Q218.8 98 214.9 98.6ZM249.3 92.9 249.3 91.5 254.9 88.6 253.7 36.8 248.2 32.6 248.2 31.8 262.8 26.6 263.7 26.6 264.7 69.8 278 57.4 278 56.9 273.6 53.8 273.5 52.4 291.4 52 291.4 53.4 285.9 56.6 273.1 67 290.4 87.6 296.1 90.4 296.1 91.8 281.2 92.2 278.1 87.7 264.7 71.5 265.1 88.5 271.1 91 271.1 92.4ZM307.2 40.9Q304.7 41.1 302.9 39.5Q301.1 37.9 301 35.3Q300.8 32.8 302.4 31Q303.9 29.2 306.5 29.1Q309 28.9 310.8 30.5Q312.7 32 312.8 34.6Q313 37.1 311.4 38.9Q309.8 40.7 307.2 40.9ZM299.9 91.7 299.8 90.3 305.3 87.1 303.6 60.6 297.9 56.8 297.9 55.8 312.3 50 313.2 50 315.5 86.5 321.1 89 321.1 90.4ZM329.5 89.9 329.6 88.5 337.2 85.4 340.7 37.5 333.7 33.4 333.8 32 360.3 33.9 360.2 35.4 351.7 38.3 348.1 86.4 368.3 87.9 376.1 72.6 377.5 72.7 376 93.4ZM394.6 95.4Q390.1 95.2 387.5 92.3Q384.9 89.5 385.2 85.1Q385.5 80.6 388.6 77.8Q391.8 75.1 399.8 73.6L408.5 72.1L408.9 66.3Q409.1 63 407.1 60.9Q405.2 58.7 402.1 58.5Q400.9 58.5 399.6 58.6Q398.4 58.8 396.9 59.4L396.3 68L389.9 67.6Q388.4 67.5 387.9 66.8Q387.4 66.1 387.5 64.3Q387.6 61.8 390.2 59.4Q392.7 57 396.7 55.5Q400.7 54 405.4 54.3Q412.2 54.8 415.8 57.8Q419.4 60.8 419.1 65.8L417.6 89.8Q418.2 90.4 419.2 90.9Q420.3 91.3 422 91.5L424.9 91.6L425.1 91.9L425.1 92.7Q423.9 94.4 421.6 95.7Q419.3 97 415.9 96.8Q412.7 96.6 410.7 94.9Q408.7 93.3 407.9 90.6L407.3 90.5Q404.8 93 401.5 94.3Q398.2 95.7 394.6 95.4ZM395 83.5Q394.8 86.2 396.3 87.7Q397.9 89.2 400.8 89.4Q403.8 89.6 407.5 88.3L408.3 75.4Q402.7 76.2 399.9 77.3Q397.1 78.4 396.1 79.9Q395.1 81.5 395 83.5ZM428.9 96.5 429.2 95.1 435.4 93.5 440.9 67.5 436.4 62.5 436.5 61.7 451.2 59.5 452.1 59.6 451.5 66.2 451.9 66.3Q455.8 63.8 459.1 62.8Q462.4 61.8 466.2 62.6Q471.4 63.7 474.1 67Q476.9 70.3 475.8 75.5L470.5 100.9L475.5 104.8L475.2 106.2L454.5 101.9L454.8 100.5L460.5 98.8L465 77.1Q465.7 73.8 464.1 71.6Q462.4 69.5 459.3 68.8Q457.3 68.4 454.9 68.6Q452.6 68.8 450.8 69.7L445.4 95.6L449.9 99.5L449.6 100.8ZM495.5 110.5Q491.5 109.8 488.4 107.1Q485.4 104.4 484 100.1Q482.7 95.8 483.6 90.4Q484.8 83 488.3 78.2Q491.9 73.5 497.1 71.4Q502.2 69.3 508 70.3Q512.2 70.9 515.2 72.2L517.8 56.5L512.6 51.2L512.8 50.4L528.6 48.1L529.4 48.2L519.5 109.5L525.2 113L525 114.4L509.7 111.9L509.6 107.4L509.1 107.3Q505.3 109.5 502.1 110.3Q498.9 111 495.5 110.5ZM494 89.6Q492.9 96.5 495.7 100.3Q498.5 104.1 502.8 104.8Q506.3 105.4 510.1 103.9L514.1 79Q512.8 77.3 511.2 76.2Q509.7 75.2 507.6 74.8Q504.6 74.3 501.9 75.4Q499.2 76.5 497.1 79.9Q495.1 83.2 494 89.6Z"/></g>
+    <text fill="#143" font-weight="600" font-family="Spectral,Georgia,serif" text-anchor="middle" font-size="27" textLength="444" lengthAdjust="spacingAndGlyphs"><textPath href="#cover-byline" startOffset="50%">Mark Linsey’s little town on the web</textPath></text></svg></div>
     <div class="cover-foot"><p><span role="status" class="visually-hidden">Tsuki is on her way…</span> <span aria-hidden="true"><span id="loading-stage">Fetching the town…</span> <b id="progress"></b></span></p><a href="list.html">Skip to the plain list</a></div>
-    <svg class="cover-frame" aria-hidden="true" fill="#174039" stroke="#eb5" stroke-width="2"><circle r="5vmin"/><circle cx="100%" r="5vmin"/><circle cy="100%" r="5vmin"/><circle cx="100%" cy="100%" r="5vmin"/></svg></div><div class="cover-shine"></div></div>
+    <svg class="cover-frame" aria-hidden="true" fill="#174039" stroke="#eb5" stroke-width="2"><circle r="5vmin"/><circle cy="100%" r="5vmin"/><circle cx="100%" cy="100%" r="5vmin"/></svg></div><div class="cover-shine"></div></div>
     </div></div>
     <noscript><p class="nogl">Exploring TsukiLand takes JavaScript. <a href="list.html">Skip to the plain list</a></p></noscript>
     <canvas id="scene" aria-hidden="true"></canvas>
