@@ -173,11 +173,40 @@ window.TsukiGarden = (() => {
     return geometry;
   }
 
+  // A bark runs out through the meadow as a ring, faster as it goes. rippleTime is how long it
+  // takes to reach something, so a building can spring up as the ring passes.
+  const ripple = { value: new T.Vector4(0, 0, 0, 0) }; // centre x and z, radius, strength
+  const rippleTime = distance => 3.5 * (distance / 110) ** .62;
+  let rippleAge = 0, rippleReach = 0;
+  function bark(x, z, reach = 26) {
+    ripple.value.set(x, z, 0, 0);
+    rippleAge = 0;
+    rippleReach = reach;
+  }
+  window.Kit.anim((time, dt) => {
+    if (!rippleReach) return;
+    rippleAge += dt || 0;
+    const radius = 110 * (rippleAge / 3.5) ** (1 / .62);
+    if (radius > rippleReach) rippleReach = 0;
+    ripple.value.z = radius;
+    ripple.value.w = rippleReach && Math.min(1, rippleAge / .2) * (1 - (radius / rippleReach) ** 2);
+  });
+  const RIPPLE = `
+    uniform vec4 ripple;
+    vec3 rippleHop(vec2 at) {
+      vec2 away = at - ripple.xy;
+      float d = length(away);
+      float ring = (d - ripple.z) / (.9 + .05 * ripple.z);
+      return ripple.w * exp(-ring * ring) * vec3(away.x / max(d, .01), 1.0, away.y / max(d, .01));
+    }
+  `;
+
   let sharedPlantMaterial = null;
   function plantMaterial() {
     if (sharedPlantMaterial) return sharedPlantMaterial;
     const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
     window.Kit.composeShader(material, 'tsuki-plant', shader => {
+      shader.uniforms.ripple = ripple;
       shader.uniforms.breeze = breeze;
       bindAtmosphere(shader.uniforms);
       shader.uniforms.trampleBody = { value: trampleBody };
@@ -196,7 +225,7 @@ window.TsukiGarden = (() => {
         varying float vGust;
         varying float vBladeT;
         varying vec3 vWorldPos;
-      ` + shader.vertexShader.replace('#include <begin_vertex>', `
+      ` + RIPPLE + shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         #ifdef USE_INSTANCING
           mat3 instM = mat3(instanceMatrix);
@@ -286,7 +315,9 @@ window.TsukiGarden = (() => {
             dropY = max(h * (cos(angle) - 1.0), -max(0.0, h - 0.025));
             pushXZ = pushDir * (h * sin(angle));
           }
-          vec3 worldDelta = vec3(windDisp.x + pushXZ.x, dropY, windDisp.y + pushXZ.y);
+          vec3 hop = rippleHop(tuftWorld.xz);
+          vGust += 3.2 * hop.y;
+          vec3 worldDelta = vec3(windDisp.x + pushXZ.x, dropY, windDisp.y + pushXZ.y) + hop * h * vec3(.9, 1.1, .9);
           vWorldPos = vWorld + worldDelta;
           vec3 c0 = instM[0], c1 = instM[1], c2 = instM[2];
           transformed += vec3(
@@ -355,6 +386,7 @@ window.TsukiGarden = (() => {
 
   function bindFoliageTrample(material) {
     return window.Kit.composeShader(material, 'foliage-trample', shader => {
+      shader.uniforms.ripple = ripple;
       shader.uniforms.trampleBody = { value: trampleBody };
       shader.uniforms.trampleHeading = { value: trampleHeading };
       shader.uniforms.trampleBounds = { value: trampleBounds };
@@ -367,7 +399,7 @@ window.TsukiGarden = (() => {
         uniform vec4 tramplePos[${MAX_STAMPS}];
         uniform vec4 trampleFlow[${MAX_STAMPS}];
         varying float vCrush;
-      ` + shader.vertexShader.replace('#include <begin_vertex>', `
+      ` + RIPPLE + shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         #ifdef USE_INSTANCING
           mat3 toWorld = mat3(modelMatrix) * mat3(instanceMatrix);
@@ -460,6 +492,10 @@ window.TsukiGarden = (() => {
             dot(worldDelta, c2) / max(dot(c2, c2), 0.00001)
           );
         }
+        vec3 hop = rippleHop(clumpWorld.xz) * .3;
+        transformed += vec3(dot(hop, toWorld[0]) / max(dot(toWorld[0], toWorld[0]), .00001),
+          dot(hop, toWorld[1]) / max(dot(toWorld[1], toWorld[1]), .00001),
+          dot(hop, toWorld[2]) / max(dot(toWorld[2], toWorld[2]), .00001));
       `);
       shader.fragmentShader = 'varying float vCrush;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
         #include <color_fragment>
@@ -1272,6 +1308,7 @@ window.TsukiGarden = (() => {
     const uTsukiPos = { value: new T.Vector4(0, -100, 0, 0) };
     const stalkMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
     window.Kit.composeShader(stalkMat, 'tsuki-meadow-stalks', shader => {
+      shader.uniforms.ripple = ripple;
       shader.uniforms.uStalkTime = uStalkTime;
       shader.uniforms.uTsukiPos = uTsukiPos;
       shader.uniforms.trampleBody = { value: trampleBody };
@@ -1286,7 +1323,7 @@ window.TsukiGarden = (() => {
         varying float vCrush;
         varying float vGust;
         varying vec3 vWorldPos;
-      ` + shader.vertexShader.replace('#include <begin_vertex>', `
+      ` + RIPPLE + shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         #ifdef USE_INSTANCING
           mat3 instM = mat3(instanceMatrix);
@@ -1327,7 +1364,9 @@ window.TsukiGarden = (() => {
             dropY = max(h * (cos(bend) - 1.0), -max(0.0, h - 0.03));
             pushXZ = dir * (h * sin(bend));
           }
-          vec3 worldDelta = vec3(windDisp.x + pushXZ.x, dropY, windDisp.y + pushXZ.y);
+          vec3 hop = rippleHop(baseW.xz);
+          vGust += 2.0 * hop.y;
+          vec3 worldDelta = vec3(windDisp.x + pushXZ.x, dropY, windDisp.y + pushXZ.y) + hop * h * vec3(.6, .3, .6);
           vWorldPos = vertW + worldDelta;
           vec3 c0 = instM[0], c1 = instM[1], c2 = instM[2];
           transformed += vec3(
@@ -1641,5 +1680,5 @@ window.TsukiGarden = (() => {
     };
   }
 
-  return { plantGeometry, plantMaterial, bindFoliageTrample, plantPatches, cullFoliage, crown, borders, paperLantern, festival, drift, meadowStalks, fireflies, trample, trampleBurst };
+  return { plantGeometry, plantMaterial, bindFoliageTrample, plantPatches, cullFoliage, crown, borders, paperLantern, festival, drift, meadowStalks, fireflies, trample, trampleBurst, bark, rippleTime };
 })();

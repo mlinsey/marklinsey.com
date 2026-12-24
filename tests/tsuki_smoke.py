@@ -462,6 +462,45 @@ def check_wake(browser, motion):
     assert not errors, errors
 
 
+def check_pop_up(browser):
+    """The town lies flat behind the gate until she barks, then every piece lands where it was built."""
+    page = browser.new_page(viewport={"width": 1100, "height": 780})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("https://**/*", lambda route: route.abort())
+    page.goto((ROOT / "index.html").as_uri() + "#ownthread")
+    page.wait_for_function("window.__play?.active?.id === 'ownthread'")
+    page.locator("#loading").wait_for(state="hidden")
+    page.evaluate("""() => {
+        const yards = __play.marks.map(mark => mark.group), streets = yards[0].parent;
+        const pieces = [...streets.children, ...yards.flatMap(yard => yard.children)].filter(node => !node.isSprite);
+        window.standing = () => pieces.map(({name, scale, position, rotation}) =>
+            [name, ...[...scale.toArray(), position.y, rotation.y].map(value => +value.toFixed(3))].join());
+        window.shown = () => yards.filter(yard => yard.visible).length;
+        window.built = standing();
+    }""")
+    # A few props are always moving, whether the town is folded or not.
+    page.wait_for_timeout(700)
+    restless = page.evaluate("built.flatMap((was, i) => standing()[i] === was ? [] : [i])")
+    assert page.evaluate("__play.popUp.share === 1 && shown() > 0") and len(restless) < 12, restless
+    page.evaluate("location.hash = ''")
+    page.wait_for_function("__play.popUp.share === 0 && shown() === 0")
+    page.keyboard.press("b")
+    page.wait_for_function("__play.popUp.share > .3 && __play.popUp.share < 1 && shown() > 0 && __play.cam.crane > .9")
+    assert page.evaluate("__play.target?.tour && __play.player.speed < .1")
+    page.wait_for_function("__play.active?.id === 'ownthread'")
+    moved = page.evaluate("standing().flatMap((now, i) => now === built[i] ? [] : [[i, built[i], now]])")
+    assert page.evaluate("__play.popUp.share === 1") and all(i in restless for i, *_ in moved), moved
+    # Leaving the gate any other way raises the town too.
+    page.evaluate("location.hash = 'mill-bridge'")
+    page.wait_for_function("!__play.active")
+    page.evaluate("location.hash = ''")
+    page.wait_for_function("__play.popUp.share === 0")
+    page.keyboard.press("Escape")
+    page.wait_for_function("__play.popUp.share === 1 && shown() > 0")
+    assert not errors, errors
+
+
 def check_help(browser, motion):
     """A visitor who goes quiet hears how to walk from Mark at the gate and from Tsuki in town."""
     phone = motion == "reduce"
@@ -2238,7 +2277,7 @@ def check_pond(browser, motion):
 def check_hosted(browser, town_glb_missing=False):
     page = browser.new_page()
     requested = []
-    # Record every progress reading the loading card shows.
+    # Record every progress reading the cover shows.
     page.add_init_script("""addEventListener('DOMContentLoaded', () => {
         window.__progress = [];
         const node = document.querySelector('#progress');
@@ -2261,7 +2300,8 @@ def check_hosted(browser, town_glb_missing=False):
     page.route("https://**/*", lambda route: route.abort())
     page.goto("http://tsuki.test/index.html#beanmap")
     page.wait_for_function("window.__play?.active?.id === 'beanmap'")
-    assert page.locator("#loading").is_hidden() and page.locator(".controls").is_visible()
+    assert page.locator(".controls").is_visible()
+    page.locator("#loading").wait_for(state="hidden")
     assert page.evaluate("__progress.length > 0 && __progress.every(t => /^(\\d{1,2}%|\\d+\\.\\d MB)$/.test(t))"), page.evaluate("__progress")
     assert page.evaluate("!!__play.actor") and "tsuki.glb" in requested and "tsuki-file.js" not in requested
     if town_glb_missing:
@@ -2751,6 +2791,8 @@ if __name__ == "__main__":
                 check_help(browser, motion)
             with launch() as browser:
                 check_trails(browser, motion)
+        with launch() as browser:
+            check_pop_up(browser)
         with launch() as browser:
             check_bridge(browser)
         with launch() as browser:

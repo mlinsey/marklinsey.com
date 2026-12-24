@@ -896,6 +896,7 @@ Promise.resolve().then(async () => {
     return g > r ? g : r;
   };
   const bridge = brook.build(streets);
+  const landscape = [...streets.children];
   rocks = window.TsukiRocks.build(scene, terrain, {
     marks, plots, toPath, brook, townEdge, edge, solids,
     POND, WORK, OLD, entrance, startPose: startSpot, FACTS, windmillZ,
@@ -2033,6 +2034,30 @@ Promise.resolve().then(async () => {
   const greet = window.buildWildlife(scene, arch, flowerSpots, fastHeight, WORK.x);
   const wakeWildlife = window.TsukiWakeWildlife(arch);
   let arrival = 0;
+  // The brook, its bridge, the gate and the trees that frame her portrait are printed on the page.
+  // Everything else pops up, in a ring that spreads from the crest of the hill where Tsuki barks.
+  const crest = {x: entrance.x + 4.4 * entSin, z: entrance.z - 4.4 * entCos};
+  const smoke = scene.getObjectByName('ChimneySmoke');
+  let popStep = 0, poppedAt = 0;
+  const framing = treeNodes.filter(tree => Math.hypot(tree.x - entrance.x, tree.z - entrance.z) < 45);
+  const popUp = window.TsukiPopUp(streets, {
+    yards: marks.map(mark => mark.group), stay: [...landscape, arch, ...framing.map(tree => tree.node)],
+    height, from: crest,
+    onSpring({node, x, z, ground, yard}) {
+      // A thunk for each project, and a light pluck for some of the lamps and trees between them.
+      if (node.parent !== streets || (!yard && clock - poppedAt < .15)) return;
+      v.set(x, ground, z).applyMatrix4(camera.matrixWorldInverse);
+      const pop = {pan: v.x / (v.length() || 1), distance: v.length(), size: yard ? .75 : .15};
+      if (Sound?.pop(popStep, pop)) popStep++;
+      poppedAt = clock;
+    },
+  });
+  function popTown() {
+    if (!popUp.folded) return;
+    popStep = 0;
+    popUp.rise();
+    window.TsukiGarden.bark(crest.x, crest.z, 110);
+  }
 
   // A lost tennis ball beside the fountain's southeast bench.
   const ballRadius = .19, benchEnd = 5.95, laneEnd = 14.35;
@@ -2246,9 +2271,10 @@ Promise.resolve().then(async () => {
 
   // Soft shade directly under the trees, shop walls and stalls. These never
   // move, so the entire town uses a single extra draw and the paw-shadow map.
+  let shade;
   {
     const bases = solids.filter(s => s.r >= .5 && s.r < 3);
-    const shade = new T.InstancedMesh(contactShadow.geometry, contactShadow.material.clone(), bases.length);
+    shade = new T.InstancedMesh(contactShadow.geometry, contactShadow.material.clone(), bases.length);
     shade.material.polygonOffset = false; // Only her own shadow needs lifting off the stones.
     shade.renderOrder = 2;
     const pad = new T.Object3D();
@@ -2439,6 +2465,9 @@ Promise.resolve().then(async () => {
   let greeting = false;
   // Negative while asleep, Infinity for direct visits and skipped entrances.
   let wakeTime = Infinity;
+  // On the way in, Tsuki stops at the crest and watches the town pop up below her.
+  const CREST = 3.9;
+  const watchingTown = () => !!target?.tour && !greeting && popUp.share < .62;
   let wasWatchingPond = false;
   let stepSoundAccum = 0;
   let routing = false;
@@ -2552,7 +2581,7 @@ Promise.resolve().then(async () => {
   let mobileDprCap = 1.5;
   const state = {
     player, cam, camera, actor: null, marks, cameos, preview: marks.filter(m => m.hidden).map(m => m.id), facts: FACTS, found, active: null, target: null,
-    solids, height, terrain, rocks,
+    solids, height, terrain, rocks, popUp,
     setMood, isMobile, showThought, interactExhibit: interactActiveExhibit, sound: Sound,
   };
   Object.defineProperty(state, 'mood', { get: () => moodState.target, enumerable: true });
@@ -2672,6 +2701,7 @@ Promise.resolve().then(async () => {
       scene.fog.far = 850;
       hero.visible = false;
       for (const mark of marks) mark.group.visible = true;
+      popUp.spread();
       K.sightTarget.set(0,0,0);
       renderer.setRenderTarget(target);
       renderer.render(scene, atlasCamera);
@@ -2681,6 +2711,7 @@ Promise.resolve().then(async () => {
       scene.fog.far = far;
       hero.visible = true;
       cullTownProps(player.x, player.z);
+      popUp.update(0);
       const ink = atlas.getContext('2d');
       ink.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), atlas.width, atlas.height), 0, 0);
       // Hang the junction paintings over the same projected footprints
@@ -2776,10 +2807,12 @@ Promise.resolve().then(async () => {
     greeting = false;
     tourCta.hidden = true;
     if (wakeTime < 0) wakeTime = Infinity;
+    if (wakeTime === Infinity) popTown();
     if (moodState.target === 'morning' && (wakeTime === Infinity || reducedMotion)) setMood('morning');
   }
   function wakeTown() {
     wakeTime = 0;
+    window.TsukiGarden.bark(player.x, player.z);
     tourCta.hidden = true;
     hideTalk();
     hideThought();
@@ -2812,6 +2845,15 @@ Promise.resolve().then(async () => {
       }
     }
     if (greeting && wakeTime >= 1.45) leaveGate();
+    if (last < CREST && wakeTime >= CREST) {
+      // She barks again from the crest, and up it comes.
+      if (watchingTown() && !reducedMotion) {
+        barkTime = .34;
+        actor?.bark();
+        Sound?.barkIfReady();
+      }
+      popTown();
+    }
   }
   function showThought(text, duration = 2.6, key = null, cooldown = 0) {
     if (!thoughtEl || !text) return false;
@@ -3499,7 +3541,7 @@ Promise.resolve().then(async () => {
         target = null;
         player.vx = 0;
         player.vz = 0;
-      } else {
+      } else if (!(watchingTown() && downhill() > 4.4)) {
         ax = dx / dist;
         az = dz / dist;
       }
@@ -3942,6 +3984,8 @@ Promise.resolve().then(async () => {
       node.visible = toCrown.addScaledVector(sightline, -along).lengthSq() > radius * radius;
     }
   }
+  // How far Tsuki is past the gate, along the way in.
+  const downhill = () => (player.x - entrance.x) * entSin - (player.z - entrance.z) * entCos;
   function frameCamera(dt) {
     const portrait = cssW / cssH < 1;
     const fx = Math.sin(cam.yaw);
@@ -3969,14 +4013,18 @@ Promise.resolve().then(async () => {
     const pitch = bridgeLift + (active ? .23 : .19) + (5.4 - Math.min(5.4, dist)) * .045;
     // Widen the view from the crest, keeping the lens under the bunting.
     // Settle back to dog height at the shops.
-    const along = (hero.position.x - entrance.x) * entSin - (hero.position.z - entrance.z) * entCos;
+    const along = downhill();
     const overlook = !reducedMotion && !cam.hold && Math.abs(angle(cam.yaw - entrance.heading)) < .7
       ? smooth(-5, 1, along) * (1 - smooth(7, 14, along)) *
         (1 - smooth(3, 7, Math.abs(hero.position.x * entCos + (hero.position.z - entrance.z) * entSin))) : 0;
     cam.rise = T.MathUtils.lerp(cam.rise || 0, overlook, ease);
-    const ty = player.y + 1.2 + .55 * cam.rise;
-    let cx = hero.position.x - fx * dist * Math.cos(pitch);
-    let cz = hero.position.z - fz * dist * Math.cos(pitch);
+    const crane = watchingTown() && !cam.hold && !reducedMotion ? smooth(2.6, 4.4, along) : 0;
+    cam.crane = T.MathUtils.lerp(cam.crane || 0, crane, dt ? 1 - Math.exp(-2.6 * dt) : 1);
+    // Clear the gate before climbing past its sign.
+    const back = T.MathUtils.lerp(dist * Math.cos(pitch), Math.min(dist * Math.cos(pitch), along - .5), cam.crane);
+    const ty = player.y + 1.2 + .55 * cam.rise + 3.2 * cam.crane * smooth(-.8, .3, along - back);
+    let cx = hero.position.x - fx * back;
+    let cz = hero.position.z - fz * back;
     const e = edge(cx, cz);
     if (e > 1.25) {
       cx = EDGE.x + ((cx - EDGE.x) * 1.25) / e;
@@ -3990,7 +4038,7 @@ Promise.resolve().then(async () => {
         + (active.z - active.nx * focus.x + active.nz * focus.z - hero.position.z) * fx, -3, 3) * .32 : 0;
     cam.offset = (cam.offset || 0) + (side - (cam.offset || 0)) * ease;
     const ahead = 2 + 3.2 * cam.rise;
-    camera.lookAt(hero.position.x + fx * ahead - fz * cam.offset, player.y + cam.look + .92 * portraitMix, hero.position.z + fz * ahead + fx * cam.offset);
+    camera.lookAt(hero.position.x + fx * ahead - fz * cam.offset, player.y + cam.look + .92 * portraitMix + .9 * cam.crane, hero.position.z + fz * ahead + fx * cam.offset);
     // Widen the lens as a dialogue fills the screen. Leave more space around the
     // entrance gate than a courtyard exhibit, and keep Tsuki's paws above the text.
     const dialogOpen = !talk.hidden;
@@ -4207,10 +4255,12 @@ Promise.resolve().then(async () => {
     pawPuffs.update(dt);
     // Reduced motion skips visual transitions but still hears the answering dog.
     const wakePose = reducedMotion && wakeTime >= 0 ? Infinity : wakeTime;
+    // The shops open for the day once they have popped up.
+    const openPose = wakePose < 0 ? wakePose : Math.max(0, wakePose - 2.9);
     const markCullPad = isMobile ? 8 : 17;
     for (const mark of marks) {
       const distance = Math.hypot(mark.x - player.x, mark.z - player.z);
-      mark.exhibit.wake?.(wakePose);
+      mark.exhibit.wake?.(openPose);
       mark.group.visible = distance < scene.fog.far + markCullPad;
       if (!reducedMotion && distance < 72) {
         const elapsed = mark === active ? Math.min(6, clock - mark.enteredAt) : -1;
@@ -4218,7 +4268,7 @@ Promise.resolve().then(async () => {
       }
     }
     lightAt(player.x, player.z);
-    wakeMill?.(wakePose);
+    wakeMill?.(openPose);
     if (!reducedMotion || !frames) for (const tick of ticks) tick(clock, dt);
     const animTime = reducedMotion ? 0 : clock;
     tsukiPos.set(player.x, player.y, player.z);
@@ -4226,13 +4276,17 @@ Promise.resolve().then(async () => {
     if (fireflies && typeof fireflies.update === 'function') fireflies.update(clock, ATMO.uDusk.value, reducedMotion);
     if (window.Town && typeof window.Town.update === 'function') window.Town.update(animTime, dt);
     wakeWildlife(wakePose);
-    wakeBakery(wakePose);
+    wakeBakery(openPose);
+    popUp.update(dt);
+    shade.material.opacity = smooth(.25, .6, popUp.share);
+    if (smoke) smoke.visible = popUp.share > .6;
     updateCameos(dt);
     swimDucks(dt);
     pose(dt);
     // Keep controls off the skyline until the shops open. Steering cancels
     // the guided walk immediately and brings back the normal controls.
-    stage.classList.toggle('at-gate', greeting || (!!target?.tour && wakePose < 5.5));
+    stage.classList.toggle('folded', popUp.folded);
+    stage.classList.toggle('at-gate', greeting || (!!target?.tour && popUp.share < 1));
     frameCamera(dt);
     updateThought();
     placeButtons();
@@ -4464,7 +4518,7 @@ Promise.resolve().then(async () => {
   // A click on the fountain should go to its bank, even when there's a
   // sign or a piece of distant ground directly behind the heron.
   function pickStreet(roof, dragged = false) {
-    const hit = !dragged && ray.intersectObjects(signboards, true).find(h => h.distance <= 32 && visibleHit(h));
+    const hit = !dragged && !popUp.folded && ray.intersectObjects(signboards, true).find(h => h.distance <= 32 && visibleHit(h));
     if (roof) {
       // A distant roof's transparent button can overlap a nearer signpost.
       if (!hit) return {};
@@ -4749,6 +4803,11 @@ Promise.resolve().then(async () => {
     cam.face = null;
     focusOnArrive = null;
     target = null;
+    if (greeting && !reducedMotion) {
+      // Draw the finished town once behind the cover, so nothing is left to upload when it pops up.
+      if (initial) resize();
+      popUp.fold();
+    } else popUp.finish();
     resize();
   }
   setLoadStage(44, 'Lighting the streets…');
@@ -4780,7 +4839,10 @@ Promise.resolve().then(async () => {
   });
   route(true); // resize() draws the first frame.
   setLoadStage(51, 'Opening the gate…');
-  $('#loading').hidden = true;
+  // Open the book on the finished first frame.
+  const cover = $('#loading');
+  cover.classList.add('open');
+  setTimeout(() => { cover.hidden = true; }, reducedMotion ? 200 : 950);
   $('#guide-open').hidden = $('.controls').hidden = $('.hud-found').hidden = $('.bark-fab').hidden = false;
   if (moodButton) moodButton.hidden = false;
   if (soundButton) soundButton.hidden = false;

@@ -11,18 +11,17 @@ window.TownModels = (() => {
   function renderProgress() {
     const node = document.querySelector('#progress');
     if (!node) return;
-    const fill = document.querySelector('#loading-fill');
     const stage = document.querySelector('#loading-stage');
     const parts = [...transfers.values()];
     const bytes = parts.reduce((sum, part) => sum + part.loaded, 0);
     const bothKnown = parts.length === 2 && parts.every(part => part.total > 0);
     const allDone = parts.length === 2 && parts.every(part => part.done);
     let nextText = '';
-    let fillPct = 0;
+    let share = 0;
     if (!bothKnown && !allDone && buildWeight === 0) {
       if (bytes <= 0) return;
       nextText = (bytes / 1000000).toFixed(1) + ' MB';
-      fillPct = Math.min(40, Math.max(4, Math.round((bytes / 7200000) * 42)));
+      share = Math.min(40, Math.max(4, Math.round((bytes / 7200000) * 42)));
     } else {
       const dlFrac = bothKnown
         ? Math.min(1, bytes / parts.reduce((sum, part) => sum + part.total, 0))
@@ -30,10 +29,10 @@ window.TownModels = (() => {
       const rawPct = Math.min(99, Math.round(dlFrac * 42 + parsedCount * 3 + buildWeight));
       if (rawPct > bestPct) bestPct = rawPct;
       nextText = bestPct + '%';
-      fillPct = bestPct;
+      share = bestPct;
     }
     if (nextText && node.textContent !== nextText) node.textContent = nextText;
-    if (fill) fill.style.width = fillPct + '%';
+    document.querySelector('#loading').style.setProperty('--p', share / 100); // lights the shops on the cover
     if (stage) {
       const nextStage = buildWeight > 0 ? stageLabel : 'Fetching the town…';
       if (stage.textContent !== nextStage) stage.textContent = nextStage;

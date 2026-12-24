@@ -10,7 +10,9 @@ Mark Linsey’s homepage. You are Tsuki the French bulldog, exploring a hilltop 
 
 Additional projects in `data/projects.json` can be hidden from public pages and the town with `"hidden": true` while keeping their source and scenery intact. Visit hidden areas directly with the `preview` query parameter on `/` or `index.html` (`?preview=<id>`, `?preview=<id1>,<id2>`, or `?preview=all` — combine with `#<id>` to jump straight to one).
 
-At sunrise, tap **Bark!** or press **B** to start the tour. Watch the pigeons take off and follow Tsuki down the hill to Ownthread. Walk or pick a destination at any time to take over. Direct links open in an awake town. With reduced motion, the shops open instantly and the camera skips the sweeping view.
+The town is a pop-up book. While it loads you see the cover, with Tsuki asleep on the moon and a shop lighting up for each step. The cover swings open on her at sunrise, in front of an empty meadow.
+
+Tap **Bark!** or press **B** to start the tour. The pigeons take off and Tsuki trots through the gate to the top of the hill. She barks again and the town springs up around the ripple in the grass, nearest first. Then she runs down to Ownthread. Walk or pick a destination at any time to take over: the town still pops up. Direct links open in a finished town. With reduced motion, the town is already standing and the camera skips the sweeping view.
 
 Nobody gets instructions up front. If a visitor goes quiet at the gate, Mark adds how to set off. If they go quiet in town before walking anywhere themselves, or tap something that does nothing, Tsuki tells them to tap the ground and a gold ring marks a spot that works. Her second tip is to look around for projects. Tap **?** or press **H** to hear it from Mark at any time. In town, a second press sends him away.
 
@@ -83,6 +85,9 @@ A honeypot and in-memory limits (5 attempts per IP and 20 sends total per minute
 | Walking routes | `js/tsuki-path.js` | nothing |
 | Coat, gaze, moods and harness fittings | `js/tsuki-actor.js` | nothing |
 | Bread cart | `js/tsuki-bakery.js` | nothing |
+| Loading cover | the `#loading` block in `index.html` | nothing |
+| Pop-up town | `js/tsuki-popup.js` | nothing |
+| Link preview picture | `assets/share.jpg`, a 1200 × 630 shot of the gate | nothing |
 | Entrance, clock and lantern tower | `js/tsuki-gate.js` | nothing |
 | Flowers and festival decorations | `js/tsuki-garden.js` | nothing |
 | Butterflies, swallows, gate pigeons and cat | `js/tsuki-wildlife.js` | nothing |

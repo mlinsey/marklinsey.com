@@ -24,6 +24,7 @@
   let lastStepTime = -1;
   let lastSniffTime = -1;
   let lastScratchTime = -1;
+  let lastPopTime = -1;
   let pawFlip = 1;
   let ambActive = false;
   let ambBuildTimer = null;
@@ -350,6 +351,7 @@
       lastStepTime = -1;
       lastSniffTime = -1;
       lastScratchTime = -1;
+      lastPopTime = -1;
       whiteNoiseBuf = null;
       pinkNoiseBuf = null;
       ambActive = false;
@@ -1010,6 +1012,50 @@
     } catch (_) {}
   }
 
+  // One building springing up. Successive steps climb C major pentatonic, the key of the morning
+  // pad and the bone fanfare. Size runs from 0 (a lamp post) to 1 (the tallest landmark), pan from
+  // -1 to 1. Returns true if it sounded, so a crowded moment doesn't skip ahead in the tune.
+  function pop(step, { pan = 0, size = 0.3, distance = 0 } = {}) {
+    if (!isRunning() || isHidden) return false;
+    try {
+      const now = ctx.currentTime;
+      // Pops that land on one frame ripple out like the bone fanfare. Any beyond three are dropped.
+      const t = Math.max(now, lastPopTime + 0.07);
+      if (t - now > 0.15) return false;
+      lastPopTime = t;
+
+      // Climb in overlapping threes (C D E, D E G, E G A...), then circle in the top octave.
+      let degree = Math.floor(step / 3) + (step % 3);
+      if (degree > 14) degree = 10 + (degree % 5);
+      const scale = [261.63, 293.66, 329.63, 392.0, 440.0]; // C4 D4 E4 G4 A4
+      // Size drops whole octaves, so the tune keeps its notes. Laptop speakers lose anything under C3.
+      let freq = scale[degree % 5] * 2 ** (Math.floor(degree / 5) - Math.round(size * 2));
+      while (freq < 130) freq *= 2;
+
+      const near = 1 / (1 + distance / 40);
+      const level = near * (1 - degree * 0.025); // high notes carry further, so ease them down
+      let out = sfxBus;
+      if (typeof ctx.createStereoPanner === 'function') {
+        out = ctx.createStereoPanner();
+        out.pan.value = clamp(pan, -1, 1) * 0.7;
+        out.connect(sfxBus);
+      }
+
+      if (size >= 0.5) {
+        // Wooden thunk: a dull knock, then a round body that drops onto its note.
+        playNoiseBurst({ time: t, duration: 0.028, freq: 950, freqEnd: 420, Q: 1.4, gain: 0.11 * level, dest: out });
+        playTone({ type: 'triangle', freq: freq * 1.6, freqEnd: freq, freqTime: 0.03, time: t, attack: 0.004, duration: 0.2 + size * 0.12, gain: 0.15 * level, filterFreq: freq * 5, filterEnd: freq * 1.5, dest: out });
+      } else {
+        // Light pluck: a quick upward blip into a short marimba-like ring.
+        playTone({ type: 'sine', freq: freq * 0.84, freqEnd: freq, freqTime: 0.014, time: t, attack: 0.004, duration: 0.17 + size * 0.16, gain: 0.085 * level, dest: out });
+        playTone({ type: 'sine', freq: freq * 3.98, time: t, attack: 0.002, duration: 0.035, gain: 0.014 * level * near, dest: out });
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function exhibit(id, stepIndex) {
     if (muted || isHidden) return;
     if (!unlock()) return;
@@ -1280,6 +1326,7 @@
     arrive,
     bone,
     ballToss,
+    pop,
     exhibit,
     sniff,
     scratch,

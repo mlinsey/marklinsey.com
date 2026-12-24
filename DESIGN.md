@@ -1,6 +1,6 @@
 # TsukiLand
 
-The first view is a low, sunlit portrait of Tsuki, framed by a flowering limestone gate. Keep her eyes, the town name and the open route to the striped awning legible together. Her first bark wakes the town. Frame the pigeons and cat first, then lift the camera over the downhill road as the shops open. Keep the skyline clear until the baker sets out the bread. Walking can interrupt the tour at any time.
+The whole site is a pop-up book. The cover is layered cut paper at night. It opens on a low, sunlit portrait of Tsuki, framed by a flowering limestone gate, with only meadow behind it. Keep her eyes, the town name and the open route legible together. Her first bark sends off the pigeons and the cat. She stops at the crest of the hill, the camera rises over her, and her second bark raises the town: paving first, then walls, then roofs, nearest first. Nothing may block that view. Keep the controls off the skyline until the town is up. Walking can interrupt the tour at any time.
 
 The town is for wandering between projects without the map. Turn every shop toward the lane people arrive by. Keep the view open from each doorstep to the next shop, and put tall scenery behind the shops rather than between them. End lanes at a project. Give each district a shared square and its own decorations leading there from the fountain.
 

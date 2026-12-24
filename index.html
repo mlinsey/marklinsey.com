@@ -5,7 +5,16 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mark Linsey · TsukiLand</title>
-  <meta name="description" content="TsukiLand — Mark Linsey's homepage: a hilltop town with explorable project grounds, explored as Tsuki the French bulldog.">
+  <meta name="description" content="Mark Linsey's home on the web is a little pop-up town. Explore his projects as Tsuki the French bulldog.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://marklinsey.com/">
+  <meta property="og:title" content="TsukiLand · Mark Linsey">
+  <meta property="og:description" content="My home on the web is a little pop-up town. Explore my projects as Tsuki the French bulldog.">
+  <meta property="og:image" content="https://marklinsey.com/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Tsuki, a grey French bulldog, smiling in front of the flowery TsukiLand gate at sunrise">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/icon.svg">
   <script>if (location.hash === '#list') location.replace('list.html');</script>
   <link rel="preload" href="js/vendor/three.min.js" as="script">
@@ -54,12 +63,12 @@
     }
   </script>
   <style>
-    /* Inline, so the loading card can paint without waiting for another request. */
+    /* Inline, so the cover can paint without waiting for another request. */
     /* Town HUD, landmark labels and dialogue. */
     /* Self-hosted Google Fonts latin files (licences in css/fonts/OFL.txt). */
     @font-face { font-family: 'Figtree'; src: url(css/fonts/Figtree.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
     @font-face { font-family: 'Spectral'; src: url(css/fonts/Spectral-500.woff2) format('woff2'); font-weight: 500; font-display: swap; }
-    @font-face { font-family: 'Spectral'; src: url(css/fonts/Spectral-600.woff2) format('woff2'); font-weight: 600; font-display: swap; }
+    @font-face { font-family: 'Spectral'; src: url(css/fonts/Spectral-600.woff2) format('woff2'); font-weight: 600; font-display: block; }
     @font-face { font-family: 'Spectral'; src: url(css/fonts/Spectral-500-italic.woff2) format('woff2'); font-weight: 500; font-style: italic; font-display: swap; }
     :root {
       --ink: #14122a;
@@ -102,6 +111,7 @@
       transition: opacity 0.18s, transform 0.18s;
     }
     .stage:not(.over-sign, .over-tsuki) .mark:hover .mark-name, .mark:focus-visible .mark-name, .mark.is-near .mark-name { opacity: 1; transform: translate(-50%, 0); }
+    .stage.folded .mark:not(:focus-visible) .mark-name { opacity: 0; } /* nothing to name until the town pops up */
     .mark.is-near .mark-name { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
     .mark:focus-visible { outline: none; }
     .stage:has(.talk:not([hidden],.welcome)) .mark.is-near:not(:focus-visible) .mark-name { display: none; }
@@ -582,19 +592,46 @@
     }
     /* Keep Bark in the playable part of the viewport when a long project card opens. */
     .stage:has(.talk:not([hidden])) .bark-fab { top: max(54px, calc(44% - 76px)); }
-    @media (prefers-reduced-motion: reduce) { .speech, .glyph-pop, .speech-previous, .tour-cta, .tsuki-thought { animation: none; } .bark-fab:active, .tour-cta:is(:hover,:focus-visible) { transform: none; } .mood-toggle, .sound-toggle, .help-open, .tour-cta { transition: none; } .loading-fill, .loading-fill::after { animation: none; transition: none; } }
+    @media (prefers-reduced-motion: reduce) { .speech, .glyph-pop, .speech-previous, .tour-cta, .tsuki-thought { animation: none; } .bark-fab:active, .tour-cta:is(:hover,:focus-visible) { transform: none; } .mood-toggle, .sound-toggle, .help-open, .tour-cta { transition: none; } }
     [hidden] { display: none !important; }
     .nogl { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; color: #24372e; font: 500 18px/1.5 var(--ui); }
-    #loading { z-index: 2; }
-    .loading-card { background: var(--panel); color: var(--soft); padding: 20px 28px; border: 1px solid var(--line); border-radius: 12px; min-width: min(320px, calc(100vw - 48px)); }
-    .loading-card p { margin: 0 0 8px; color: var(--accent); font: 600 24px/1.2 var(--pixel); }
-    #progress { font-variant-numeric: tabular-nums; display: inline-block; min-width: 3ch; text-align: right; }
-    .loading-bar { position: relative; height: 7px; margin: 10px 0 8px; border-radius: 999px; background: rgb(255 245 215 / 0.14); overflow: hidden; box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35); }
-    .loading-fill { position: relative; width: 0%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #d7a654, #f7dd9c); transition: width .22s ease-out; overflow: hidden; }
-    .loading-fill::after { content: ""; position: absolute; inset: 0; width: 48%; background: linear-gradient(90deg, rgb(255 255 255 / 0), rgb(255 252 238 / 0.52), rgb(255 255 255 / 0)); transform: translateX(-120%); animation: loading-shimmer 1.35s ease-in-out infinite; }
-    @keyframes loading-shimmer { from { transform: translateX(-120%); } to { transform: translateX(260%); } }
-    .loading-card .loading-stage { margin: 0 0 10px; color: var(--soft); opacity: 0.86; font: 500 14px/1.3 var(--ui); }
-    .loading-card a { font-size: 15px; }
+    /* The book cover while the town loads. --p runs from 0 to 1 and lights the shop windows, and .open
+       swings the board on its spine. Paper shapes are drawn twice, the first copy as their shadow. */
+    :where(#loading, #loading div, #loading svg) { position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; overflow: visible }
+    #loading { z-index: 2; overflow: hidden; perspective: 170vmax; --p: 0; color: #fec }
+    .cover-board { transform-style: preserve-3d; transform-origin: 0; will-change: transform }
+    .cover-front,.cover-endpaper { backface-visibility: hidden; overflow: hidden }
+    .cover-front { background: #833 }
+    .cover-art { left: 3.2vw; width: auto; overflow: hidden; font-size: min(47vh,80vw); --x: 50%; --t: 6vh; background: radial-gradient(circle at var(--x) calc(var(--t) + .5em),#bdb,#4a9486 .38em,#1f5d62 .587em,#9dc .59em,#2b767a .6em,#286d73 .8em,#114049 .917em,#5a9c98 .92em,#1c5560 .93em,#1a4e5a 1.24em,#0a2b38 1.397em,#3d7a7f 1.4em,#123f4c 1.41em,#103945 1.9em,#071f2a 2.077em,#285a62 2.08em,#0c2f3b 2.09em) }
+    .cover-moon { left: var(--x); top: var(--t); width: 1em; height: 1em; margin-left: -.5em; transform-origin: 32% -60%; animation: cover-sway 6s ease-in-out infinite alternate }
+    .cover-nap { transform-origin: 60% 75%; animation: cover-breathe 2.6s ease-in-out infinite alternate }
+    .cover-twinkle { animation: cover-twinkle 2.4s ease-in-out infinite alternate }
+    .cover-town { top: auto; bottom: 64px; height: 27vh }
+    .cover-name { left: var(--x); top: 49vh; width: 1.5em; height: auto; margin-left: -.75em }
+    .cover-foot { inset: auto -8% 0; width: auto; height: 112px; padding-top: 24px; text-align: center; background: #0c2c2c; border-radius: 50% 50% 0 0/56px; box-shadow: 0 -1px #487,0 -8px 20px #0217; font: 500 17px/1.4 Figtree,sans-serif }
+    .cover-foot p { margin: 0 }
+    .cover-foot a { display: inline-block; padding: 8px 14px; color: #fd9; font-size: 15px }
+    .cover-frame { border: max(9px,1.7vmin) solid #174039; box-shadow: inset 0 0 0 2px #eb5,inset 3px 8px 22px #021a; overflow: hidden }
+    .cover-shine { background: linear-gradient(90deg,#0005,#fff3 1vw,#0000 2.2vw,#0007 3.2vw,#fff2 3.4vw,#0000 4.4vw),linear-gradient(115deg,#fff2,#0000 30% 65%,#0004) }
+    .cover-paper { stroke: #fff8; stroke-width: 1.5; stroke-linejoin: round }
+    .cover-paper use { fill: #012; stroke: #012; stroke-width: 12; stroke-opacity: .45; opacity: .3; transform: translate(3px,6px) }
+    .cover-wall { paint-order: stroke; stroke: #0216; stroke-width: 9 }
+    .cover-lit { fill: #fd6; opacity: max(.12,calc(var(--p)*12 - var(--i))); transition: opacity .7s }
+    .cover-endpaper { transform: rotateY(180deg) translateZ(1px); background: #d55; border: 3vmin solid #174039 }
+    .cover-edge { left: auto; width: 10px; background: #dca; transform-origin: 100%; transform: rotateY(90deg) }
+    #loading.open { z-index: 5 }
+    #loading.open, .cover-frame,.cover-shine { pointer-events: none }
+    .cover-awake, #loading.open .cover-asleep { opacity: 0 }
+    #loading.open .cover-awake { opacity: 1 }
+    #loading.open .cover-board { animation: cover-slide .95s ease-in-out both,cover-turn .95s cubic-bezier(.55,.02,.45,1) both }
+    @keyframes cover-sway { from { rotate: -1.2deg } to { rotate: 1.2deg } }
+    @keyframes cover-breathe { to { transform: scale(1.012,1.035) } }
+    @keyframes cover-twinkle { to { opacity: .25 } }
+    @keyframes cover-slide { 36% { translate: 0 } 64% { translate: 17vw } to { translate: -6vw } }
+    @keyframes cover-turn { to { rotate: y -172deg } }
+    @media(orientation:portrait) { .cover-art { --t: 11vh } .cover-name { top: calc(11vh + .98em); width: 1.18em; margin-left: -.59em } .cover-town { height: 29vh } }
+    @media(max-height:480px) { .cover-art { --x: 29%; --t: 5vh; font-size: 56vh } .cover-name { left: 66%; top: 20vh } .cover-foot { height: 84px; padding-top: 20px } .cover-foot p { display: inline } }
+    @media(prefers-reduced-motion:reduce) { #loading * { animation: none !important } #loading.open { opacity: 0; transition: opacity .2s } }
     .nogl a { font-weight: 700; }
   </style>
   <noscript><style>#scene, #loading { display: none; }</style></noscript>
@@ -603,14 +640,56 @@
   <a class="skip" href="list.html">Skip the game: plain list of everything</a>
   <main id="stage" class="stage" aria-label="TsukiLand: a hilltop town with a themed area for each of Mark’s core projects, explored as Tsuki the French bulldog">
     <h1 class="visually-hidden">TsukiLand — Mark Linsey</h1>
-    <div id="loading" class="nogl">
-      <div class="loading-card">
-        <p role="status">Tsuki is on her way… <span id="progress" aria-hidden="true"></span></p>
-        <div class="loading-bar" aria-hidden="true"><div id="loading-fill" class="loading-fill"></div></div>
-        <p id="loading-stage" class="loading-stage" aria-hidden="true">Fetching the town…</p>
-        <a href="list.html">Skip to the plain list</a>
-      </div>
-    </div>
+    <div id="loading"><div class="cover-board">
+    <div class="cover-edge"></div>
+    <svg class="cover-endpaper" aria-hidden="true"><pattern id="cover-pattern" width="84" height="84" patternUnits="userSpaceOnUse" fill="#fd9"><use href="#cover-star" x="62" y="62"/><path d="M18 8a15 15 0 1 0 16 20A13 13 0 0 1 18 8z"/></pattern><rect width="100%" height="100%" fill="url(#cover-pattern)"/></svg>
+    <div class="cover-front"><div class="cover-art"><div aria-hidden="true">
+    <svg fill="#fd9"><defs>
+    <path id="cover-star" d="M0-17Q2-2 17 0 2 2 0 17-2 2-17 0-2-2 0-17"/>
+    <path id="cover-spark" d="M0-9Q1-1 9 0 1 1 0 9-1 1-9 0-1-1 0-9"/>
+    <linearGradient id="cover-gold" x2=".6" y2="1"><stop stop-color="#fff6d8"/><stop offset="1" stop-color="#f3ac40"/></linearGradient>
+    <linearGradient id="cover-coat" x2=".4" y2="1"><stop stop-color="#bbc"/><stop offset="1" stop-color="#889"/></linearGradient>
+    <linearGradient id="cover-hills" x2="0" y2=".5"><stop stop-color="#2f777b"/><stop offset="1" stop-color="#0e343c"/></linearGradient>
+    <path id="cover-title-line" d="M84 124Q320 58 556 124"/><path id="cover-byline" d="M70 195Q320 145 570 195"/>
+    <radialGradient id="cover-glow"><stop stop-color="#fb49"/><stop offset="1" stop-color="#fb40"/></radialGradient>
+    </defs>
+    <rect x="8%" width="1" height="20%"/><rect x="17%" width="1" height="11%"/><rect x="93%" width="1" height="19%"/>
+    <g class="cover-twinkle"><use href="#cover-spark" x="77%" y="15%"/><use href="#cover-spark" x="26%" y="44%"/></g><use href="#cover-star" x="8%" y="20%"/><use href="#cover-star" x="17%" y="11%"/><use href="#cover-star" x="93%" y="19%"/><use href="#cover-spark" x="17%" y="38%"/><use href="#cover-spark" x="81%" y="52%"/></svg>
+    <div class="cover-moon">
+    <svg class="cover-nap" viewBox="0 0 400 400" fill="url(#cover-coat)"><g class="cover-paper"><use href="#cover-back"/><path id="cover-back" d="M96 262C98 190 150 146 226 146S356 178 358 236L300 320H130z"/></g><path fill="none" stroke="#d44" stroke-width="15" d="M222 142Q282 200 246 284"/><g class="cover-paper"><use href="#cover-haunch"/><path id="cover-haunch" d="M246 300C232 240 262 192 306 194S362 240 344 276z"/></g></svg>
+    <svg viewBox="0 0 400 400"><path fill="#fd9" d="M126-400h1V40h-1z"/><g class="cover-paper" fill="url(#cover-gold)"><use href="#cover-crescent"/><path id="cover-crescent" d="M127 36A180 180 0 1 0 380 194A150 150 0 0 1 127 36z"/></g>
+    <g transform="translate(168 208)rotate(-7)" fill="url(#cover-coat)" stroke-linecap="round">
+    <g class="cover-paper"><use href="#cover-paws"/><path id="cover-paws" d="M-66 40C-72 66-58 78-42 76S-18 64-22 40zM10 44C6 72 18 82 36 80S60 64 54 38z"/></g>
+    <g class="cover-paper"><use href="#cover-ears"/><path id="cover-ears" d="M-70-8C-88-52-84-104-60-106S-12-74-6-44zM70-8C88-52 84-104 60-106S12-74 6-44z"/></g>
+    <path fill="#e0a19c" d="M-62-30C-74-58-72-90-60-92S-30-70-26-50zM62-30C74-58 72-90 60-92S30-70 26-50z"/>
+    <g class="cover-paper"><use href="#cover-face"/><path id="cover-face" d="M0-56C36-58 66-42 70-8C82 16 74 52 36 56Q0 62-36 56C-74 52-82 16-70-8C-66-42-36-58 0-56z"/></g>
+    <g class="cover-paper"><use href="#cover-muzzle"/><path id="cover-muzzle" d="M0-8C26-16 54 0 55 26S24 58 0 44C-24 58-56 52-55 26S-26-16 0-8z"/></g>
+    <path fill="#223" d="M0-6C14-10 22-4 20 4S8 14 0 14-18 12-20 4-14-10 0-6z"/>
+    <path fill="none" stroke="#223" stroke-width="4" d="M0 14V28M-26 34Q-10 42 0 28 10 42 26 34"/>
+    <path class="cover-asleep" fill="none" stroke="#223" stroke-width="4" d="M-56-8Q-43 4-31-8M56-8Q43 4 31-8"/>
+    <g class="cover-awake"><circle fill="#223" cx="-43" cy="-8" r="11"/><circle fill="#223" cx="43" cy="-8" r="11"/><circle fill="#fff" cx="-39" cy="-12" r="3.5"/><circle fill="#fff" cx="47" cy="-12" r="3.5"/></g>
+    <path fill="none" stroke="#556" stroke-width="2.5" d="M-14-22Q0-16 14-22M-9-33Q0-28 9-33M-50 74v-9M-38 75v-9M28 80v-9M41 78v-9"/></g></svg></div>
+    <svg class="cover-town" viewBox="0 0 1600 300" preserveAspectRatio="xMidYMax slice"><defs>
+    <circle id="cover-halo" cy="-50" r="95" fill="url(#cover-glow)"/>
+    <path id="cover-awning" fill="currentColor" d="M-40-54h80l6 18q-7 14-15 0-8 14-15 0-8 14-16 0-8 14-16 0-8 14-15 0-8 14-15 0z"/>
+    <g id="cover-gable"><path class="cover-wall" d="M-46 60V-82L2-134 46-82V60z"/><path fill="currentColor" d="M-58-76L1-146 59-74 50-65 1-121-49-65z"/><use href="#cover-awning"/><g class="cover-lit"><use href="#cover-halo"/><path d="M-9-84a10 10 0 1 1 20 0v10H-9zM-34-26H4V-4H-34zM14-26H34V6H14z"/></g></g>
+    <g id="cover-flats"><path class="cover-wall" d="M-40 60L-43-149 38-151 40 60z"/><path fill="currentColor" d="M-53-144L-33-186 31-181 48-146z"/><use href="#cover-awning"/><g class="cover-lit"><use href="#cover-halo"/><path d="M-26-134h18v24h-18zM8-134h18v24H8zM-26-96h18v24h-18zM8-96h18v24H8zM-30-26H6V-4h-36zM14-26h16V6H14z"/></g></g>
+    <g id="cover-shop"><path class="cover-wall" d="M-56 60V-76H24v-46h16v46h16V60z"/><path fill="currentColor" d="M-67-68Q-58-104-36-108H38Q58-102 67-68z"/><use href="#cover-awning"/><g class="cover-lit"><use href="#cover-halo"/><path d="M-42-26H4V-4h-46zM16-26h22V6H16zM-9-96H11v18H-9z"/></g></g></defs>
+    <g stroke="#4a8e8e" fill="url(#cover-hills)"><path d="M0 110Q260-20 620 86T1190 60 1600 40V500H0z"/><path d="M0 150Q330 80 760 180T1600 100V500H0z"/></g>
+    <g fill="#345" color="#833c44"><use href="#cover-gable" x="290" y="216" style="--i:3"/><use href="#cover-gable" x="735" y="230" style="--i:0"/><use href="#cover-gable" x="1068" y="226" style="--i:6"/><use href="#cover-gable" x="1400" y="208" style="--i:7"/></g>
+    <g fill="#335" color="#266"><use href="#cover-flats" x="380" y="226" style="--i:5"/><use href="#cover-flats" x="640" y="234" style="--i:8"/><use href="#cover-flats" x="1156" y="226" style="--i:10"/></g>
+    <g fill="#234f54" color="#7f6035"><use href="#cover-shop" x="180" y="212" style="--i:9"/><use href="#cover-shop" x="524" y="232" style="--i:2"/><use href="#cover-shop" x="840" y="236" style="--i:11"/><use href="#cover-shop" x="964" y="232" style="--i:4"/><use href="#cover-shop" x="1286" y="218" style="--i:1"/></g>
+    <path fill="#0a2a2e" d="M70 40l-53 96h22l-46 86H58v99H82v-99h65l-46-86h22zM1530 40l-53 96h22l-46 86h65v99h24v-99h65l-46-86h22z"/></svg>
+    <svg class="cover-name" viewBox="0 0 640 210">
+    <g class="cover-paper" fill="#6fb0aa"><use href="#cover-clouds"/><path id="cover-clouds" d="M-60 76H130a26 26 0 0 0-10-50 40 40 0 0 0-68-28A36 36 0 0 0-18 30 24 24 0 0 0-60 76zM510 66H700a26 26 0 0 0-10-50 40 40 0 0 0-68-28A36 36 0 0 0 552 20 24 24 0 0 0 510 66z"/></g>
+    <g class="cover-paper" fill="#d9b068"><use href="#cover-tails"/><path id="cover-tails" d="M70 84L8 100 32 130 12 166 120 148V84zM570 84L632 100 608 130 628 166 520 148V84z"/></g>
+    <g class="cover-paper" fill="#eb5"><use href="#cover-ribbon"/><path id="cover-ribbon" d="M84 158Q320 110 556 158L550 205Q320 157 90 205z"/></g>
+    <g class="cover-paper" fill="#fff1c9"><use href="#cover-banner"/><path id="cover-banner" d="M50 52Q320-20 590 52L582 146Q320 76 58 146z"/></g>
+    <g fill="#143" font-weight="600" font-family="Spectral,Georgia,serif" text-anchor="middle"><g class="cover-paper" font-size="88"><use href="#cover-title" style="stroke-width:4"/><text id="cover-title" dx="0 -12" rotate="-4 3 -2 2 -3 2 -2 3 -3"><textPath href="#cover-title-line" startOffset="50%">TsukiLand</textPath></text></g>
+    <text font-size="27"><textPath href="#cover-byline" startOffset="50%">Mark Linsey’s little town on the web</textPath></text></g></svg></div>
+    <div class="cover-foot"><p><span role="status" class="visually-hidden">Tsuki is on her way…</span> <span aria-hidden="true"><span id="loading-stage">Fetching the town…</span> <b id="progress"></b></span></p><a href="list.html">Skip to the plain list</a></div>
+    <svg class="cover-frame" aria-hidden="true" fill="#174039" stroke="#eb5" stroke-width="2"><circle r="5vmin"/><circle cx="100%" r="5vmin"/><circle cy="100%" r="5vmin"/><circle cx="100%" cy="100%" r="5vmin"/></svg></div><div class="cover-shine"></div></div>
+    </div></div>
     <noscript><p class="nogl">Exploring TsukiLand takes JavaScript. <a href="list.html">Skip to the plain list</a></p></noscript>
     <canvas id="scene" aria-hidden="true"></canvas>
     <nav class="hud" aria-label="Site">
@@ -718,6 +797,7 @@
   <script src="js/tsuki-highlands.js"></script>
   <script src="js/tsuki-rocks.js"></script>
   <script src="js/tsuki-sound.js"></script>
+  <script src="js/tsuki-popup.js"></script>
   <script src="js/tsuki.js"></script>
 </body>
 </html>
