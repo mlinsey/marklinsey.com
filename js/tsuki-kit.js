@@ -934,7 +934,8 @@ window.Kit = (() => {
   function plaque(g, mark, w, x, y, z, ry = 0, frame = '#ffd15c') {
     const h = w * 0.75;
     const p = still(G(g, x, y, z, ry));
-    const picture = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: pixelTexture(painting(mark)) }));
+    // The alpha test cuts nothing. It gives the picture the shader of the lit windows and the clock.
+    const picture = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: pixelTexture(painting(mark)), alphaTest: 0.5 }));
     picture.position.z = 0.09;
     p.add(picture);
     const t = w * 0.085;
