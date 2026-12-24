@@ -65,16 +65,19 @@ Promise.resolve().then(async () => {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = isMobile ? T.PCFShadowMap : T.PCFSoftShadowMap;
   renderer.debug.checkShaderErrors = false;
-  if (!T.ShaderChunk.tonemapping_pars_fragment.includes('ACESFilmicToneMapping( lin )')) {
-    T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace(
-      'vec3 CustomToneMapping( vec3 color ) { return color; }',
-      `vec3 CustomToneMapping( vec3 color ) {
-        vec3 lin = pow( max( color, vec3( 0.0 ) ), vec3( 2.0 ) );
-        vec3 mapped = ACESFilmicToneMapping( lin );
-        return pow( saturate( mapped ), vec3( 0.5 ) );
-      }`,
-    );
-  }
+  // three's ACESFilmicToneMapping on squared colours. Its matrices are written out, because every
+  // shader has this code and Metal compiles matrices slowly.
+  T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace(
+    'vec3 CustomToneMapping( vec3 color ) { return color; }',
+    `vec3 CustomToneMapping( vec3 color ) {
+      color = pow( max( color, vec3( 0.0 ) ), vec3( 2.0 ) ) * ( toneMappingExposure / 0.6 );
+      color = RRTAndODTFit( color.r * vec3( 0.59719, 0.07600, 0.02840 ) +
+        color.g * vec3( 0.35458, 0.90834, 0.13383 ) + color.b * vec3( 0.04823, 0.01566, 0.83777 ) );
+      color = color.r * vec3( 1.60475, -0.10208, -0.00327 ) +
+        color.g * vec3( -0.53108, 1.10813, -0.07276 ) + color.b * vec3( -0.07367, -0.00605, 1.07602 );
+      return pow( saturate( color ), vec3( 0.5 ) );
+    }`,
+  );
   renderer.toneMapping = T.CustomToneMapping;
   renderer.toneMappingExposure = 1.02;
 
