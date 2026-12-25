@@ -459,15 +459,22 @@ Promise.resolve().then(async () => {
   // meanwhile. So draw one thing with each behind the cover, a few at a time, even if it is hidden like the
   // stars or stands out of view across town.
   function drawPrograms(count) {
-    const {children} = scene, next = begun.slice(drawn, Math.min(linked, drawn + count));
+    const {children, onBeforeRender} = scene, next = begun.slice(drawn, Math.min(linked, drawn + count));
     const nodes = next.flatMap(({jobs}) => jobs.flatMap(({node}) => node || []));
-    const before = nodes.map(({visible, frustumCulled}) => ({visible, frustumCulled}));
+    const before = nodes.map(({visible, frustumCulled, count}) => ({visible, frustumCulled, ...count >= 0 && {count}}));
     drawn += next.length;
     scene.children = [hemi, sun, ...nodes];
-    for (const node of nodes) Object.assign(node, {visible: true, frustumCulled: false});
+    for (const node of nodes) node.frustumCulled = false;
+    scene.onBeforeRender = (...args) => {
+      onBeforeRender(...args); // This hides the batches that are out of view.
+      for (const node of nodes) {
+        node.visible = true;
+        if (node.isInstancedMesh) node.count ||= 1;
+      }
+    };
     try { if (nodes.length) renderer.render(scene, camera); }
     finally {
-      scene.children = children;
+      Object.assign(scene, {children, onBeforeRender});
       nodes.forEach((node, i) => Object.assign(node, before[i]));
     }
     return drawn < begun.length || queue.length;
@@ -1380,7 +1387,7 @@ Promise.resolve().then(async () => {
     block(1.35, -2.3, 2, true);
     // Where a builder leaves one side open the exhibit
     // registers its own footprint farther forward.
-    if (!['lens', 'lanternos', 'bench', 'ebb', 'launchmas', 'likeso'].includes(mark.id)) block(-2.5, 1.7, 0.9);
+    if (!['lens', 'lanternos', 'bench', 'ebb', 'launchmas', 'likeso', 'tsukiland', 'beanmap'].includes(mark.id)) block(-2.5, 1.7, 0.9);
     if (!['ownthread', 'mockfinch'].includes(mark.id)) block(2.5, 1.7, 0.9);
     mark.exhibit = Object.hasOwn(window.TsukiExhibits, mark.id)
       ? window.TsukiExhibits[mark.id](g, block) : {tick() {}};

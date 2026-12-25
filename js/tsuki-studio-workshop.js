@@ -42,7 +42,8 @@
         c.strokeStyle = fg; c.lineWidth = 3; c.strokeRect(5,5,246,height-10);
         c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle';
         c.font = 'bold ' + Math.round(height*.62) + 'px Georgia, serif';
-        c.fillText(words,128,height*.52,230);
+        if (K.glyphs[words]) K.glyph(c, words, 128, height / 2, fg, height * .62);
+        else c.fillText(words,128,height*.52,230);
       }));
     }
     return K.PL(g, labels.get(key), w, h, x, y, z);

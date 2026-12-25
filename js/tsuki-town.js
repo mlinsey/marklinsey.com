@@ -214,6 +214,11 @@ window.Town = (() => {
     return geo;
   };
 
+  // Every shop stands on two round colliders. These cover the corners and the back wall they miss.
+  const square = (reserve, half, rear, front = 0) => {
+    for (const s of [-1, 1]) for (const z of [rear + .6, front - .6]) reserve(s * (half - .6), z, .6);
+    reserve(0, rear + .6, .6);
+  };
 
   const BUILD = {
     // The Gazette: the town paper.
@@ -436,7 +441,7 @@ window.Town = (() => {
       lamp(g, 3.0, 2.9, 2.2);
       if (blockScenery) blockScenery(3.0, 2.9, 0.28);
       bush(g, -2.9, 0.5, 0.5);
-      K.batchScenery(g, K.vertexPaint, false);
+      K.batchScenery(g, undefined, false);
       return 6.6;
     },
 
@@ -552,12 +557,13 @@ window.Town = (() => {
         blockScenery(-1.6, 2.8, 0.45);
         blockScenery(2.3, 2.7, 0.30);
       }
-      K.batchScenery(g, K.vertexPaint, false);
+      K.batchScenery(g, undefined, false);
       return 7.2;
     },
 
     // ownthread: a sewing machine big enough to be the tailor's shop.
     ownthread(lot, mark, blockScenery) {
+      square(blockScenery, 2.88, -4.5, .25);
       const BED = 2.84, MID = -1.75, FACE = .9, NEEDLE = -1.5;
       const emerald = '#13694f', gold = '#f2b844', oak = '#8d4f2e', honey = '#d99a55', birch = '#f3d19a', cream = '#fff0d2', coral = '#e2604a', steel = '#dfe7ea';
       // The oak case is the shop. The machine stands on it and lands a moment later when the town pops up.
@@ -743,12 +749,13 @@ window.Town = (() => {
         C(g, c, .3, .3, .05, x, .03, z, 20);
         for (const [u, v] of [[-.08, -.08], [.08, -.08], [-.08, .08], [.08, .08]]) C(g, oak, .035, .035, .02, x + u, .055, z + v, 8);
       });
-      for (const part of [g, top]) K.batchScenery(part, K.vertexPaint, false);
+      for (const part of [g, top]) K.batchScenery(part, undefined, false);
       return 7.2;
     },
 
     // Espresso Map: a stovetop moka pot, big enough to sit down in.
-    beanmap(lot, mark) {
+    beanmap(lot, mark, reserve) {
+      reserve(0, -4.15, .7);
       const g = G(lot);
       const copper = ['#df8248', '#d5763d', '#e58c52', '#cf7039'], shine = '#ffbd8a', deep = '#a4502b', brass = '#f4ae46', bakelite = '#4a3439', cream = '#fff0cf', teal = '#1f7a70', red = '#d9402f';
       // The pot has eight sides about MID. Side 0 faces the street, and they count round to the right.
@@ -851,7 +858,7 @@ window.Town = (() => {
 
       // The spout sweeps out over the lane side, brimful of coffee.
       const beak = still(G(g, 0, 0, MID, 6 * TURN)), hull = [], LIP = 5.12;
-      const lip = t => { const y = 3.6 + t * (LIP - 3.6); return [.1 + .68 * t ** .8, y + .28 * t ** 3 * 0, 1.5 + (y - 3.3) * .457, 1.3 * t ** 1.5]; };
+      const lip = t => { const y = 3.6 + t * (LIP - 3.6); return [.1 + .68 * t ** .8, y, 1.5 + (y - 3.3) * .457, 1.3 * t ** 1.5]; };
       for (let k = 0; k < 6; k++) for (const s of [-1, 1]) {
         const [w0, y0, r0, e0] = lip(k / 6), [w1, y1, r1, e1] = lip((k + 1) / 6);
         const quad = [[0, y0, r0 + e0], [s * w0, y0, r0], [s * w1, y1, r1], [0, y1 + (k === 5 ? .22 : 0), r1 + e1]];
@@ -934,12 +941,13 @@ window.Town = (() => {
         rect(c, '#a66242', 10, 58, 44, 5);
       }), 0.68, 0.9, 0, 0.54, 0.14), -0.18);
       planter(G(g, 1.94, 0, -0.36, Math.PI / 4), 0, 0, 1.5);
-      K.batchScenery(g, K.vertexPaint);
+      K.batchScenery(g);
       return 7.3;
     },
 
     // TsukiLand: a cottage under a giant storybook, laid face down with Tsuki's ears through the cover.
-    tsukiland(lot, mark) {
+    tsukiland(lot, mark, reserve) {
+      square(reserve, 2.78, -4.6);
       const g = G(lot);
       const cloth = '#123f33', panel = '#1b5a47', gold = '#eab54a', brass = '#c98f35', red = '#cf3643', oak = '#8a5836', plaster = '#eebf8a';
       // The covers rise from the eaves at the front and back to the spine over the middle.
@@ -1128,12 +1136,13 @@ window.Town = (() => {
         B(book, gold, .09, .285, .1, -w / 2 + .01, .135, d * .28); B(book, gold, .09, .285, .1, -w / 2 + .01, .135, -d * .28);
       });
       K.batchScenery(pile);
-      K.batchScenery(g, K.vertexPaint, false);
+      K.batchScenery(g, undefined, false);
       return 7.2;
     },
 
     // Ebb: a boathouse roofed with an upturned boat.
-    ebb(g, mark) {
+    ebb(g, mark, reserve) {
+      square(reserve, 2.3, -4.7, -.4);
       const house = G(g), white = '#fff3d8', oak = '#a9653a', tar = '#6f412b', brass = '#e6ae4c', rope = '#ecd5a0', coral = '#de5c40';
       const teals = ['#3aa79d', '#329890', '#45b3a6', '#37a098'], decks = ['#cf8a4c', '#c27d43', '#d99654'], stones = ['#cdbd9c', '#bdab8a', '#d9c9a8'];
       const V = (...p) => new T.Vector3(...p), { lerp } = T.MathUtils, sides = [-1, 1];
@@ -1253,7 +1262,7 @@ window.Town = (() => {
       plaque(house, mark, 1.0, 0, 2.62, FRONT + .14);
 
       // Pilings hold up the gunwale, lashed with rope and crusted with barnacles.
-      for (const s of sides) for (const [u, tall] of [[.12, 0], [.43, 0], [.7, 0]]) {
+      for (const s of sides) for (const u of [.12, .43, .7]) {
         const top = on(s, u, 0, -.1), h = top.y - .02;
         C(house, oak, .16, .2, h, top.x, h / 2, top.z, 10);
         for (let i = 0; i < 3; i++) C(house, rope, .22, .22, .09, top.x, h - .5 + i * .1, top.z, 10);
@@ -1288,7 +1297,7 @@ window.Town = (() => {
         }
       }), 1.34, 1.34, 0, 1.02, .02);
       B(boat, coral, .44, .19, .04, .2, 1.85, 0);
-      for (const part of [dock, buoy, house]) K.batchScenery(part, K.vertexPaint);
+      for (const part of [dock, buoy, house]) K.batchScenery(part);
       anim(t => {
         buoy.rotation.z = .11 * Math.sin(t * 1.3); buoy.rotation.x = .05 * Math.sin(t * .9);
         boat.position.y = .55 + .043 * Math.sin(t * 1.8); boat.rotation.z = .11 * Math.sin(t * 1.8);
@@ -1297,10 +1306,11 @@ window.Town = (() => {
     },
 
     // Launchmas. A snowed-in town house that is an advent calendar, with a little door for each launch.
-    launchmas(g, mark) {
+    launchmas(g, mark, reserve) {
+      square(reserve, 2.75, -4.45);
       const lodge = G(g), berry = '#ae3634', fir = '#1c6252', holly = '#2f7d4c', cream = '#fff3d9', snow = '#fffaf0';
       const launches = ['bench', 'lantern-reader', 'ebb', 'lantern-podcasts', 'crossboard', 'beanmap',
-        'lens', 'commander', 'mockfinch', 'likeso', 'podchat', 'lanternos'];
+        'lens', 'commander', 'mockfinch', 'likeso', null, 'lanternos'];
       const launched = launches.map(id => window.SITE.landmarks.find(landmark => landmark.id === id));
       const upcoming = launched.indexOf(undefined);
       const W = 2.4, DEEP = 4.2, sides = [-1, 1];
@@ -1381,7 +1391,7 @@ window.Town = (() => {
       for (let i = 0; i < 6; i++) add(lodge, pip, mat(berry), Math.cos(i * 1.047) * .32, 1.4 + Math.sin(i * 1.047) * .32, .38).scale.setScalar(.055);
       for (const s of sides) tilt(B(lodge, GOLD, .22, .13, .06, s * .11, 1.07, .4), 0, 0, s * .45);
 
-      // Pictures, numbers and the attic light share one sheet of paint, four cells across.
+      // Pictures and numbers share one sheet of paint, four cells across. The last cell is the light behind a door.
       const sheet = art(768, 640, c => {
         const warm = (x, y) => {
           const light = c.createRadialGradient(x, y, 20, x, y, 120);
@@ -1389,23 +1399,18 @@ window.Town = (() => {
           light.addColorStop(1, '#f3a93f');
           c.fillStyle = light;
         };
-        const star = (x, y, r) => {
-          c.beginPath();
-          for (let i = 0; i < 10; i++) c.lineTo(x + Math.sin(i * Math.PI / 5) * r * (i % 2 ? .45 : 1), y - Math.cos(i * Math.PI / 5) * r * (i % 2 ? .45 : 1));
-          c.fill();
-        };
         c.textAlign = 'center';
         c.textBaseline = 'middle';
         c.lineJoin = 'round';
-        for (let i = 0; i < 14; i++) {
+        for (let i = 0; i < 13; i++) {
           const x = i % 4 * 192 + 96, y = Math.floor(i / 4) * 160 + 80;
           warm(x, y);
           if (i === 12) {
-            c.beginPath(); c.arc(x, y, 78, 0, 7); c.fill();
-            c.fillStyle = berry; star(x, y, 60);
-          } else if (i === 13) {
             c.fillRect(x - 96, y - 80, 192, 160);
-            c.fillStyle = '#fffdf2'; star(x, y, 52);
+            c.fillStyle = '#fffdf2';
+            c.beginPath();
+            for (let k = 0; k < 10; k++) c.lineTo(x + Math.sin(k * Math.PI / 5) * (k % 2 ? 23 : 52), y - Math.cos(k * Math.PI / 5) * (k % 2 ? 23 : 52));
+            c.fill();
           } else if (launched[i]) {
             c.fillRect(x - 96, y - 80, 192, 160);
             rect(c, '#7b4524', x - 83, y - 65, 166, 130);
@@ -1426,8 +1431,8 @@ window.Town = (() => {
         return plane;
       };
       const at = (x, y, z) => new T.Matrix4().makeTranslation(x, y, z);
-      const cards = [[cell(12, .86, .72), at(0, 6.36, .06)]];
-      R(lodge, cream, .36, .07, 0, 6.36, .07);
+      const cards = [];
+      plaque(lodge, mark, .74, 0, 6.3, .04, 0, GOLD);
 
       // Shuffled like a real calendar, so lit doors and shut ones alternate over the front.
       const w = .82, h = .68;
@@ -1449,7 +1454,7 @@ window.Town = (() => {
           cards.push([cell(i, w, h), at(x, y, .03)]);
         } else if (i === upcoming) {
           // The next launch cannot wait. Its door keeps creaking open.
-          cards.push([cell(13, w, h), at(x, y, .03)]);
+          cards.push([cell(12, w, h), at(x, y, .03)]);
           add(leaf, cell(i, w, h), sheet, w / 2, 0, .056).castShadow = false;
           anim(t => { leaf.rotation.y = -.07 - .6 * Math.max(0, Math.sin(t * .7)) ** 2; });
         } else {
@@ -1524,7 +1529,7 @@ window.Town = (() => {
         B(tree,GOLD,.64,.11,.64,x,.5,z);
         for (const s of [-1,1]) R(tree,GOLD,.1,.028,x+.096*s,.65,z);
       }
-      K.batchScenery(lodge, K.vertexPaint);
+      K.batchScenery(lodge);
       return 8.2;
     },
 
@@ -1581,6 +1586,7 @@ window.Town = (() => {
 
     // Crossboard: a pagoda hall between two giant chess pieces, with the other games along its ridge.
     crossboard(lot, mark, reserve) {
+      square(reserve, 2.9, -4.6, -1);
       const g = G(lot), sides = [-1, 1], turn = Math.PI * 2;
       const night = '#174a4d', jade = '#17695f', lacquer = '#b93d29', gilt = '#ffc359', ivory = '#ffeac6', oak = '#7b3426';
       const stones = ['#cdbd9c', '#bdab8a', '#d9c9a8'], shingles = ['#1f8071', '#1a7266', '#268a78', '#17665d', '#1d7a70'];
@@ -1721,12 +1727,12 @@ window.Town = (() => {
         for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) / 2 + (i < 4 ? .5 : 0));
         card.castShadow = false;
       };
-      faces(still(G(g, .62, ridge + .54, middle)), .9, .9, .16, .45, (c, i) => text(c, i ? 'と' : '歩', 0, 8, i ? '#b32a1d' : '#2b2030', 190));
+      faces(still(G(g, .62, ridge + .54, middle)), .9, .9, .16, .45, (c, i) => K.glyph(c, i ? 'と' : '歩', 0, 0, i ? '#b32a1d' : '#2b2030', 190));
       const general = G(g, -.62, ridge + 1.14, middle);
       C(general, '#eeb055', .56, .56, .28, 0, 0, 0, 24).rotation.x = Math.PI / 2;
       faces(general, 1, 1, .15, 0, (c, i) => {
         disc(c, i ? '#1d2c3a' : '#b32a1d', 0, 0, 122); disc(c, '#ffe9bf', 0, 0, 108);
-        text(c, i ? '將' : '帥', 0, 6, i ? '#1d2c3a' : '#b32a1d', 150);
+        K.glyph(c, i ? '將' : '帥', 0, 0, i ? '#1d2c3a' : '#b32a1d', 150);
       });
       anim((t) => { const k = t / 7; general.rotation.y = Math.PI * (Math.floor(k) + T.MathUtils.smoothstep(k % 1, .8, 1)); });
 
@@ -1743,7 +1749,6 @@ window.Town = (() => {
 
       // Paper lanterns hang from the four tips of the roof.
       for (const s of sides) {
-        reserve(s * 3.85, -2.28, 1.45, true);
         reserve(s * 4.86, .67, 1.42);
         bush(lot, s * 4.8, .05, 1.21, '#49795b');
         bush(lot, s * 5.66, .6, .76);
@@ -1760,7 +1765,7 @@ window.Town = (() => {
           lamp.add(halo);
         }
       }
-      K.batchScenery(g, K.vertexPaint);
+      K.batchScenery(g);
       g.updateWorldMatrix(true, true);
       const home = g.matrixWorld.clone().invert();
       K.join(g, lights.map(pane => [pane, home.clone().multiply(pane.matrixWorld)]), glow('#ffd27a'), false);
@@ -1902,7 +1907,8 @@ window.Town = (() => {
     },
 
     // Ownbench: a small, pompous courthouse held up by four sharpened pencils.
-    bench(g, mark) {
+    bench(g, mark, reserve) {
+      square(reserve, 2.8, -4.55);
       const stone = ['#dcbf8c', '#cfae78', '#c4a26c', '#d6b782'], trim = '#f0d9ab', navy = '#28566f', brass = '#e2992c', bronze = '#b8761f', red = '#b8321f', ink = '#2b3440';
       const copper = ['#3f8f7f', '#4c9f8d', '#388373'], clay = ['#c25235', '#ae442d', '#cc6240', '#b74c31'], walnut = '#6d3722', cherry = '#96492b', amber = glow('#ffcf6e');
       const sides = [-1, 1], FLOOR = .42, EAVES = 3.2, DOME = -2.45;
@@ -2061,7 +2067,7 @@ window.Town = (() => {
       plaque(top, mark, .74, 0, 2.12, DOME + 1.5);
       for (const flats of [panes, lamps, lights]) one(flats);
       window.TownModels.place(g, 'JudgesScales', 2.75, .04, 1.7, -.48).scale.setScalar(.86);
-      for (const part of [court, top]) K.batchScenery(part, K.vertexPaint);
+      for (const part of [court, top]) K.batchScenery(part);
       return 8.4;
     },
 

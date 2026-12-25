@@ -1244,7 +1244,7 @@ def check_town(browser, width, height, density, motion):
         }
         if (!__play.marks.every(m => m.group.getObjectByName('YardPennon'))) throw Error('Yard standards');
         // Tsuki can cross the empty paving where the old left-hand props stood.
-        for (const id of ['ebb', 'launchmas']) {
+        for (const id of ['ebb', 'launchmas', 'tsukiland', 'beanmap']) {
             const {group} = __play.marks.find(m => m.id === id);
             const p = group.localToWorld(new THREE.Vector3(-2.5, 0, 1.1));
             if (__play.solids.some(s => Math.hypot(s.x-p.x, s.z-p.z) < s.r + .4))
@@ -1602,6 +1602,40 @@ def check_courtyards(browser):
         page.evaluate("location.hash = 'crossboard'")
         page.wait_for_function("__play.active?.id === 'crossboard' && parcel.visible")
     assert not errors, errors
+
+
+def check_behind_shops(browser):
+    """Step out from the back wall of every shop. The camera is inside it, and must still see Tsuki."""
+    page = browser.new_page(viewport={"width": 480, "height": 300}, reduced_motion="reduce")
+    page.goto((ROOT / "index.html").as_uri() + "#ownthread")
+    page.wait_for_function("window.__play")
+    seen = page.evaluate("""async () => {
+        const {marks, solids, player, cam, actor: {hero}, height} = __play, seen = {};
+        const gl = document.querySelector('#scene').getContext('webgl2');
+        const shot = async frames => {
+            while (frames--) await new Promise(requestAnimationFrame);
+            const pixels = new Uint8Array(4 * gl.drawingBufferWidth * gl.drawingBufferHeight);
+            gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+            return pixels;
+        };
+        for (const {id, x, z, nx, nz} of marks) {
+            let back = 3;
+            const at = () => [x - back * nx, z - back * nz];
+            while (solids.some(s => Math.hypot(s.x - at()[0], s.z - at()[1]) < s.r + .4)) back += .05;
+            [player.x, player.z] = at();
+            player.y = height(player.x, player.z);
+            player.heading = cam.yaw = Math.atan2(-nx, nz);
+            cam.hold = 99;
+            const there = await shot(5);
+            hero.visible = false;
+            const gone = await shot(2);
+            hero.visible = true;
+            seen[id] = 0;
+            for (let i = 0; i < there.length; i += 4) if (Math.abs(there[i] - gone[i]) + Math.abs(there[i + 1] - gone[i + 1]) > 24) seen[id]++;
+        }
+        return seen;
+    }""")
+    assert len(seen) == 9 and min(seen.values()) > 900, seen
 
 
 def check_curled_nap(page, on_laundry):
@@ -2936,6 +2970,8 @@ if __name__ == "__main__":
                 check_podcast_listening(browser, motion)
         with launch() as browser:
             check_courtyards(browser)
+        with launch() as browser:
+            check_behind_shops(browser)
         for motion in ("no-preference", "reduce"):
             with launch() as browser:
                 check_cameos(browser, motion)
