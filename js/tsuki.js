@@ -413,7 +413,7 @@ Promise.resolve().then(async () => {
       const {material: paint = [], castShadow, geometry, isSkinnedMesh, layers} = node;
       const isInstancedMesh = node.isInstancedMesh || copies.has(node), painted = layers.test(camera.layers);
       const instanceColor = node.instanceColor || early && isInstancedMesh && K.tinted(paint) || null;
-      const add = (look, make, fog, draws) => {
+      const add = (look, make, fog) => {
         const key = [look, isInstancedMesh, !!instanceColor, isSkinnedMesh, geometry.morphAttributes.position?.length].join();
         if (!jobs.has(key)) {
           // A stand-in, because giving the real object a child would slow three's later reads of it.
@@ -421,12 +421,12 @@ Promise.resolve().then(async () => {
           jobs.set(key, job);
           queue.push(job);
         }
-        if (draws && !early) jobs.get(key).node ??= node;
+        if (!early) jobs.get(key).node ??= node;
       };
       for (const material of [paint].flat()) {
         const {map, alphaTest} = material, side = [T.BackSide, T.FrontSide, T.DoubleSide][material.side];
-        if (castShadow && !early) add([!!map, alphaTest > 0, side], () => Object.assign(new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking}), {map, alphaTest, side}), null, !painted);
-        if (painted) add(material.uuid, () => material, scene.fog, true);
+        if (castShadow && !early) add([!!map, alphaTest > 0, side], () => Object.assign(new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking}), {map, alphaTest, side}), null);
+        if (painted) add(material.uuid, () => material, scene.fog);
       }
     });
   }
@@ -456,17 +456,19 @@ Promise.resolve().then(async () => {
     linkPrograms();
   }
   // The driver only finishes a program when something is drawn with it, and holds up everything else
-  // meanwhile. So draw one thing with each behind the cover, a few at a time, hidden ones like the stars too.
+  // meanwhile. So draw one thing with each behind the cover, a few at a time, even if it is hidden like the
+  // stars or stands out of view across town.
   function drawPrograms(count) {
     const {children} = scene, next = begun.slice(drawn, Math.min(linked, drawn + count));
-    const nodes = next.flatMap(({jobs}) => jobs.flatMap(({node}) => node || [])), hidden = nodes.filter(node => !node.visible);
+    const nodes = next.flatMap(({jobs}) => jobs.flatMap(({node}) => node || []));
+    const before = nodes.map(({visible, frustumCulled}) => ({visible, frustumCulled}));
     drawn += next.length;
     scene.children = [hemi, sun, ...nodes];
-    for (const node of hidden) node.visible = true;
+    for (const node of nodes) Object.assign(node, {visible: true, frustumCulled: false});
     try { if (nodes.length) renderer.render(scene, camera); }
     finally {
       scene.children = children;
-      for (const node of hidden) node.visible = false;
+      nodes.forEach((node, i) => Object.assign(node, before[i]));
     }
     return drawn < begun.length || queue.length;
   }
