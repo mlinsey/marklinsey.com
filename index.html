@@ -40,7 +40,7 @@
             received += e.loaded - entry.loaded;
             entry.loaded = e.loaded;
             if (entry.onprogress) entry.onprogress(entry.loaded);
-            // Light the first shops on the cover until js/tsuki-models.js takes over.
+            // Light the first shops on the cover until js/tsuki-models.js takes over, at the same pace.
             else document.querySelector('#loading')?.style.setProperty('--p', Math.min(.32, received / 14.5e6));
           };
           xhr.onload = () => {

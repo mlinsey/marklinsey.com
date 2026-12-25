@@ -333,6 +333,7 @@ window.Kit = (() => {
       shader.uniforms.uRim = { value: rim };
       shader.uniforms.uCloudShadow = { value: cloudShadow };
       shader.uniforms.uFogScale = { value: fogScale };
+      shader.uniforms.uFogLift = { value: plain ? 0 : .35 };
       // Ungraded paint: the same shader with nothing to add.
       if (plain) {
         shader.uniforms.uShadowTint = shader.uniforms.uSunTint = { value: new T.Color('#ffffff') };
@@ -373,7 +374,7 @@ window.Kit = (() => {
         uniform float uDusk;
         uniform float uRim;
         uniform float uCloudShadow;
-        uniform float uFogScale;
+        uniform float uFogScale, uFogLift;
         ${aoCfg ? 'uniform float uGroundAOHeight;\nuniform float uGroundAOStrength;\nvarying float vGroundH;\n' : ''}
         varying vec3 vWorldPos;
       ` + shader.fragmentShader
@@ -404,7 +405,7 @@ window.Kit = (() => {
         .replace('#include <fog_fragment>', `
           #ifdef USE_FOG
             float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
-            float elevFade = 1.0 - smoothstep(1.5, 22.0, vWorldPos.y) * 0.35;
+            float elevFade = 1.0 - smoothstep(1.5, 22.0, vWorldPos.y) * uFogLift;
             vec3 viewRay = normalize(vWorldPos - cameraPosition);
             float sunAlign = pow(max(0.0, dot(viewRay, uSunDir)), 3.0);
             vec3 horizonHaze = mix(fogColor, uHazeTint, 0.22 + 0.28 * sunAlign);

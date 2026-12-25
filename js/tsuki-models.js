@@ -9,7 +9,7 @@ window.TownModels = (() => {
   let stageLabel = 'Fetching the town…';
   let bestPct = 0;
   // The server gzips the models, so their size is unknown until they are here.
-  const MODEL_BYTES = 4.65e6;
+  const MODEL_BYTES = 4.65e6; // index.html divides by this too, over .32
   // Downloads fill the first 32%, reading the models 6%, building the town 20% and drawing it the rest.
   function renderProgress() {
     const node = document.querySelector('#progress');

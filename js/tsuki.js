@@ -417,11 +417,11 @@ Promise.resolve().then(async () => {
         const key = [look, isInstancedMesh, !!instanceColor, isSkinnedMesh, geometry.morphAttributes.position?.length].join();
         if (!jobs.has(key)) {
           // A stand-in, because giving the real object a child would slow three's later reads of it.
-          const job = {fog, nodes: [], mesh: {material: make(), geometry, isInstancedMesh, instanceColor, isSkinnedMesh}};
+          const job = {fog, mesh: {material: make(), geometry, isInstancedMesh, instanceColor, isSkinnedMesh}};
           jobs.set(key, job);
           queue.push(job);
         }
-        if (draws && !early) jobs.get(key).nodes.push(node);
+        if (draws && !early) jobs.get(key).node ??= node;
       };
       for (const material of [paint].flat()) {
         const {map, alphaTest} = material, side = [T.BackSide, T.FrontSide, T.DoubleSide][material.side];
@@ -456,15 +456,18 @@ Promise.resolve().then(async () => {
     linkPrograms();
   }
   // The driver only finishes a program when something is drawn with it, and holds up everything else
-  // meanwhile. So draw the town behind the cover a few programs at a time.
-  const shown = node => !node || node.visible && shown(node.parent);
+  // meanwhile. So draw one thing with each behind the cover, a few at a time, hidden ones like the stars too.
   function drawPrograms(count) {
     const {children} = scene, next = begun.slice(drawn, Math.min(linked, drawn + count));
-    const nodes = next.flatMap(({jobs}) => jobs.flatMap(job => job.nodes)).filter(shown);
+    const nodes = next.flatMap(({jobs}) => jobs.flatMap(({node}) => node || [])), hidden = nodes.filter(node => !node.visible);
     drawn += next.length;
     scene.children = [hemi, sun, ...nodes];
+    for (const node of hidden) node.visible = true;
     try { if (nodes.length) renderer.render(scene, camera); }
-    finally { scene.children = children; }
+    finally {
+      scene.children = children;
+      for (const node of hidden) node.visible = false;
+    }
     return drawn < begun.length || queue.length;
   }
   // Only the street scenery can stand between a visitor and a sign.
@@ -4764,8 +4767,7 @@ Promise.resolve().then(async () => {
   // #<project id> starts in front of that building. When a specific ?preview=<id>
   // is requested without a hash, start in front of the first matching previewed area.
   const previewStart = previewList.map(id => marks.find(mark => mark.id.toLowerCase() === id)).find(Boolean) || null;
-  // A rehearsal puts her in the finished town without showing any words, because the cover is still closed.
-  function route(initial = false, rehearsal = false) {
+  function route(initial = false) {
     const hash = location.hash.toLowerCase();
     const from = marks.find((mark) => '#' + mark.id.toLowerCase() === hash) || (initial && !location.hash ? previewStart : null);
     const mill = hash === '#mill-bridge';
@@ -4812,7 +4814,7 @@ Promise.resolve().then(async () => {
     findUntil = 0;
     find.hidden = true;
     routing = true;
-    if (!rehearsal) setActive(from || null, true);
+    setActive(from || null, true);
     routing = false;
     hideThought();
     if (greeting) {
@@ -4826,7 +4828,7 @@ Promise.resolve().then(async () => {
       throwTime = 1;
       ball.scale.setScalar(1);
       ball.position.set(3.65, height(3.65, benchEnd) + ballRadius + .03, benchEnd);
-      if (!rehearsal) showTalk(null);
+      showTalk(null);
     }
     if (mill) {
       hideTalk();
@@ -4836,7 +4838,8 @@ Promise.resolve().then(async () => {
     cam.face = null;
     focusOnArrive = null;
     target = null;
-    if (greeting && !reducedMotion && !rehearsal) {
+    if (greeting && !reducedMotion) {
+      // Draw the finished town once behind the cover, so nothing is left to upload when it pops up.
       if (initial) resize();
       popUp.fold();
     } else popUp.finish();
@@ -4846,10 +4849,10 @@ Promise.resolve().then(async () => {
   await paintTick();
   K.batchScene(scene, sun);
   queuePrograms();
-  // Take up her first view of the finished town, but leave the drawing to drawPrograms().
-  camera.layers.disableAll();
-  route(true, true);
-  camera.layers.enable(0);
+  // Look at the whole town from the air.
+  lightAt(startPose.x, startPose.z);
+  camera.position.set(EDGE.x, 130, EDGE.z + 240);
+  camera.lookAt(EDGE.x, 0, EDGE.z);
   // Chrome stops reporting links while another page keeps the GPU busy. After a quiet second, block on them.
   let patience = performance.now() + 1000;
   const gl = renderer.getContext(), pixel = new Uint8Array(4);
@@ -4862,6 +4865,7 @@ Promise.resolve().then(async () => {
     // Reading a pixel waits for the GPU. Without it Chrome piles up work, freezes for a second and opens
     // the cover before the town is there. (Polling a fence is no substitute: Safari can hang on it.)
     if (drawn > from) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    patience += performance.now() - asked;
     // On a repeat visit the driver has it all cached, so take bigger steps while it keeps up. A hidden
     // tab gets one timer a second, so there draw all that is ready.
     if (document.hidden) step = Infinity;

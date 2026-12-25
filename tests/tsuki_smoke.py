@@ -1779,6 +1779,7 @@ def check_pelican(browser, motion):
     assert page.locator("#talk a").get_attribute("href").startswith("https://ownbench-app.onrender.com/")
     bubble = page.locator(".tsuki-thought-text")
     page.wait_for_function("document.querySelector('.tsuki-thought-text')?.textContent === 'A pelican riding a bicycle?!'", timeout=20000)
+    assert bubble.is_visible()
 
     # Ride simulated laps in one go. Tsuki stands far away, then in the lane.
     ride = page.evaluate("""() => {
@@ -2314,7 +2315,25 @@ def check_hosted(browser, town_glb_missing=False):
         window.__progress = [];
         const node = document.querySelector('#progress');
         new MutationObserver(() => __progress.push(node.textContent)).observe(node, {childList: true, characterData: true, subtree: true});
-    })""")
+        window.__leaked = false;
+        const cover = document.querySelector('#loading'), stage = document.querySelector('.stage');
+        new MutationObserver(() => {
+            if (!cover.classList.contains('open')) __leaked ||= ['#compass', '#tsuki-thought', '#talk'].some(id => !document.querySelector(id).hidden);
+        }).observe(stage, {attributes: true, subtree: true});
+    });
+    // Note the programs first drawn once the cover is open.
+    const GL = WebGL2RenderingContext.prototype, {useProgram} = GL, drawn = new Set();
+    let program;
+    window.__late = 0;
+    GL.useProgram = function (next) { program = next; return useProgram.call(this, next); };
+    for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
+        const draw = GL[name];
+        GL[name] = function (...args) {
+            if (!drawn.has(program) && document.querySelector('#loading.open')) __late++;
+            drawn.add(program);
+            return draw.apply(this, args);
+        };
+    }""")
     def serve(route):
         file = ROOT / urlsplit(route.request.url).path.lstrip("/")
         requested.append(file.name)
@@ -2337,6 +2356,11 @@ def check_hosted(browser, town_glb_missing=False):
     # The number only goes up, and keeps moving while the finished town is drawn behind the cover.
     shares = [int(reading.removesuffix("%")) for reading in page.evaluate("__progress")]
     assert shares == sorted(shares) and len({share for share in shares if share > 58}) > 3, shares
+    assert not page.evaluate("__leaked"), "nothing but the cover shows, or takes focus, before it opens"
+    # Every shader has been used by then, even for the stars, so nothing stutters later.
+    page.evaluate("__play.setMood('dusk', true)")
+    page.wait_for_timeout(500)
+    assert page.evaluate("__late") == 0
     assert page.evaluate("!!__play.actor") and "tsuki.glb" in requested and "tsuki-file.js" not in requested
     if town_glb_missing:
         assert "town-file.js" in requested and page.evaluate("!!__play.actor.hero.parent.getObjectByName('LanternHeron')")
