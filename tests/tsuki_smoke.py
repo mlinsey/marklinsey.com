@@ -2334,7 +2334,9 @@ def check_hosted(browser, town_glb_missing=False):
     page.wait_for_function("window.__play?.active?.id === 'beanmap'")
     assert page.locator(".controls").is_visible()
     page.locator("#loading").wait_for(state="hidden")
-    assert page.evaluate("__progress.length > 0 && __progress.every(t => /^(\\d{1,2}%|\\d+\\.\\d MB)$/.test(t))"), page.evaluate("__progress")
+    # The number only goes up, and keeps moving while the finished town is drawn behind the cover.
+    shares = [int(reading.removesuffix("%")) for reading in page.evaluate("__progress")]
+    assert shares == sorted(shares) and len({share for share in shares if share > 58}) > 3, shares
     assert page.evaluate("!!__play.actor") and "tsuki.glb" in requested and "tsuki-file.js" not in requested
     if town_glb_missing:
         assert "town-file.js" in requested and page.evaluate("!!__play.actor.hero.parent.getObjectByName('LanternHeron')")

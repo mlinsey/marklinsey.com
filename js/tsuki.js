@@ -122,7 +122,7 @@ Promise.resolve().then(async () => {
     requestAnimationFrame(() => setTimeout(finish, 0));
     setTimeout(finish, 40);
   });
-  setLoadStage(4, 'Sculpting the hills…');
+  setLoadStage(1, 'Sculpting the hills…');
   await paintTick();
 
   // ---------- the lie of the land ----------
@@ -410,8 +410,9 @@ Promise.resolve().then(async () => {
     }
     scene.traverse(node => {
       if (unsure.has(node)) return;
-      const {material: paint = [], castShadow, geometry, instanceColor = null, isSkinnedMesh, layers} = node;
+      const {material: paint = [], castShadow, geometry, isSkinnedMesh, layers} = node;
       const isInstancedMesh = node.isInstancedMesh || copies.has(node), painted = layers.test(camera.layers);
+      const instanceColor = node.instanceColor || early && isInstancedMesh && K.tinted(paint) || null;
       const add = (look, make, fog, draws) => {
         const key = [look, isInstancedMesh, !!instanceColor, isSkinnedMesh, geometry.morphAttributes.position?.length].join();
         if (!jobs.has(key)) {
@@ -1347,11 +1348,11 @@ Promise.resolve().then(async () => {
   }
 
   linkEarly();
-  setLoadStage(14, 'Unpacking Tsuki & town…');
+  setLoadStage(6, 'Unpacking Tsuki & town…');
   await paintTick();
   await townReady;
   let actor = null, hero, body, head, tail, legs, ears, tongue;
-  setLoadStage(18, 'Building the shops…');
+  setLoadStage(8, 'Building the shops…');
   await paintTick();
 
   // ---------- the project grounds ----------
@@ -1391,7 +1392,7 @@ Promise.resolve().then(async () => {
   const approachYard = mainStreet.find(mark => mark.x > 0 && Math.abs(mark.z - 10) < .01) || mainStreet[0];
   window.TsukiStonework.approach(scene, entrance, approachYard, terrainGridHeight, rocks);
   linkEarly();
-  setLoadStage(27, 'Raising the windmill & trees…');
+  setLoadStage(13, 'Raising the windmill & trees…');
   await paintTick();
 
   // ---------- the square, the yard and the bits between ----------
@@ -1833,7 +1834,7 @@ Promise.resolve().then(async () => {
     }
   });
   linkEarly();
-  setLoadStage(35, 'Planting the meadows…');
+  setLoadStage(15, 'Planting the meadows…');
   await paintTick();
 
   // Spatial hash for static solids during roadside border and meadow scatter checks.
@@ -4400,7 +4401,8 @@ Promise.resolve().then(async () => {
 
   linkEarly();
   // Input can draw a frame, so wait for Tsuki and the textures before listening.
-  await Promise.all([meetTsuki(), K.artReady]);
+  setLoadStage(18, 'Waking Tsuki…');
+  await Promise.all([meetTsuki(), K.artReady, paintTick()]);
 
   // ---------- input ----------
 
@@ -4840,7 +4842,7 @@ Promise.resolve().then(async () => {
     } else popUp.finish();
     resize();
   }
-  setLoadStage(44, 'Lighting the streets…');
+  setLoadStage(20, 'Lighting the streets…');
   await paintTick();
   K.batchScene(scene, sun);
   queuePrograms();
@@ -4850,20 +4852,24 @@ Promise.resolve().then(async () => {
   camera.layers.enable(0);
   // Chrome stops reporting links while another page keeps the GPU busy. After a quiet second, block on them.
   let patience = performance.now() + 1000;
-  let step = 1, since;
-  do {
-    const before = linked;
-    since = performance.now();
-    linkPrograms(since < patience);
-    if (linked > before && since < patience) patience = performance.now() + 1000;
+  const gl = renderer.getContext(), pixel = new Uint8Array(4);
+  for (let step = 4, more = true; more;) {
+    const before = linked, from = drawn, polling = performance.now() < patience;
+    linkPrograms(polling);
+    if (linked > before && polling) patience = performance.now() + 1000;
+    const asked = performance.now();
+    more = drawPrograms(step);
+    // Reading a pixel waits for the GPU. Without it Chrome piles up work, freezes for a second and opens
+    // the cover before the town is there. (Polling a fence is no substitute: Safari can hang on it.)
+    if (drawn > from) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    // On a repeat visit the driver has it all cached, so take bigger steps while it keeps up. A hidden
+    // tab gets one timer a second, so there draw all that is ready.
+    if (document.hidden) step = Infinity;
+    else if (performance.now() - asked > 60) step = 4;
+    else if (drawn - from === step) step *= 2;
+    setLoadStage(20 + 41 * drawn / (begun.length + queue.length), 'Lighting the streets…');
     await new Promise(resolve => setTimeout(resolve));
-    // On a repeat visit the driver has it all cached, so take bigger steps while it keeps up. Past 8, a first
-    // visit in Chrome queues more than the GPU can take and the page freezes for longer.
-    step = document.hidden ? Infinity : performance.now() - since < 16 ? Math.min(step * 2, 8) : 1;
-  } while (drawPrograms(step));
-  // Chrome runs ahead of the GPU. Let it catch up, so the cover doesn't open on a half-drawn town.
-  const gl = renderer.getContext(), done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-  while (gl.getSyncParameter(done, gl.SYNC_STATUS) === gl.UNSIGNALED) await new Promise(resolve => setTimeout(resolve));
+  }
   updateHud();
   function watchDensity() {
     matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => {
@@ -4882,7 +4888,7 @@ Promise.resolve().then(async () => {
     } else begin();
   });
   route(true); // resize() draws the first frame.
-  setLoadStage(51, 'Opening the gate…');
+  setLoadStage(61, 'Opening the gate…');
   // Open the book on the finished first frame.
   const cover = $('#loading');
   cover.classList.add('open');

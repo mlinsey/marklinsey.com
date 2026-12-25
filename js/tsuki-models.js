@@ -8,39 +8,22 @@ window.TownModels = (() => {
   let buildWeight = 0;
   let stageLabel = 'Fetching the town…';
   let bestPct = 0;
+  // The server gzips the models, so their size is unknown until they are here.
+  const MODEL_BYTES = 4.65e6;
+  // Downloads fill the first 32%, reading the models 6%, building the town 20% and drawing it the rest.
   function renderProgress() {
     const node = document.querySelector('#progress');
     if (!node) return;
-    const stage = document.querySelector('#loading-stage');
     const parts = [...transfers.values()];
-    const bytes = parts.reduce((sum, part) => sum + part.loaded, 0);
-    const bothKnown = parts.length === 2 && parts.every(part => part.total > 0);
-    const allDone = parts.length === 2 && parts.every(part => part.done);
-    let nextText = '';
-    let share = 0;
-    if (!bothKnown && !allDone && buildWeight === 0) {
-      if (bytes <= 0) return;
-      nextText = (bytes / 1000000).toFixed(1) + ' MB';
-      share = Math.min(40, Math.max(4, Math.round((bytes / 7200000) * 42)));
-    } else {
-      const dlFrac = bothKnown
-        ? Math.min(1, bytes / parts.reduce((sum, part) => sum + part.total, 0))
-        : (allDone ? 1 : Math.min(0.95, bytes / 7200000));
-      const rawPct = Math.min(99, Math.round(dlFrac * 42 + parsedCount * 3 + buildWeight));
-      if (rawPct > bestPct) bestPct = rawPct;
-      nextText = bestPct + '%';
-      share = bestPct;
-    }
-    if (nextText && node.textContent !== nextText) node.textContent = nextText;
-    document.querySelector('#loading').style.setProperty('--p', share / 100); // lights the shops on the cover
-    if (stage) {
-      const nextStage = buildWeight > 0 ? stageLabel : 'Fetching the town…';
-      if (stage.textContent !== nextStage) stage.textContent = nextStage;
-    }
+    const fetched = parts.length === 2 && parts.every(part => part.done) ? 1
+      : Math.min(.95, parts.reduce((sum, part) => sum + part.loaded, 0) / MODEL_BYTES);
+    bestPct = Math.max(bestPct, Math.min(99, Math.round(fetched * 32 + parsedCount * 3 + buildWeight)));
+    node.textContent = bestPct + '%';
+    document.querySelector('#loading').style.setProperty('--p', bestPct / 100); // lights the shops on the cover
+    document.querySelector('#loading-stage').textContent = stageLabel;
   }
-  function progress(name, loaded, total, done = false) {
-    const prev = transfers.get(name);
-    transfers.set(name, {loaded, total, done: done || !!(prev && prev.done)});
+  function progress(name, loaded, done = false) {
+    transfers.set(name, {loaded, done: done || !!transfers.get(name)?.done});
     renderProgress();
   }
   function markParsed() {
@@ -69,23 +52,20 @@ window.TownModels = (() => {
     const entry = preloads && preloads[name];
     if (!entry) return null;
     delete preloads[name];
-    if (entry.loaded > 0 || entry.total > 0) {
-      progress(name, entry.loaded, entry.total, !!entry.done);
-    }
+    progress(name, entry.loaded, entry.done);
     if (entry.done) {
       const buf = entry.buffer;
       entry.buffer = null;
-      progress(name, buf.byteLength, entry.total || buf.byteLength, true);
       return Promise.resolve(buf);
     }
     if (entry.error) {
       return Promise.reject(entry.error);
     }
     return new Promise((resolve, reject) => {
-      entry.onprogress = (loaded, total) => progress(name, loaded, total, false);
+      entry.onprogress = loaded => progress(name, loaded);
       entry.onload = buf => {
         entry.buffer = null;
-        progress(name, buf.byteLength, entry.total || buf.byteLength, true);
+        progress(name, buf.byteLength, true);
         resolve(buf);
       };
       entry.onerror = err => reject(err);
@@ -132,9 +112,8 @@ window.TownModels = (() => {
           return parsed;
         }
         const loaded = await loader.loadAsync('assets/' + name + '.glb', event =>
-          progress(name, event.loaded, event.total, false));
-        const prev = transfers.get(name);
-        if (prev) progress(name, prev.loaded, prev.total || prev.loaded, true);
+          progress(name, event.loaded));
+        progress(name, 0, true);
         markParsed();
         return loaded;
       } catch (error) {
@@ -152,7 +131,7 @@ window.TownModels = (() => {
       document.head.append(script);
     });
     const bytes = decodeBase64(window[byteKey]);
-    progress(name, bytes.length, bytes.length, true);
+    progress(name, bytes.length, true);
     delete window[byteKey];
     const parsed = await loader.parseAsync(bytes.buffer, '');
     markParsed();

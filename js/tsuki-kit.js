@@ -119,6 +119,8 @@ window.Kit = (() => {
     const {isMeshToonMaterial, map, vertexColors, userData} = nodes[0].material;
     return nodes.length > 2 || isMeshToonMaterial && !userData.groundAO && (map && !vertexColors || userData.cutaway);
   }
+  // Plain copies get a white tint, so the shader of the tinted ones draws them too.
+  const tinted = ({isMeshToonMaterial, vertexColors}) => isMeshToonMaterial && !vertexColors;
   // Draw the finished scene in few calls. Meshes that share a shape and a paint become copies in
   // one instanced draw, and shadow casters only have to share the shape. The originals move to
   // layer 1, where the renderer skips them, so they can still be animated, hidden and picked.
@@ -189,12 +191,11 @@ window.Kit = (() => {
       batch(nodes, true, shape);
       for (const node of nodes) node.castShadow = false;
     }
-    // Plain copies get a white tint, so the shader of the tinted ones draws them too.
     const plain = [];
     scene.traverse(node => {
-      if (node.isInstancedMesh && !node.castShadow && !node.instanceColor && node.material.isMeshToonMaterial && !node.material.vertexColors) plain.push(node);
+      if (node.isInstancedMesh && !node.castShadow && !node.instanceColor && tinted(node.material)) plain.push(node);
     });
-    const white = new T.InstancedBufferAttribute(new Float32Array(3 * Math.max(...plain.map(node => node.instanceMatrix.count))).fill(1), 3);
+    const white = new T.InstancedBufferAttribute(new Float32Array(3 * Math.max(1, ...plain.map(node => node.instanceMatrix.count))).fill(1), 3);
     for (const node of plain) node.instanceColor = white;
     const view = new T.Frustum(), projection = new T.Matrix4();
     // The renderer lists the meshes in view, then aims the sun and lists the casters. Both lists
@@ -1302,5 +1303,5 @@ window.Kit = (() => {
       if (parts.length > 1) join(group, parts, paint);
     }
   }
-  return { T, isMobile, playerPos, packCopies, sortMeshes, worthInstancing, batchScene, fuse, join, twoFaced, vertexPaint, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, still, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
+  return { T, isMobile, playerPos, packCopies, sortMeshes, worthInstancing, tinted, batchScene, fuse, join, twoFaced, vertexPaint, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, still, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
 })();

@@ -32,24 +32,22 @@
       let received = 0;
       if (location.protocol !== 'file:') {
         for (const name of ['town', 'tsuki']) {
-          const entry = { loaded: 0, total: 0, done: false, buffer: null, error: null, onprogress: null, onload: null, onerror: null };
+          const entry = { loaded: 0, done: false, buffer: null, error: null, onprogress: null, onload: null, onerror: null };
           const xhr = new XMLHttpRequest();
           xhr.open('GET', 'assets/' + name + '.glb', true);
           xhr.responseType = 'arraybuffer';
           xhr.onprogress = e => {
             received += e.loaded - entry.loaded;
             entry.loaded = e.loaded;
-            entry.total = e.lengthComputable ? e.total : 0;
-            if (entry.onprogress) entry.onprogress(entry.loaded, entry.total);
+            if (entry.onprogress) entry.onprogress(entry.loaded);
             // Light the first shops on the cover until js/tsuki-models.js takes over.
-            else document.querySelector('#loading')?.style.setProperty('--p', Math.min(.42, received / 17e6));
+            else document.querySelector('#loading')?.style.setProperty('--p', Math.min(.32, received / 14.5e6));
           };
           xhr.onload = () => {
             if (xhr.status >= 200 && xhr.status < 300 && xhr.response) {
               entry.done = true;
               entry.buffer = xhr.response;
               entry.loaded = xhr.response.byteLength;
-              if (!entry.total) entry.total = entry.loaded;
               if (entry.onload) entry.onload(entry.buffer);
             } else {
               entry.error = new Error('HTTP ' + xhr.status);
