@@ -96,14 +96,9 @@ window.Kit = (() => {
     });
   }
 
-  // Draw the finished scene in few calls. Meshes that share a shape and a paint become copies in
-  // one instanced draw, and shadow casters only have to share the shape. The originals move to
-  // layer 1, where the renderer skips them, so they can still be animated, hidden and picked.
-  // Layer 2 holds the casters that only the sun sees. Instanced props marked userData.still never
-  // move, so they are packed once.
-  function batchScene(scene, sun) {
-    const batches = [], painted = new Map(), casting = new Map(), fixed = new Map();
-    const group = G(scene);
+  // Which meshes can share a draw: those with the same shape and paint, or for shadows just the same shape.
+  function sortMeshes(scene) {
+    const painted = new Map(), casting = new Map(), fixed = new Map();
     const put = (map, key, node) => map.has(key) ? map.get(key).push(node) : map.set(key, [node]);
     scene.updateMatrixWorld();
     scene.traverse(node => {
@@ -117,6 +112,20 @@ window.Kit = (() => {
       }
       if (node.castShadow) put(casting, [geometry.id, paints[0].alphaTest > 0 ? paints[0].uuid : paints[0].side].join(), node);
     });
+    return {fixed, painted, casting};
+  }
+  // Instance even a single skinned wall or merged batch, so its paint needs only one shader.
+  function worthInstancing(nodes) {
+    const {isMeshToonMaterial, map, vertexColors, userData} = nodes[0].material;
+    return nodes.length > 2 || isMeshToonMaterial && !userData.groundAO && (map && !vertexColors || userData.cutaway);
+  }
+  // Draw the finished scene in few calls. Meshes that share a shape and a paint become copies in
+  // one instanced draw, and shadow casters only have to share the shape. The originals move to
+  // layer 1, where the renderer skips them, so they can still be animated, hidden and picked.
+  // Layer 2 holds the casters that only the sun sees. Instanced props marked userData.still never
+  // move, so they are packed once.
+  function batchScene(scene, sun) {
+    const batches = [], group = G(scene), {fixed, painted, casting} = sortMeshes(scene);
     const batch = (nodes, casts, geometry = nodes[0].geometry) => {
       const {receiveShadow} = nodes[0], [material] = [].concat(nodes[0].material);
       const mesh = new T.InstancedMesh(geometry, material, nodes.length);
@@ -166,10 +175,7 @@ window.Kit = (() => {
       }
     }
     for (const nodes of painted.values()) {
-      // Instance even a single skinned wall or merged batch, so its paint needs only one shader.
-      const {isMeshToonMaterial, map, vertexColors, userData} = nodes[0].material;
-      const lone = isMeshToonMaterial && !userData.groundAO && (map && !vertexColors || userData.cutaway);
-      if (nodes.length < 3 && !lone) continue;
+      if (!worthInstancing(nodes)) continue;
       batch(nodes, false);
       for (const node of nodes) node.layers.set(1);
     }
@@ -1296,5 +1302,5 @@ window.Kit = (() => {
       if (parts.length > 1) join(group, parts, paint);
     }
   }
-  return { T, isMobile, playerPos, packCopies, batchScene, fuse, join, twoFaced, vertexPaint, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, still, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
+  return { T, isMobile, playerPos, packCopies, sortMeshes, worthInstancing, batchScene, fuse, join, twoFaced, vertexPaint, bulbs, batchScenery, rand, ticks, anim, solids, atmosphere, composeShader, mat, toon, applyGroundAO, cutaway, sightTarget, artReady, paintedTexture, seamlessSkyTexture, lanternHalo, glow, glass, dark, light, skin, art, text, pixelTexture, add, B, C, S, N, PL, R, G, still, prism, block, roof, hip, WINDOW, win, door, awning, chimney, plaque, easel, crate, barrel, planter, bush, lamp, bench, books, flag, hangSign, pennants, rect, disc, line };
 })();

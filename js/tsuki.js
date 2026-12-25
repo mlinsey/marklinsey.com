@@ -397,24 +397,35 @@ Promise.resolve().then(async () => {
   sun.shadow.bias = -0.00035;
   sun.shadow.normalBias = 0.024;
   scene.add(sun);
-  // three reads each program's uniforms as soon as it links, so a first frame links
-  // them one at a time. Link what is built so far in the background instead, shadows
-  // included. Keep only 16 in flight: Safari loses the context with all 85.
-  const queue = [], queued = new Set(), linking = {};
-  let linked = 0;
-  function queuePrograms() {
-    scene.traverse(({material: paint = [], castShadow, geometry, isInstancedMesh, instanceColor, isSkinnedMesh, layers}) => {
-      const add = (look, make, fog) => {
+  // On a first visit the driver takes seconds to build the town's programs. three waits for each one
+  // it links, so link them in the background instead, starting while the town goes up. Keep only 16
+  // in flight: Safari loses the context with all 85.
+  const queue = [], jobs = new Map(), begun = [], linking = {};
+  let linked = 0, drawn = 0;
+  function queuePrograms(early = false) {
+    // While the town is still going up, only pick paint already sure to be instanced, or sure not to be.
+    const copies = new Set(), unsure = new Set();
+    if (early) for (const nodes of K.sortMeshes(scene).painted.values()) {
+      for (const node of nodes) (K.worthInstancing(nodes) ? copies : unsure).add(node);
+    }
+    scene.traverse(node => {
+      if (unsure.has(node)) return;
+      const {material: paint = [], castShadow, geometry, instanceColor = null, isSkinnedMesh, layers} = node;
+      const isInstancedMesh = node.isInstancedMesh || copies.has(node), painted = layers.test(camera.layers);
+      const add = (look, make, fog, draws) => {
         const key = [look, isInstancedMesh, !!instanceColor, isSkinnedMesh, geometry.morphAttributes.position?.length].join();
-        // A stand-in, because giving the real object a child would slow three's later reads of it.
-        if (!queued.has(key)) queue.push({fog, mesh: {material: make(), geometry, isInstancedMesh, instanceColor, isSkinnedMesh}});
-        queued.add(key);
+        if (!jobs.has(key)) {
+          // A stand-in, because giving the real object a child would slow three's later reads of it.
+          const job = {fog, nodes: [], mesh: {material: make(), geometry, isInstancedMesh, instanceColor, isSkinnedMesh}};
+          jobs.set(key, job);
+          queue.push(job);
+        }
+        if (draws && !early) jobs.get(key).nodes.push(node);
       };
       for (const material of [paint].flat()) {
-        if (layers.test(camera.layers)) add(material.uuid, () => material, scene.fog);
-        if (!castShadow) continue;
         const {map, alphaTest} = material, side = [T.BackSide, T.FrontSide, T.DoubleSide][material.side];
-        add([!!map, alphaTest > 0, side], () => Object.assign(new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking}), {map, alphaTest, side}), null);
+        if (castShadow && !early) add([!!map, alphaTest > 0, side], () => Object.assign(new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking}), {map, alphaTest, side}), null, !painted);
+        if (painted) add(material.uuid, () => material, scene.fog, true);
       }
     });
   }
@@ -422,21 +433,38 @@ Promise.resolve().then(async () => {
     const gl = renderer.getContext(), {getProgramParameter} = gl, {traverse, fog} = scene, {programs} = renderer.info;
     const parallel = gl.getExtension('KHR_parallel_shader_compile');
     const ready = ({program}) => !parallel || !polling || gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR);
-    while (linked < programs.length && ready(programs[linked])) programs[linked++].getUniforms();
+    while (linked < begun.length && ready(begun[linked].program)) begun[linked++].program.getUniforms();
     gl.getProgramParameter = () => { throw linking; }; // three's first question about a new program
     scene.traverse = visit => {
-      while (queue.length && programs.length < linked + 16) {
-        const next = queue.shift();
-        scene.fog = next.fog;
-        const {material} = next.mesh, {side} = material;
-        try { visit(next.mesh); }
+      while (queue.length && begun.length < linked + 16) {
+        const job = queue.shift(), {material} = job.mesh, {side} = material, {length} = programs;
+        scene.fog = job.fog;
+        try { visit(job.mesh); }
         catch (error) { if (error !== linking) throw error; }
         material.side = side; // three flips it while linking a see-through two-sided material
+        // Paint that shares a program waits with the newest one, unless that has been drawn already.
+        if (programs.length > length || drawn === begun.length) begun.push({program: programs[programs.length - 1], jobs: []});
+        begun[begun.length - 1].jobs.push(job);
       }
     };
     try { renderer.compile(scene, camera); }
     finally { Object.assign(gl, {getProgramParameter}); Object.assign(scene, {traverse, fog}); } // deleting them would slow every later frame
-    return linked < programs.length;
+  }
+  function linkEarly() {
+    queuePrograms(true);
+    linkPrograms();
+  }
+  // The driver only finishes a program when something is drawn with it, and holds up everything else
+  // meanwhile. So draw the town behind the cover a few programs at a time.
+  const shown = node => !node || node.visible && shown(node.parent);
+  function drawPrograms(count) {
+    const {children} = scene, next = begun.slice(drawn, Math.min(linked, drawn + count));
+    const nodes = next.flatMap(({jobs}) => jobs.flatMap(job => job.nodes)).filter(shown);
+    drawn += next.length;
+    scene.children = [hemi, sun, ...nodes];
+    try { if (nodes.length) renderer.render(scene, camera); }
+    finally { scene.children = children; }
+    return drawn < begun.length || queue.length;
   }
   // Only the street scenery can stand between a visitor and a sign.
   // Keep the sky, mountain ranges and distant forest out of pointer tests.
@@ -1318,6 +1346,7 @@ Promise.resolve().then(async () => {
     scene.add(paving);
   }
 
+  linkEarly();
   setLoadStage(14, 'Unpacking Tsuki & town…');
   await paintTick();
   await townReady;
@@ -1361,6 +1390,7 @@ Promise.resolve().then(async () => {
   const mainStreet = marks.filter(mark => mark.zone === 'lawn');
   const approachYard = mainStreet.find(mark => mark.x > 0 && Math.abs(mark.z - 10) < .01) || mainStreet[0];
   window.TsukiStonework.approach(scene, entrance, approachYard, terrainGridHeight, rocks);
+  linkEarly();
   setLoadStage(27, 'Raising the windmill & trees…');
   await paintTick();
 
@@ -1802,6 +1832,7 @@ Promise.resolve().then(async () => {
       cr.node.rotation.x = Math.cos(t * 0.7 + i * 2) * 0.03;
     }
   });
+  linkEarly();
   setLoadStage(35, 'Planting the meadows…');
   await paintTick();
 
@@ -4367,6 +4398,7 @@ Promise.resolve().then(async () => {
     frameId = requestAnimationFrame(frame);
   }
 
+  linkEarly();
   // Input can draw a frame, so wait for Tsuki and the textures before listening.
   await Promise.all([meetTsuki(), K.artReady]);
 
@@ -4730,7 +4762,8 @@ Promise.resolve().then(async () => {
   // #<project id> starts in front of that building. When a specific ?preview=<id>
   // is requested without a hash, start in front of the first matching previewed area.
   const previewStart = previewList.map(id => marks.find(mark => mark.id.toLowerCase() === id)).find(Boolean) || null;
-  function route(initial = false) {
+  // A rehearsal puts her in the finished town without showing any words, because the cover is still closed.
+  function route(initial = false, rehearsal = false) {
     const hash = location.hash.toLowerCase();
     const from = marks.find((mark) => '#' + mark.id.toLowerCase() === hash) || (initial && !location.hash ? previewStart : null);
     const mill = hash === '#mill-bridge';
@@ -4777,7 +4810,7 @@ Promise.resolve().then(async () => {
     findUntil = 0;
     find.hidden = true;
     routing = true;
-    setActive(from || null, true);
+    if (!rehearsal) setActive(from || null, true);
     routing = false;
     hideThought();
     if (greeting) {
@@ -4791,7 +4824,7 @@ Promise.resolve().then(async () => {
       throwTime = 1;
       ball.scale.setScalar(1);
       ball.position.set(3.65, height(3.65, benchEnd) + ballRadius + .03, benchEnd);
-      showTalk(null);
+      if (!rehearsal) showTalk(null);
     }
     if (mill) {
       hideTalk();
@@ -4801,8 +4834,7 @@ Promise.resolve().then(async () => {
     cam.face = null;
     focusOnArrive = null;
     target = null;
-    if (greeting && !reducedMotion) {
-      // Draw the finished town once behind the cover, so nothing is left to upload when it pops up.
+    if (greeting && !reducedMotion && !rehearsal) {
       if (initial) resize();
       popUp.fold();
     } else popUp.finish();
@@ -4812,12 +4844,26 @@ Promise.resolve().then(async () => {
   await paintTick();
   K.batchScene(scene, sun);
   queuePrograms();
+  // Take up her first view of the finished town, but leave the drawing to drawPrograms().
+  camera.layers.disableAll();
+  route(true, true);
+  camera.layers.enable(0);
   // Chrome stops reporting links while another page keeps the GPU busy. After a quiet second, block on them.
   let patience = performance.now() + 1000;
-  for (let before = linked; linkPrograms(performance.now() < patience); before = linked) {
-    if (linked > before && performance.now() < patience) patience = performance.now() + 1000;
+  let step = 1, since;
+  do {
+    const before = linked;
+    since = performance.now();
+    linkPrograms(since < patience);
+    if (linked > before && since < patience) patience = performance.now() + 1000;
     await new Promise(resolve => setTimeout(resolve));
-  }
+    // On a repeat visit the driver has it all cached, so take bigger steps while it keeps up. Past 8, a first
+    // visit in Chrome queues more than the GPU can take and the page freezes for longer.
+    step = document.hidden ? Infinity : performance.now() - since < 16 ? Math.min(step * 2, 8) : 1;
+  } while (drawPrograms(step));
+  // Chrome runs ahead of the GPU. Let it catch up, so the cover doesn't open on a half-drawn town.
+  const gl = renderer.getContext(), done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  while (gl.getSyncParameter(done, gl.SYNC_STATUS) === gl.UNSIGNALED) await new Promise(resolve => setTimeout(resolve));
   updateHud();
   function watchDensity() {
     matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => {

@@ -17,12 +17,12 @@
   function batch(root, material = K.vertexPaint) {
     root.updateWorldMatrix(true, true);
     function bake(joint) {
-      const inverse = joint.matrixWorld.clone().invert(), parts = [], size = new T.Vector3();
+      const inverse = joint.matrixWorld.clone().invert(), parts = [], bounds = new T.Box3(), size = new T.Vector3();
       function visit(node) {
         if (moving.has(node)) { bake(node); return; }
         if (node.isMesh && !node.material.map) {
           const matrix = inverse.clone().multiply(node.matrixWorld);
-          new T.Box3().setFromBufferAttribute(node.geometry.clone().applyMatrix4(matrix).attributes.position).getSize(size);
+          bounds.setFromArray(node.geometry.attributes.position.clone().applyMatrix4(matrix).array).getSize(size);
           node.castShadow = Math.max(size.x, size.y, size.z) >= .3;
           parts.push([node, matrix]);
         } else node.children.slice().forEach(visit);
