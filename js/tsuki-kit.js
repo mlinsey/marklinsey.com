@@ -630,8 +630,8 @@ window.Kit = (() => {
     const material = lit
       ? windowGlow(toon({ map: tex, transparent: true, alphaTest: 0.5, side: T.DoubleSide, forceSinglePass: true }))
       : new T.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5, side: T.DoubleSide, toneMapped: false, forceSinglePass: true });
-    material.userData = { canvas: c, ctx: g, tex };
-    return material;
+    Object.assign(material.userData, { canvas: c, ctx: g, tex });
+    return cutaway(material);
   };
   const text = (g, str, x, y, color, size = 9) => {
     g.font = 'bold ' + size + 'px monospace';

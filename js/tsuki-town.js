@@ -515,6 +515,7 @@ window.Town = (() => {
       anim((t) => { airSign.material.color.setScalar(Math.sin(t * 3) > -0.3 ? 1.6 : 0.5); });
       // The mast, its blinking tip and the signal going out.
       const mast = still(G(g, 0, 5.75, -2.2));
+      mast.scale.setScalar(.7);
       for (let i = 0; i < 4; i++) tilt(B(mast, '#c9c2d8', 0.07, 4.6, 0.07, Math.cos(i * 1.57 + 0.78) * 0.3, 2.3, Math.sin(i * 1.57 + 0.78) * 0.3), Math.sin(i * 1.57 + 0.78) * -0.12, 0, Math.cos(i * 1.57 + 0.78) * 0.12);
       for (let i = 0; i < 5; i++) B(mast, '#c9c2d8', 0.6 - i * 0.1, 0.05, 0.6 - i * 0.1, 0, 0.6 + i * 0.9, 0);
       const tip = add(mast, new T.IcosahedronGeometry(0.14, 1), new T.MeshBasicMaterial({ color: RED }), 0, 4.7, 0);
@@ -558,7 +559,7 @@ window.Town = (() => {
         blockScenery(2.3, 2.7, 0.30);
       }
       K.batchScenery(g, undefined, false);
-      return 7.2;
+      return 9;
     },
 
     // ownthread: a sewing machine big enough to be the tailor's shop.
@@ -1586,7 +1587,7 @@ window.Town = (() => {
 
     // Crossboard: a pagoda hall between two giant chess pieces, with the other games along its ridge.
     crossboard(lot, mark, reserve) {
-      square(reserve, 2.9, -4.6, -1);
+      square(reserve, 2.9, -4.8, -1);
       const g = G(lot), sides = [-1, 1], turn = Math.PI * 2;
       const night = '#174a4d', jade = '#17695f', lacquer = '#b93d29', gilt = '#ffc359', ivory = '#ffeac6', oak = '#7b3426';
       const stones = ['#cdbd9c', '#bdab8a', '#d9c9a8'], shingles = ['#1f8071', '#1a7266', '#268a78', '#17665d', '#1d7a70'];

@@ -4032,9 +4032,11 @@ Promise.resolve().then(async () => {
     const ease = reducedMotion || dt === 0 ? 1 : 1 - Math.exp(-8 * dt);
     cam.portrait = T.MathUtils.lerp(cam.portrait ?? 0, greeting ? 1 : 0, ease);
     const portraitMix = cam.portrait;
-    // From the front of a yard, step back and crouch to take in the whole shop.
+    // From the front of a yard, step back and crouch to take in the whole shop. Stand up
+    // again to look elsewhere, so Tsuki doesn't hide the ground ahead of her.
     const before = active ? (hero.position.x - active.x) * active.nx + (hero.position.z - active.z) * active.nz : 0;
-    cam.shop += (smooth(5, 9, before) - cam.shop) * (reducedMotion || dt === 0 ? 1 : 1 - Math.exp(-3 * dt));
+    const facing = active ? 1 - smooth(.6, 1.3, Math.abs(angle(cam.yaw - active.yaw))) : 0;
+    cam.shop += (smooth(5, 9, before) * facing - cam.shop) * (reducedMotion || dt === 0 ? 1 : 1 - Math.exp(-3 * dt));
     if (active) cam.tall = active.tall;
     const back = portrait ? 8.4 : 7.6;
     let dist = T.MathUtils.lerp(T.MathUtils.lerp(portrait ? 6.8 : 5.4, back, cam.shop), portrait ? 3.9 : 3.38, portraitMix);
@@ -4054,7 +4056,7 @@ Promise.resolve().then(async () => {
     const lookHeight = attention ? Math.min(2.0, focus?.y ?? 1.6) : 1.04 - .34 * (1 - smooth(3.2, 5.4, dist)) * (1 - portraitMix);
     cam.look += (lookHeight - cam.look) * ease;
     const bridgeLift = .19 * (1 - smooth(5, 11, Math.hypot(hero.position.x + 38, hero.position.z - 25.5)));
-    const pitch = bridgeLift + T.MathUtils.lerp(active ? .23 : .19, .1, cam.shop) + (5.4 - Math.min(5.4, dist)) * .045;
+    const pitch = bridgeLift + T.MathUtils.lerp(.2, .1, cam.shop) + (5.4 - Math.min(5.4, dist)) * .045;
     // Widen the view from the crest, keeping the lens under the bunting.
     // Settle back to dog height at the shops.
     const along = (hero.position.x - entrance.x) * entSin - (hero.position.z - entrance.z) * entCos;
@@ -4075,7 +4077,7 @@ Promise.resolve().then(async () => {
     // Give the action a little room beside Tsuki; a manual camera orbit takes precedence.
     const side = focus && attention
       ? clamp((active.x + active.nz * focus.x + active.nx * focus.z - hero.position.x) * -fz
-        + (active.z - active.nx * focus.x + active.nz * focus.z - hero.position.z) * fx, -3, 3) * .32 : 0;
+        + (active.z - active.nx * focus.x + active.nz * focus.z - hero.position.z) * fx, -3, 3) * (portrait ? .32 * (1 - cam.shop) : .32) : 0;
     cam.offset = (cam.offset || 0) + (side - (cam.offset || 0)) * ease;
     const ahead = 2 + 3.2 * cam.rise;
     camera.lookAt(hero.position.x + fx * ahead - fz * cam.offset, player.y + cam.look + .92 * portraitMix, hero.position.z + fz * ahead + fx * cam.offset);
@@ -4095,7 +4097,7 @@ Promise.resolve().then(async () => {
     // Fit the shop between the buttons and the text, from Tsuki's paws to its roof, and beside its exhibit.
     const eye = 1.2 + .1 * back, space = Math.max(1, (dialogOpen ? panelTop - 28 : cssH * .88) - (portrait ? 100 : 56));
     const shopRise = eye / back + (cam.tall - eye) / (back + 12.7);
-    const shopField = Math.min(76, 2 * Math.atan(Math.max(shopRise * cssH / 2 / space, .29 / camera.aspect)) * 180 / Math.PI);
+    const shopField = Math.min(76, 2 * Math.atan(Math.max(shopRise * cssH / 2 / space, .34 / camera.aspect)) * 180 / Math.PI);
     const field = T.MathUtils.lerp(T.MathUtils.lerp(walkingField, shopField, cam.shop), greetingField, portraitMix);
     if (Math.abs(field - camera.fov) > .01) {
       camera.fov += (field - camera.fov) * ease;
@@ -4489,7 +4491,7 @@ Promise.resolve().then(async () => {
   function pickActiveExhibit() {
     if (!active?.exhibit?.interact || !active.exhibit.interactGroup) return null;
     const hit = ray.intersectObject(active.exhibit.interactGroup, true)
-      .find(h => h.object.isMesh && h.distance <= 20 && visibleHit(h));
+      .find(h => h.object.isMesh && h.distance <= 23 && visibleHit(h));
     return hit ? active : null;
   }
   // Each leafy branch is painted on a rectangle. Cache the silhouette lazily

@@ -1554,26 +1554,6 @@ def check_courtyards(browser):
             return Math.abs(p.x) < .8 && Math.abs(p.y) < .8 && p.z < 1;
         });
     }""")
-    # Grass grows inside every yard, and no blade or stem comes up through the paving.
-    grass = page.evaluate("""() => {
-        const {actor, marks} = __play, tufts = {}, astray = [];
-        const at = new THREE.Vector3(), matrix = new THREE.Matrix4();
-        actor.hero.parent.traverse(mesh => {
-            if (mesh.name !== 'Meadow') return;
-            const {position} = mesh.geometry.attributes, roots = [];
-            for (let i = 0; i < position.count; i++) if (position.getY(i) === 0) roots.push(i);
-            for (let i = 0; i < mesh.instanceMatrix.count; i++) {
-                matrix.fromArray(mesh.instanceMatrix.array, i * 16);
-                at.setFromMatrixPosition(matrix);
-                const mark = marks.find(m => TsukiPlots.contains(m, at.x, at.z));
-                if (!mark) continue;
-                tufts[mark.id] = (tufts[mark.id] || 0) + 1;
-                if (roots.some(r => (at.fromBufferAttribute(position, r).applyMatrix4(matrix), mark.paved(at.x, at.z)))) astray.push(mark.id);
-            }
-        });
-        return {bare: marks.filter(m => !(tufts[m.id] > 20)).map(m => m.id), astray};
-    }""")
-    assert grass == {"bare": [], "astray": []}, grass
     # The bear loses sight of the board on capture, then gets ready for another turn.
     page.wait_for_function("visor.rotation.x > -.05")
     assert page.evaluate("inFrame()")
@@ -1601,6 +1581,33 @@ def check_courtyards(browser):
         assert page.locator("#talk a").count() == 3
         page.evaluate("location.hash = 'crossboard'")
         page.wait_for_function("__play.active?.id === 'crossboard' && parcel.visible")
+    # Grass grows inside every yard, and no blade or stem comes up through the paving. Look at
+    # each yard in turn, because only the grass in view is drawn.
+    grass = page.evaluate("""async () => {
+        const {actor, cam, marks, player} = __play, bare = [], astray = [];
+        const at = new THREE.Vector3(), matrix = new THREE.Matrix4();
+        for (const mark of marks) {
+            Object.assign(player, {x: mark.sx, z: mark.sz});
+            Object.assign(cam, {yaw: mark.yaw, hold: 99});
+            for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+            let tufts = 0;
+            actor.hero.parent.traverse(mesh => {
+                if (mesh.name !== 'Meadow') return;
+                const {position} = mesh.geometry.attributes, roots = [];
+                for (let i = 0; i < position.count; i++) if (position.getY(i) === 0) roots.push(i);
+                for (let i = 0; i < mesh.count; i++) {
+                    matrix.fromArray(mesh.instanceMatrix.array, i * 16);
+                    at.setFromMatrixPosition(matrix);
+                    if (!TsukiPlots.contains(mark, at.x, at.z)) continue;
+                    tufts++;
+                    if (roots.some(r => (at.fromBufferAttribute(position, r).applyMatrix4(matrix), mark.paved(at.x, at.z)))) astray.push(mark.id);
+                }
+            });
+            if (tufts <= 20) bare.push(mark.id);
+        }
+        return {bare, astray};
+    }""")
+    assert grass == {"bare": [], "astray": []}, grass
     assert not errors, errors
 
 
@@ -1639,7 +1646,7 @@ def check_behind_shops(browser):
 
 
 def check_arrivals(browser, phone):
-    """Every shop shows from its doorstep to its roof on arrival, between the buttons and Mark's text."""
+    """On arrival every shop shows whole beside its exhibit, between the buttons and Mark's text."""
     page = browser.new_page(viewport={"width": 390, "height": 844} if phone else {"width": 1280, "height": 720},
                             is_mobile=phone, has_touch=phone, reduced_motion="reduce")
     page.goto((ROOT / "index.html").as_uri() + "#ownthread")
@@ -1649,16 +1656,18 @@ def check_arrivals(browser, phone):
         page.wait_for_function("id => __play.active?.id === id && !document.querySelector('#talk').hidden", arg=project)
         page.wait_for_timeout(150)
         shop = page.evaluate("""() => {
-            const {active: {x, z, nx, nz, tall, group}, camera} = __play;
+            const {active: {x, z, nx, nz, tall, group, exhibit: {focus}}, camera, player} = __play;
             const at = (across, up, along) => {
                 const p = new THREE.Vector3(x + nz * across + nx * along, group.position.y + up, z - nx * across + nz * along).project(camera);
                 return [(1 + p.x) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight];
             };
-            return {roof: at(0, tall, -2.3)[1], step: at(0, 0, 0)[1], left: at(-2.4, 2, -2.3)[0], right: at(2.4, 2, -2.3)[0],
+            const paws = new THREE.Vector3(player.x, player.y, player.z).project(camera).y;
+            const across = [at(-3, 2, 0)[0], at(3, 2, 0)[0], at(focus.x, 2, focus.z)[0]];
+            return {roof: at(0, tall, -2.3)[1], paws: (1 - paws) / 2 * innerHeight, left: Math.min(...across), right: Math.max(...across),
                 panel: document.querySelector('#talk').getBoundingClientRect().top, width: innerWidth};
         }""")
-        assert shop["roof"] > 40 and shop["step"] < shop["panel"], (project, shop)
-        assert shop["left"] > -.06 * shop["width"] and shop["right"] < 1.06 * shop["width"], (project, shop)
+        assert shop["roof"] > (100 if phone else 40) and shop["paws"] < shop["panel"], (project, shop)
+        assert shop["left"] > 0 and shop["right"] < shop["width"], (project, shop)
 
 
 def check_curled_nap(page, on_laundry):
@@ -1898,7 +1907,7 @@ def check_pelican(browser, motion):
         assert ride["lap"]["travelled"] == 0 and ride["lap"]["gap"] > .45, ride
         # Tap the ground beyond the parked bike from three sides, looking past Tsuki from a little
         # to one side. She walks around it and arrives.
-        for heading, aside in ((math.pi / 2, -.3), (5 * math.pi / 4, -.55), (7 * math.pi / 4, .38)):
+        for heading, aside in ((math.pi / 2, -.48), (5 * math.pi / 4, -.55), (7 * math.pi / 4, .38)):
             goal = page.evaluate("""([heading, aside]) => {
                 const {player, cam, cameos} = __play, {x, z} = cameos.pelican.solid;
                 const dx = Math.sin(heading), dz = -Math.cos(heading);
