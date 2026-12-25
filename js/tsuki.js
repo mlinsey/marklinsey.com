@@ -815,6 +815,7 @@ Promise.resolve().then(async () => {
   function trail(...points) {
     for (let i = 1; i < points.length; i++) PATHS.push([...points[i - 1], ...points[i]]);
   }
+  const crossWest = farthest('old') < CROSS + 10, crossEast = farthest('work') < CROSS;
   // Main Street runs from the pond to the windmill.
   trail([0, 31], [0, MILL.z + 6]);
   // The fountain lane crosses it. West of the square it rounds the head of the brook
@@ -824,12 +825,11 @@ Promise.resolve().then(async () => {
   // The gate lane crosses Mill Bridge to Ebb, so Brookside is a round trip.
   trail([0, 25.5], [OLD.x, 25.5]);
   // Skirt the knoll from Lantern Reader to the bridge.
-  trail([-9.4, 9], [-11.4, 18], [-12.5, 25.5]);
+  trail([-9.4, 9], [-10.8, 20], [-12.5, 25.5]);
+  trail([OLD.x, 25.5], [OLD.x, Math.min(crossWest ? CROSS : 2, farthest('old'))]);
   trail([WORK.x, 8.5], [WORK.x, Math.min(-14.5, farthest('work'))]);
   if (farthest('lawn') < -60) trail([MILL.x, -50], [MILL.x, farthest('lawn') < -90 ? farthest('lawn') : -60]);
   for (const {x, z, lz} of surveyed) if (z < -60 && lz === -60) trail([MILL.x, lz], [x, lz]);
-  const crossWest = farthest('old') < CROSS + 10, crossEast = farthest('work') < CROSS;
-  trail([OLD.x, 25.5], [OLD.x, Math.min(crossWest ? CROSS : 2, farthest('old'))]);
   if (crossWest) trail([OLD.x, CROSS], [0, CROSS]);
   if (crossEast) trail([0, CROSS], [31, CROSS], [38, CROSS - 3.5], [WORK.x, CROSS - 3.5]);
   const marks = [];
@@ -2035,8 +2035,9 @@ Promise.resolve().then(async () => {
   for (const mark of marks) {
     // The arrow points from the lane to the shop. Both choices should fit the
     // phone's narrow view on arrival at a fork. The first pair on Main Street
-    // flank the fountain and benches.
-    const offset = mark.zone !== 'lawn' ? 3.3 : mark.z === 10 ? 6.75 : 4.05;
+    // flank the fountain and benches. Lanes off the windmill loop are short.
+    const room = Math.hypot(mark.x - mark.lane.x, mark.z - mark.lane.z) - plots.front;
+    const offset = mark.zone !== 'lawn' ? 3.3 : mark.z === 10 ? 6.75 : Math.min(4.05, room - 1.9);
     const post = signboard(mark.name, mark.lane.x - mark.nx * offset - Math.abs(mark.nz) * 2.72,
       mark.lane.z - mark.nz * offset - Math.abs(mark.nx) * 2.72,
       Math.atan2(mark.nz, -mark.nx), {project:mark.id});

@@ -1644,9 +1644,8 @@ def check_plan(browser, query, guests=0):
                 if (Math.abs(terrain(x, z) - m.group.position.y) > .05) problems.push(m.id + ' is not level');
                 for (const other of marks) if (other !== m && contains(other, x, z, .5)) problems.push(m.id + ' overlaps ' + other.id);
             }
-            // Lanes may run along a fence, but not through a yard.
             for (const [ax, az, bx, bz] of paths) for (let t = 0; t <= 1; t += .02) {
-                if (contains(m, ax + (bx - ax) * t, az + (bz - az) * t, -1)) problems.push('a lane crosses ' + m.id);
+                if (contains(m, ax + (bx - ax) * t, az + (bz - az) * t, -.01)) problems.push('a lane crosses ' + m.id);
             }
         }
         return [...new Set(problems)];
