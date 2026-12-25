@@ -1611,10 +1611,54 @@ def check_courtyards(browser):
     assert not errors, errors
 
 
-def check_behind_shops(browser):
+def check_plan(browser, query, guests=0):
+    """Whichever projects launch first, their yards are level and apart, and every lane joins the rest of the town."""
+    page = browser.new_page(viewport={"width": 480, "height": 300}, reduced_motion="reduce")
+    page.route("https://**/*", lambda route: route.abort())
+    if guests:
+        page.route("**/js/data.js", lambda route: route.fulfill(
+            content_type="application/javascript",
+            body=full_catalog_data_js() + "".join(
+                f"\nSITE.landmarks.push({{...SITE.landmarks[1], id:'guest{i}', name:'Guest {i}', blurb:'New project.'}});" for i in range(guests)),
+        ))
+    page.goto((ROOT / "index.html").as_uri() + query + "#ownthread")
+    page.wait_for_function("window.__play?.active")
+    problems = page.evaluate("""() => {
+        const {marks, paths, terrain} = __play, {contains, front, back, halfWidth} = TsukiPlots, problems = [];
+        const near = (x, z, [ax, az, bx, bz], within = .5) => {
+            const dx = bx - ax, dz = bz - az;
+            const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+            return Math.hypot(x - ax - t * dx, z - az - t * dz) < within;
+        };
+        const meet = (a, b) => near(a[0], a[1], b) || near(a[2], a[3], b) || near(b[0], b[1], a) || near(b[2], b[3], a);
+        const joined = new Set([paths[0]]);
+        for (const lane of joined) for (const other of paths) if (meet(lane, other)) joined.add(other);
+        for (const lane of paths) if (!joined.has(lane)) problems.push('a lane from ' + lane.slice(0, 2) + ' to ' + lane.slice(2) + ' is cut off');
+        // No lane stops more than a few steps past the last turning or shop.
+        for (const lane of paths) for (const [x, z] of [lane.slice(0, 2), lane.slice(2)]) {
+            if (!paths.some(other => other !== lane && near(x, z, other, 5)) && !marks.some(m => contains(m, x, z, 5))) problems.push('a lane stops at ' + [x, z]);
+        }
+        for (const m of marks) {
+            for (let across = -halfWidth; across <= halfWidth; across += 2) for (let along = back; along <= front; along += 2) {
+                const x = m.x + m.nx * along + m.nz * across, z = m.z + m.nz * along - m.nx * across;
+                if (Math.abs(terrain(x, z) - m.group.position.y) > .05) problems.push(m.id + ' is not level');
+                for (const other of marks) if (other !== m && contains(other, x, z, .5)) problems.push(m.id + ' overlaps ' + other.id);
+            }
+            // Lanes may run along a fence, but not through a yard.
+            for (const [ax, az, bx, bz] of paths) for (let t = 0; t <= 1; t += .02) {
+                if (contains(m, ax + (bx - ax) * t, az + (bz - az) * t, -1)) problems.push('a lane crosses ' + m.id);
+            }
+        }
+        return [...new Set(problems)];
+    }""")
+    assert not problems, (query, guests, problems)
+    page.close()
+
+
+def check_behind_shops(browser, query):
     """Step out from the back wall of every shop. The camera is inside it, and must still see Tsuki."""
     page = browser.new_page(viewport={"width": 480, "height": 300}, reduced_motion="reduce")
-    page.goto((ROOT / "index.html").as_uri() + "#ownthread")
+    page.goto((ROOT / "index.html").as_uri() + query + "#ownthread")
     page.wait_for_function("window.__play")
     seen = page.evaluate("""async () => {
         const {marks, solids, player, cam, actor: {hero}, height} = __play, seen = {};
@@ -1642,7 +1686,7 @@ def check_behind_shops(browser):
         }
         return seen;
     }""")
-    assert len(seen) == len(PUBLIC_PROJECTS) and min(seen.values()) > 900, seen
+    assert len(seen) >= len(PUBLIC_PROJECTS) and min(seen.values()) > 900, seen
 
 
 def check_arrivals(browser, phone):
@@ -2687,9 +2731,9 @@ def check_preview_areas(browser):
         const mark = __play.active;
         let instanced = 0;
         mark.group.traverse(n => { if (n.isInstancedMesh) instanced++; });
-        if (instanced < 1) throw Error('LikeSo bush InstancedMesh missing');
-        const mx = mark.x + mark.nz * 1.65 + mark.nx * 2.75;
-        const mz = mark.z - mark.nx * 1.65 + mark.nz * 2.75;
+        if (instanced < 1) throw Error('LikeSo bulbs missing');
+        const mx = mark.x + mark.nz * 1.4 + mark.nx * 2.6;
+        const mz = mark.z - mark.nx * 1.4 + mark.nz * 2.6;
         if (!__play.solids.some(s => Math.hypot(s.x - mx, s.z - mz) <= s.r)) {
             throw Error('LikeSo mailbox lacks collision coverage');
         }
@@ -2730,7 +2774,7 @@ def check_preview_areas(browser):
     page.evaluate("""() => {
         let instanced = 0;
         __play.active.group.traverse(n => { if (n.isInstancedMesh) instanced++; });
-        if (instanced < 1) throw Error('Mockfinch bush InstancedMesh missing');
+        if (instanced < 1) throw Error('Mockfinch bulbs missing');
     }""")
     page.locator("#guide-open").click()
     assert "Practice spoken job interviews" in page.locator('#guide a[data-stop="mockfinch"]').text_content()
@@ -2968,16 +3012,6 @@ if __name__ == "__main__":
             extra.goto((ROOT / "index.html").as_uri() + "#commander")
             extra.wait_for_function("window.__play?.active?.id === 'commander'")
             assert extra.evaluate("__play.active.zone === 'lawn' && __play.marks.every(m => Number.isFinite(m.z))")
-            assert extra.evaluate("""() => {
-                // No yard overlaps another, and nobody's way in crosses somebody else's yard.
-                const {marks} = __play, {contains, front, halfWidth} = TsukiPlots;
-                return marks.flatMap(m => {
-                    const at = (across, along) => [m.x + m.nx * along + m.nz * across, m.z + m.nz * along - m.nx * across];
-                    const reach = (m.lane.x - m.x) * m.nx + (m.lane.z - m.z) * m.nz;
-                    const spots = [at(-halfWidth, -6), at(halfWidth, -6), at(-halfWidth, front), at(halfWidth, front), at(0, (front + reach) / 2), at(0, reach)];
-                    return marks.filter(o => o !== m && spots.some(([x, z]) => contains(o, x, z, .5))).map(o => m.id + ' / ' + o.id);
-                });
-            }""") == []
             for landmark in extra.evaluate("__play.marks.map(m => m.id).filter(id => id !== 'guest')"):
                 extra.evaluate("id => location.hash = id", landmark)
                 extra.wait_for_function("id => __play.active?.id === id", arg=landmark)
@@ -3012,8 +3046,12 @@ if __name__ == "__main__":
                 check_podcast_listening(browser, motion)
         with launch() as browser:
             check_courtyards(browser)
-        with launch() as browser:
-            check_behind_shops(browser)
+        for query in ("", "?preview=all"):
+            with launch() as browser:
+                check_behind_shops(browser, query)
+        for query, guests in (("", 0), ("?preview=lens", 0), ("?preview=commander", 0), ("?preview=likeso", 0), ("", 3)):
+            with launch() as browser:
+                check_plan(browser, query, guests)
         for phone in (False, True):
             with launch() as browser:
                 check_arrivals(browser, phone)

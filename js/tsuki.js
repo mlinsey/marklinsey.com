@@ -151,13 +151,13 @@ Promise.resolve().then(async () => {
     main: i => [
       plot(24, 10, -1, 0, 0, 10), plot(-24, 10, 1, 0, 0, 10),
       plot(-24, -16, 1, 0, 0, -16), plot(24, -17, -1, 0, 0, -17),
-      plot(-31, -48, 1, 0, -9, -48), plot(27, -47, -1, 0, 6, -47),
-      plot(-15, -74, 0, 1, -15, -55), plot(11, -74, 0, 1, 11, -55),
-    ][i] || plot(i % 2 ? 22 : -26, 10 - 26 * Math.floor(i / 2), i % 2 ? -1 : 1, 0, MILL.x, 10 - 26 * Math.floor(i / 2)),
+      plot(-26, -48, 1, 0, -9, -48), plot(24, -47, -1, 0, 6, -47),
+      plot(-15, -79, 0, 1, -15, -60), plot(11, -79, 0, 1, 11, -60),
+    ][i] || plot(i % 2 ? 22 : -26, 6 - 26 * Math.floor(i / 2), i % 2 ? -1 : 1, 0, MILL.x, 6 - 26 * Math.floor(i / 2)),
     workshop: i => [
       plot(47, -23, 0, 1, 47, -3), plot(47, 17, 0, -1, 47, -3),
       plot(80, -14.5, -1, 0, 61, -14.5), plot(80, 8.5, -1, 0, 61, 8.5),
-    ][i] || plot(61 + (i % 2 ? 19 : -19), 5 - 26 * Math.floor(i / 2), i % 2 ? -1 : 1, 0, 61, 5 - 26 * Math.floor(i / 2)),
+    ][i] || plot(i % 2 ? 80 : 44, 5 - 26 * Math.floor(i / 2), i % 2 ? -1 : 1, 0, 61, 5 - 26 * Math.floor(i / 2)),
     brookside: i => {
       const z = [2, 25.5][i] ?? 25.5 - 23.5 * i;
       return plot(-70, z, 1, 0, -50, z);
@@ -190,7 +190,7 @@ Promise.resolve().then(async () => {
   const FACTS = [
     [-4.8, 12.2, 'Tsuki dug up an old logbook. I made Ebb so I could bring my years of entries with me to a new app.'],
     [-5, -10.5, 'You two can help with this house rule. I like taking machinery out when I can. Tsuki, let’s start by putting that wrench down.'],
-    [5, -34.5, 'Good nose, Tsuki. Espresso Map started with over a thousand Manhattan coffee permits, checking the house bean and espresso machine one counter at a time.'],
+    [5, -30, 'Good nose, Tsuki. Espresso Map started with over a thousand Manhattan coffee permits, checking the house bean and espresso machine one counter at a time.'],
     [-50, 25.5, 'Hear that hum, you two? My Mac mini runs the checks for every project in town. Good ears, Tsuki.'],
     [-30, -3, 'Good ears, Tsuki. Lantern Podcasts grew out of Lantern Reader after beta testers asked to listen to their morning briefing — five stories and five reactions in ten minutes.'],
     [42, -4.6, 'Good digging, Tsuki. Crossboard runs on a custom Fairy-Stockfish fork so chess, checkers, shogi and xiangqi armies can play by each other’s rules on one board.'],
@@ -825,11 +825,11 @@ Promise.resolve().then(async () => {
   trail([0, 25.5], [OLD.x, 25.5]);
   // Skirt the knoll from Lantern Reader to the bridge.
   trail([-9.4, 9], [-11.4, 18], [-12.5, 25.5]);
-  trail([OLD.x, 25.5], [OLD.x, Math.min(2, farthest('old'))]);
   trail([WORK.x, 8.5], [WORK.x, Math.min(-14.5, farthest('work'))]);
-  if (farthest('lawn') < -60) trail([MILL.x, -50], [MILL.x, farthest('lawn') < -80 ? farthest('lawn') : -55]);
-  for (const {x, z, lz} of surveyed) if (z < -60 && lz === -55) trail([MILL.x, lz], [x, lz]);
+  if (farthest('lawn') < -60) trail([MILL.x, -50], [MILL.x, farthest('lawn') < -90 ? farthest('lawn') : -60]);
+  for (const {x, z, lz} of surveyed) if (z < -60 && lz === -60) trail([MILL.x, lz], [x, lz]);
   const crossWest = farthest('old') < CROSS + 10, crossEast = farthest('work') < CROSS;
+  trail([OLD.x, 25.5], [OLD.x, Math.min(crossWest ? CROSS : 2, farthest('old'))]);
   if (crossWest) trail([OLD.x, CROSS], [0, CROSS]);
   if (crossEast) trail([0, CROSS], [31, CROSS], [38, CROSS - 3.5], [WORK.x, CROSS - 3.5]);
   const marks = [];
@@ -2642,7 +2642,7 @@ Promise.resolve().then(async () => {
   let mobileDprCap = 1.5;
   const state = {
     player, cam, camera, actor: null, marks, cameos, preview: marks.filter(m => m.hidden).map(m => m.id), facts: FACTS, found, active: null, target: null,
-    solids, height, terrain, rocks, popUp,
+    solids, height, terrain, rocks, popUp, paths: PATHS,
     setMood, isMobile, showThought, interactExhibit: interactActiveExhibit, sound: Sound,
   };
   Object.defineProperty(state, 'mood', { get: () => moodState.target, enumerable: true });
@@ -3114,7 +3114,7 @@ Promise.resolve().then(async () => {
         mark.seen = true;
         progress.textContent = foundSoFar();
       }
-      signWayOut(mark);
+      for (const m of marks) if (m === mark || m.next === mark) signWayOut(m);
       // The exhibit moves on its own, without taking over the walk.
       mark.enteredAt = clock;
       if (reducedMotion) mark.exhibit.tick(6, clock);
@@ -4176,6 +4176,7 @@ Promise.resolve().then(async () => {
   function signWayOut(mark) {
     const far = m => Math.hypot(m.sx - mark.sx, m.sz - mark.sz);
     const [next] = marks.filter(m => m !== mark && !m.seen).sort((a, b) => far(a) - far(b));
+    mark.next = next;
     if (!next) { mark.pointOn('You found them all!', null); return; }
     const dx = next.sx - mark.sx, dz = next.sz - mark.sz;
     const bearing = Math.atan2(dz * mark.nx - dx * mark.nz, dx * mark.nx + dz * mark.nz);

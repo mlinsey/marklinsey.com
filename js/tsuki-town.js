@@ -2225,7 +2225,7 @@ window.Town = (() => {
       square(reserve, HALF, REAR, WALL);
       reserve(0, -.95, .6); reserve(2.3, -.1, .6);
       const teal = '#2f8a83', deep = '#1c5a5c', cream = '#fff0cf', brass = '#f7b944', bronze = '#b9771f', ruby = '#b92f38', wine = '#7d1f2b', ink = '#1f2b3b', wood = '#94482a';
-      const stones = ['#cdbd9c', '#bdab8a', '#d9c9a8'], amber = glow('#ffb84c'), sides = [-1, 1];
+      const stones = ['#cdbd9c', '#bdab8a', '#d9c9a8'], amber = K.cutaway(glow('#ffb84c')), sides = [-1, 1];
       const house = G(g), hall = G(g, 0, ROOF, 0), loupe = G(g, X, EYE, .1), lamps = [];
       const bulb = new T.IcosahedronGeometry(.078, 1);
       const lit = (parent, geo, x, y, z, turn = 0) => { const m = add(parent, geo, amber, x, y, z); m.rotation.y = turn; lamps.push(m); return m; };
