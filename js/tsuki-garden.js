@@ -185,6 +185,8 @@ window.TsukiGarden = (() => {
     ring.z = Math.min(FAR, ring.z + SPEED * (dt || 0));
     ring.w = Math.min(1, ring.z / 3) * (1 - (ring.z / FAR) ** 2);
   });
+  // Three turns the normal round on back faces, which lit half of every tuft from below.
+  const BLADE_NORMAL = '#include <normal_fragment_begin>\n normal = normalize(vNormal);';
   const RIPPLE = `
     uniform vec4 ripple;
     vec3 rippleHop(vec2 at) {
@@ -347,8 +349,7 @@ window.TsukiGarden = (() => {
           diffuseColor.rgb *= 1.0 + vGust * 0.17 * (1.0 - vCrush) * (1.0 - uDusk * 0.55);
           diffuseColor.rgb *= 1.0 - vCrush * 0.22;
         `)
-        // Three turns the normal round on back faces, which lit half of every tuft from below.
-        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);')
+        .replace('#include <normal_fragment_begin>', BLADE_NORMAL)
         .replace('#include <output_fragment>', `
           vec3 _dl = reflectedLight.directDiffuse;
           float _lit = clamp((_dl.r + _dl.g + _dl.b) / max(0.001, (diffuseColor.r + diffuseColor.g + diffuseColor.b) * 0.65), 0.0, 1.0);
@@ -584,7 +585,7 @@ window.TsukiGarden = (() => {
         const l = point(r * (dx - dz * .66), y, .04 + r * (dz + dx * .66), '#504cea');
         const b = point(r * (dx + dz * .66), y, .04 + r * (dz - dx * .66), '#5869ff');
         const tip = point(dx * r * .49, y + .064, .04 + dz * r * .49, '#bbbaff');
-        faces.push(base, l, b, base, b, tip, base, tip, l, l, tip, b);
+        faces.push(base, b, l, base, tip, b, base, l, tip, l, b, tip);
       }
     } else if (!leaves) {
       const poppy = kind === 'poppy';
@@ -726,7 +727,7 @@ window.TsukiGarden = (() => {
       for (let i = 0; i < (mobile ? 1000 : 1500); i++) {
         const across = random() * 20 - 10, along = random() * 20 - 7;
         const x = mark.x + mark.nx * along + mark.nz * across, z = mark.z + mark.nz * along - mark.nx * across;
-        const edge = [0, 1, 2, 3, 4, 5, 6, 7].some(k => mark.paved(x + Math.cos(k * Math.PI / 4) * .95, z + Math.sin(k * Math.PI / 4) * .95));
+        const edge = [0, 1, 2, 3, 4, 5, 6, 7].some(k => mark.paved(x + Math.cos(k * Math.PI / 4) * 1.2, z + Math.sin(k * Math.PI / 4) * 1.2));
         if (!edge || !meadow(x, z)) continue;
         if (random() < .1) kind = species();
         plant('leaves', x, z, random() * 6.28, .55 + random() * .35);
@@ -1398,6 +1399,7 @@ window.TsukiGarden = (() => {
           diffuseColor.rgb *= 1.0 + vGust * 0.14 * (1.0 - vCrush) * (1.0 - uDusk * 0.55);
           diffuseColor.rgb *= 1.0 - vCrush * 0.18;
         `)
+        .replace('#include <normal_fragment_begin>', BLADE_NORMAL)
         .replace('#include <output_fragment>', `
           vec3 _dl = reflectedLight.directDiffuse;
           float _lit = clamp((_dl.r + _dl.g + _dl.b) / max(0.001, (diffuseColor.r + diffuseColor.g + diffuseColor.b) * 0.65), 0.0, 1.0);

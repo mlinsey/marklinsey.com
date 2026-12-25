@@ -14,7 +14,7 @@ window.createTsuki = function createTsuki(K) {
   furRamp.minFilter = furRamp.magFilter = T.LinearFilter;
   furRamp.needsUpdate = true;
   const coat = new T.MeshToonMaterial({ vertexColors: true, gradientMap: furRamp });
-  const harness = K.toon({ vertexColors: true, side: T.DoubleSide });
+  const harness = K.toon({ vertexColors: true, side: T.DoubleSide, bounce: 0 });
 
   // Grey brindle: fine diagonal streaks of fawn and charcoal over a mouse-grey coat,
   // broken up so they never read as stripes.
@@ -130,7 +130,7 @@ window.createTsuki = function createTsuki(K) {
       const iris = new T.Color('#7a5a3f').lerp(new T.Color('#a07c55'), 0.5 + 0.3 * Math.sin(Math.atan2(y, x) * 9));
       return z < 0.02 ? new T.Color('#3d302b') : iris.lerp(new T.Color('#1f1b1e'), 1 - smooth(r, 0.42, 0.52));
     }), coat).position.set(side * 0.165, 0.025, 0.2);
-    add(head, new T.SphereGeometry(0.008, 8, 6), K.mat('#fff5d8')).position.set(side * 0.158, 0.042, 0.243);
+    add(head, new T.SphereGeometry(0.008, 8, 6), K.toon({ color: '#fff5d8', bounce: 0 })).position.set(side * 0.158, 0.042, 0.243);
   }
 
   // Bat ears: a thin rounded shell, fur on the back and a pink bowl in front.

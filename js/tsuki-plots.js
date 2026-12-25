@@ -219,28 +219,39 @@ window.TsukiPlots = (() => {
     paving.quadraticCurveTo(420, 394, 346, 381);
     paving.bezierCurveTo(301 + bend, 399, 308, 477, 326, 515);
     paving.closePath();
-    // A boarded deck stands at one side of the yards by the water and the workbench.
+    // In yard metres, with a boarded deck at one side of the yards by the water and the workbench.
+    const stone = new Path2D(), boards = new Path2D(), M = 20 / 512;
+    stone.addPath(paving, new DOMMatrix([.86 * M, 0, 0, .96 * M, 36 * M - halfWidth, 20 * M + back]));
     const boarded = ['github', 'ebb', 'tsukiland'].includes(mark.id);
+    if (boarded) boards.rect(-7.41, 1.47, 3.62, 5.06);
     const paint = size => {
-      const [canvas, ink] = canvasOf(size, size), s = size / 512;
-      ink.setTransform(.86 * s, 0, 0, .96 * s, 36 * s, 20 * s);
-      ink.fillStyle = 'white';
-      ink.fill(paving);
+      const [canvas, ink] = canvasOf(size, size);
       ink.setTransform(size / 20, 0, 0, size / 20, size / 2, -back * size / 20);
-      if (boarded) ink.fillRect(-7.5, 1.4, 3.8, 5.3);
+      ink.fillStyle = ink.strokeStyle = 'white';
+      ink.fill(stone);
       return [canvas, ink];
     };
     const [mask, maskInk] = paint(512);
+    maskInk.fillStyle = 'black';
+    maskInk.fill(boards);
     maskInk.globalCompositeOperation = 'destination-over';
-    maskInk.fillStyle = 'black'; maskInk.fillRect(-halfWidth, back, 20, 20);
+    maskInk.fillRect(-halfWidth, back, 20, 20);
     const CELLS = 80;
-    const cells = paint(CELLS)[1].getImageData(0, 0, CELLS, CELLS).data;
-    mark.paved = (x, z) => {
-      const dx = x - mark.x, dz = z - mark.z;
-      const u = Math.floor((dx * mark.nz - dz * mark.nx + halfWidth) / (2 * halfWidth) * CELLS);
-      const v = Math.floor((dx * mark.nx + dz * mark.nz - back) / (front - back) * CELLS);
-      return u >= 0 && u < CELLS && v >= 0 && v < CELLS && cells[(v * CELLS + u) * 4 + 3] > 127;
+    const covers = margin => {
+      const ink = paint(CELLS)[1];
+      ink.fill(boards);
+      ink.lineWidth = 2 * margin;
+      if (margin) { ink.stroke(stone); ink.stroke(boards); }
+      const cells = ink.getImageData(0, 0, CELLS, CELLS).data;
+      return (x, z) => {
+        const dx = x - mark.x, dz = z - mark.z;
+        const u = Math.floor((dx * mark.nz - dz * mark.nx + halfWidth) / (2 * halfWidth) * CELLS);
+        const v = Math.floor((dx * mark.nx + dz * mark.nz - back) / (front - back) * CELLS);
+        return u >= 0 && u < CELLS && v >= 0 && v < CELLS && cells[(v * CELLS + u) * 4 + 3] > 127;
+      };
     };
+    mark.paved = covers(0);
+    mark.nearPaving = covers(.65); // The widest tuft or flower still roots outside this.
     const paved = new T.Mesh(new T.PlaneGeometry(halfWidth * 2, front - back), K.toon({
       map: K.paintedTexture('limestone'), alphaMap: K.pixelTexture(mask), alphaTest: .49,
       polygonOffset: true, polygonOffsetFactor: -2,
@@ -249,8 +260,8 @@ window.TsukiPlots = (() => {
     // r149 shares the UV transform between map and alphaMap. Tile only the
     // stone colour so the courtyard mask remains at its surveyed size.
     K.composeShader(paved.material, 'paved-uv', shader => {
-      const stone = T.ShaderChunk.map_fragment.replace('texture2D( map, vUv )', 'texture2D( map, vUv * 5.4 )');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', stone);
+      const tiled = T.ShaderChunk.map_fragment.replace('texture2D( map, vUv )', 'texture2D( map, vUv * 5.4 )');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', tiled);
     });
     paved.rotation.x = -Math.PI / 2;
     paved.position.set(0, .042, (front + back) / 2);
@@ -258,9 +269,10 @@ window.TsukiPlots = (() => {
     paved.renderOrder = 2;
     group.add(paved);
     if (boarded) {
-      const deck = K.G(group, -5.6, .06, 4);
+      // Level with the paving, so her paws and their shadows rest on top.
+      const deck = K.G(group, -5.6, .01, 4);
       for (let i = 0; i < 17; i++) K.B(deck, ['#a98a62', '#b4966c', '#9d7f59'][i % 3], 3.7, .07, .27, (i * 7 % 5 - 2) * .02, 0, (i - 8) * .3);
-      K.batchScenery(deck);
+      K.batchScenery(deck, K.vertexPaint);
     }
     for (const side of [-1, 1]) {
       const x = side * 3.2, z = front - 0.4;

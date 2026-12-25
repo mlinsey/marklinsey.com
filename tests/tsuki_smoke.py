@@ -1554,6 +1554,26 @@ def check_courtyards(browser):
             return Math.abs(p.x) < .8 && Math.abs(p.y) < .8 && p.z < 1;
         });
     }""")
+    # Grass grows inside every yard, and no blade or stem comes up through the paving.
+    grass = page.evaluate("""() => {
+        const {actor, marks} = __play, tufts = {}, astray = [];
+        const at = new THREE.Vector3(), matrix = new THREE.Matrix4();
+        actor.hero.parent.traverse(mesh => {
+            if (mesh.name !== 'Meadow') return;
+            const {position} = mesh.geometry.attributes, roots = [];
+            for (let i = 0; i < position.count; i++) if (position.getY(i) === 0) roots.push(i);
+            for (let i = 0; i < mesh.instanceMatrix.count; i++) {
+                matrix.fromArray(mesh.instanceMatrix.array, i * 16);
+                at.setFromMatrixPosition(matrix);
+                const mark = marks.find(m => TsukiPlots.contains(m, at.x, at.z));
+                if (!mark) continue;
+                tufts[mark.id] = (tufts[mark.id] || 0) + 1;
+                if (roots.some(r => (at.fromBufferAttribute(position, r).applyMatrix4(matrix), mark.paved(at.x, at.z)))) astray.push(mark.id);
+            }
+        });
+        return {bare: marks.filter(m => !(tufts[m.id] > 20)).map(m => m.id), astray};
+    }""")
+    assert grass == {"bare": [], "astray": []}, grass
     # The bear loses sight of the board on capture, then gets ready for another turn.
     page.wait_for_function("visor.rotation.x > -.05")
     assert page.evaluate("inFrame()")

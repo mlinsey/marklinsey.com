@@ -1150,7 +1150,7 @@ Promise.resolve().then(async () => {
     tex.repeat.set(100, 72);
     // Fade the same limestone as the shop yards into the sandy verges.
     // Sample in metres so the tiles keep their scale at the narrow riverbank.
-    const surface = K.toon({vertexColors:true, map:tex, rim: 0.22, cloudShadow: 0.85});
+    const surface = K.toon({vertexColors:true, map:tex, rim: 0.22, cloudShadow: 0.85, bounce: 0});
     K.composeShader(surface, 'terrain-lane', shader => {
       shader.uniforms.stone = {value: K.paintedTexture('limestone')};
       shader.vertexShader = 'attribute float paving; varying vec3 lane;\n' + shader.vertexShader.replace(
@@ -1871,7 +1871,6 @@ Promise.resolve().then(async () => {
     };
   })();
   const entCos = Math.cos(entrance.heading), entSin = Math.sin(entrance.heading);
-  const nearPaving = (m, x, z) => m.paved(x, z) || m.paved(x + .4, z) || m.paved(x - .4, z) || m.paved(x, z + .4) || m.paved(x, z - .4);
   const meadow = (x, z) => {
     if (x * x + z * z <= 96.04) return false;
     const wx = x - WORK.x, wz = z - WORK.z;
@@ -1886,7 +1885,7 @@ Promise.resolve().then(async () => {
     if (brook.shore(x, z) <= .5) return false;
     for (let i = 0; i < marks.length; i++) {
       const m = marks[i];
-      if (nearPaving(m, x, z)) return false;
+      if (m.nearPaving(x, z)) return false;
       const dx = m.sx - x, dz = m.sz - z;
       if (dx * dx + dz * dz < 11.56) return false;
     }
