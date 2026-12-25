@@ -313,7 +313,7 @@ window.Kit = (() => {
     const cfg = (options && typeof options === 'object' && !options.isColor)
       ? options
       : { color: options, ...(extra || {}) };
-    const { rim = 0.85, cloudShadow = 0.42, fogScale = 1.0, groundAO = false, plain = false, ...matOpts } = cfg;
+    const { rim = 0.85, cloudShadow = 0.42, bounce = 0.42, fogScale = 1.0, groundAO = false, plain = false, ...matOpts } = cfg;
     const material = new T.MeshToonMaterial({ ...matOpts, gradientMap: ramp });
     const aoCfg = groundAO
       ? (typeof groundAO === 'object'
@@ -332,12 +332,13 @@ window.Kit = (() => {
       shader.uniforms.uDusk = atmosphere.uDusk;
       shader.uniforms.uRim = { value: rim };
       shader.uniforms.uCloudShadow = { value: cloudShadow };
+      shader.uniforms.uBounce = { value: bounce };
       shader.uniforms.uFogScale = { value: fogScale };
       shader.uniforms.uFogLift = { value: plain ? 0 : .35 };
       // Ungraded paint: the same shader with nothing to add.
       if (plain) {
         shader.uniforms.uShadowTint = shader.uniforms.uSunTint = { value: new T.Color('#ffffff') };
-        shader.uniforms.uRim = shader.uniforms.uCloudShadow = { value: 0 };
+        shader.uniforms.uRim = shader.uniforms.uCloudShadow = shader.uniforms.uBounce = { value: 0 };
         shader.uniforms.uHazeTint = shader.uniforms.fogColor;
       }
       if (aoCfg) {
@@ -374,22 +375,21 @@ window.Kit = (() => {
         uniform float uDusk;
         uniform float uRim;
         uniform float uCloudShadow;
+        uniform float uBounce;
         uniform float uFogScale, uFogLift;
         ${aoCfg ? 'uniform float uGroundAOHeight;\nuniform float uGroundAOStrength;\nvarying float vGroundH;\n' : ''}
         varying vec3 vWorldPos;
       ` + shader.fragmentShader
         .replace('#include <output_fragment>', `
-          float _worldNyB = (vec4(normal, 0.0) * viewMatrix).y;
           vec3 _dl = reflectedLight.directDiffuse;
           float _lit = clamp((_dl.r + _dl.g + _dl.b) / max(0.001, (diffuseColor.r + diffuseColor.g + diffuseColor.b) * 0.72), 0.0, 1.0);
           outgoingLight *= mix(uShadowTint, uSunTint, smoothstep(0.15, 0.78, _lit));
-          // Sunlit paving throws warm light back up onto walls in the shade.
-          float _shade = 1.0 - smoothstep(0.15, 0.78, _lit);
-          float _up = smoothstep(9.0, -1.0, vWorldPos.y);
-          outgoingLight += diffuseColor.rgb * vec3(1.0, 0.80, 0.55) * (_shade * _up * (1.0 - smoothstep(0.3, 0.9, _worldNyB)) * 0.42 * (1.0 - uDusk));
           vec3 _vd = normalize(vViewPosition);
           float _fr = pow(1.0 - clamp(abs(dot(normal, _vd)), 0.0, 1.0), 3.0);
           float _worldNy = (vec4(normal, 0.0) * viewMatrix).y;
+          // Sunlit ground, and lamplit ground at dusk, throws warm light back up onto walls in the shade.
+          outgoingLight += diffuseColor.rgb * vec3(1.0, 0.80, 0.55) * (uBounce * (1.0 - smoothstep(0.15, 0.78, _lit))
+            * (1.0 - smoothstep(0.3, 0.9, _worldNy)) * (1.0 - smoothstep(-1.0, 9.0, vWorldPos.y)) * (1.0 - 0.45 * uDusk));
           float _skyUp = smoothstep(-0.25, 0.75, _worldNy);
           outgoingLight += (uRimColor * (0.35 + 0.65 * _lit) + (vec3(0.07, 0.12, 0.17) * uSkyTint) * _skyUp) * _fr * uRim;
           if (uCloudShadow > 0.001) {

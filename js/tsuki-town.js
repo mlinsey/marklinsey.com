@@ -359,13 +359,14 @@ window.Town = (() => {
       const grille = new T.Shape(); grille.moveTo(-1.62, 3.12);
       for (let i = 0; i <= 24; i++) { const a = Math.PI * (1 - i / 24); grille.lineTo(Math.cos(a) * 1.62, 3.12 + Math.sin(a) ** .9 * 2.02); }
       grille.closePath();
-      solid(grille, .06, cloth, .02);
+      add(g, new T.ShapeGeometry(grille), glow(cloth), 0, 0, .03);
       for (let i = 1; i < 10; i++) {
         const a = Math.PI * i / 10, len = Math.hypot(Math.cos(a) * 1.6, Math.sin(a) ** .9 * 2) - .62;
         const bar = B(g, i % 2 ? honey : walnut, i % 2 ? .1 : .13, len, .12, Math.cos(a) * (.62 + len / 2), 3.16 + Math.sin(a) * (.62 + len / 2) * 1.12, .12);
         bar.rotation.z = a - Math.PI / 2;
       }
       B(g, honey, 3.5, .14, .22, 0, 3.08, .1);
+      K.bulbs(g, '#ffd98c', 9, .38, 3.07, .24);
       // The tuning dial glows at the heart of it, and the needle hunts for a station.
       const half = new T.Shape(); half.moveTo(-.7, 0); half.absarc(0, 0, .7, Math.PI, 0, true); half.closePath();
       add(g, new T.ExtrudeGeometry(half, { depth: .1, bevelEnabled: false, curveSegments: 20 }), mat(walnut), 0, 3.13, .1);
@@ -388,7 +389,7 @@ window.Town = (() => {
       // Lit portholes down each side.
       for (const side of [-1, 1]) for (const z of [-1.1, -2.7]) win(g, side * (W + .16), 1.55, z, side * Math.PI / 2, 1.15, honey, true);
       // ON AIR, blinking.
-      const onAir = art(24, 10, (c) => { rect(c, '#5a0f14', 0, 0, 24, 10); text(c, 'ON AIR', 12, 6, '#ffffff', 7); }, false);
+      const onAir = art(120, 44, (c) => { rect(c, '#5a0f14', 0, 0, 120, 44); text(c, 'ON AIR', 60, 23, '#fff4e0', 30); }, false);
       const airSign = PL(g, onAir, 1.15, 0.42, 0, 2.62, 0.24);
       anim((t) => { airSign.material.color.setScalar(Math.sin(t * 3) > -0.3 ? 1.6 : 0.5); });
       // The mast, its blinking tip and the signal going out.

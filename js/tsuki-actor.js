@@ -73,7 +73,7 @@ window.loadTsukiActor = async function (kit, reducedMotion) {
       depthWrite: source.depthWrite};
     const polished = /nose|tsukieye/i.test(source.name);
     const material = polished ? new T.MeshPhongMaterial({...options, shininess: 40, specular: '#3a3a40'})
-      : kit.toon(options);
+      : kit.toon({...options, bounce: 0});
     if (material.isMeshToonMaterial) material.gradientMap = furRamp;
     if (/coat/i.test(source.name)) {
       // Light comes through her ears, so their rims and her head throw only a soft shade into the bowls.

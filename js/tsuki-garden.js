@@ -719,19 +719,18 @@ window.TsukiGarden = (() => {
         if (i%2) plant(i === 3 ? 'daisy' : kind,u,v,yaw+random()-.5,scale);
       }
     }
-    // Beds follow the edge of each yard's paving.
-    for (const m of marks) {
+    // Beds of leaves and flowers along the edge of each yard's paving.
+    for (const mark of marks) {
+      const local = mark.x < -36 ? 'spire' : mark.x > 36 ? 'gold' : 'poppy';
       let kind = species();
-      for (let i = 0; i < 1500; i++) {
-        const a = (random() - .5) * 20, b = random() * 20 - 7;
-        const x = m.x + m.nx * b + m.nz * a, z = m.z + m.nz * b - m.nx * a;
-        if (m.paved(x, z) || !meadow(x, z)) continue;
-        let near = false;
-        for (let k = 0; k < 8 && !near; k++) near = m.paved(x + Math.cos(k * .785) * .95, z + Math.sin(k * .785) * .95);
-        if (!near) continue;
+      for (let i = 0; i < (mobile ? 1000 : 1500); i++) {
+        const across = random() * 20 - 10, along = random() * 20 - 7;
+        const x = mark.x + mark.nx * along + mark.nz * across, z = mark.z + mark.nz * along - mark.nx * across;
+        const edge = [0, 1, 2, 3, 4, 5, 6, 7].some(k => mark.paved(x + Math.cos(k * Math.PI / 4) * .95, z + Math.sin(k * Math.PI / 4) * .95));
+        if (!edge || !meadow(x, z)) continue;
         if (random() < .1) kind = species();
         plant('leaves', x, z, random() * 6.28, .55 + random() * .35);
-        if (random() < .5) plant(random() < .6 ? kind : m.x < -36 ? 'spire' : m.x > 36 ? 'gold' : 'poppy', x, z, random() * 6.28, .55 + random() * .4);
+        if (random() < .5) plant(random() < .6 ? kind : local, x, z, random() * 6.28, .55 + random() * .4);
       }
     }
     const material = plantMaterial();

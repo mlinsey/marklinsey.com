@@ -202,32 +202,12 @@ window.TsukiPlots = (() => {
     batchScenery(yard);
   }
 
-  let featherScratch = null;
-  // Paint a bounded lawn, two side courts and a worn path to the doorstep.
-  // The survey line and the paired gate flags make the threshold visible.
+  // Pave the yard: along the foot of the buildings, wide in the middle and narrow between the gate posts.
+  // The meadow grows right up to the edge, so mark.paved tells it where to stop.
   function ground(group, mark, block, rocks) {
     const K = window.Kit, T = window.THREE;
     const {canvasOf, mulberry} = window.Play.kit;
-    const [canvas, ctx] = canvasOf(512, 512);
     const roll = mulberry(mark.id.split('').reduce((v, c) => v * 31 + c.charCodeAt(0), 17));
-    const palette = {
-      lawn: ['#88a967', '#a0bd74', '#c8ae88', '#e4d0ae'],
-      work: ['#959d74', '#abb080', '#b99d7c', '#d2baa0'],
-      old: ['#7c9a80', '#92aa8c', '#a99d89', '#c6beab'],
-    }[mark.zone];
-    ctx.fillStyle = palette[0];
-    ctx.fillRect(0, 0, 512, 512);
-    // Broad washes join smaller islands of planting across the plot.
-    for (let i = 0; i < 90; i++) {
-      ctx.beginPath();
-      ctx.ellipse(roll() * 512, roll() * 512, 14 + roll() * 66, 6 + roll() * 27, roll() * 3, 0, Math.PI * 2);
-      ctx.fillStyle = i % 3 ? palette[1] : '#677e69';
-      ctx.globalAlpha = .07 + roll() * .14;
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-    // Paving follows the foot of the buildings, widens into a working yard,
-    // and narrows between the gate posts. Joints give a planted paw a visual reference.
     const paving = new Path2D();
     const bend = (roll() - .5) * 55;
     paving.moveTo(189, 515);
@@ -239,98 +219,29 @@ window.TsukiPlots = (() => {
     paving.quadraticCurveTo(420, 394, 346, 381);
     paving.bezierCurveTo(301 + bend, 399, 308, 477, 326, 515);
     paving.closePath();
-    const whole = new Path2D(paving), tight = new Path2D();
-    tight.addPath(whole, new DOMMatrix([.86, 0, 0, .96, 256 * .14, 512 * .04]));
+    // A boarded deck stands at one side of the yards by the water and the workbench.
+    const boarded = ['github', 'ebb', 'tsukiland'].includes(mark.id);
+    const paint = size => {
+      const [canvas, ink] = canvasOf(size, size), s = size / 512;
+      ink.setTransform(.86 * s, 0, 0, .96 * s, 36 * s, 20 * s);
+      ink.fillStyle = 'white';
+      ink.fill(paving);
+      ink.setTransform(size / 20, 0, 0, size / 20, size / 2, -back * size / 20);
+      if (boarded) ink.fillRect(-7.5, 1.4, 3.8, 5.3);
+      return [canvas, ink];
+    };
+    const [mask, maskInk] = paint(512);
+    maskInk.globalCompositeOperation = 'destination-over';
+    maskInk.fillStyle = 'black'; maskInk.fillRect(-halfWidth, back, 20, 20);
+    const CELLS = 80;
+    const cells = paint(CELLS)[1].getImageData(0, 0, CELLS, CELLS).data;
     mark.paved = (x, z) => {
       const dx = x - mark.x, dz = z - mark.z;
-      const u = (dx * mark.nz - dz * mark.nx + halfWidth) / 20 * 512, v = (dx * mark.nx + dz * mark.nz - back) / 20 * 512;
-      return v > 505 || (u > 95 && u < 417 && v < 190) || ctx.isPointInPath(tight, u, v);
+      const u = Math.floor((dx * mark.nz - dz * mark.nx + halfWidth) / (2 * halfWidth) * CELLS);
+      const v = Math.floor((dx * mark.nx + dz * mark.nz - back) / (front - back) * CELLS);
+      return u >= 0 && u < CELLS && v >= 0 && v < CELLS && cells[(v * CELLS + u) * 4 + 3] > 127;
     };
-    ctx.fillStyle = palette[2];
-    ctx.fill(paving);
-    const [mask, maskInk] = canvasOf(512, 512);
-    maskInk.fillStyle = 'black'; maskInk.fillRect(0, 0, 512, 512);
-    maskInk.fillStyle = 'white'; maskInk.fill(tight);
-    if (['github', 'ebb', 'tsukiland'].includes(mark.id)) {
-      maskInk.fillStyle = 'black'; maskInk.fillRect(42, 214, 106, 134);
-      ctx.fillStyle = '#947e63';
-      for (let i = 0; i < 19; i++) ctx.fillRect(43, 215 + i * 7, 99 + roll() * 4, 6.1);
-    }
-    const darkSpecks = new Float32Array(1034 * 4);
-    let darkN = 0;
-    ctx.fillStyle = 'rgba(255,248,213,.18)';
-    for (let i = 0; i < 3100; i++) {
-      const sx = roll() * 512, sy = roll() * 512, sw = 1 + roll() * 4, sh = 1 + roll() * 1.8;
-      if (i % 3) {
-        ctx.fillRect(sx, sy, sw, sh);
-      } else {
-        darkSpecks[darkN++] = sx;
-        darkSpecks[darkN++] = sy;
-        darkSpecks[darkN++] = sw;
-        darkSpecks[darkN++] = sh;
-      }
-    }
-    ctx.fillStyle = 'rgba(73,97,72,.16)';
-    for (let i = 0; i < darkN; i += 4) {
-      ctx.fillRect(darkSpecks[i], darkSpecks[i + 1], darkSpecks[i + 2], darkSpecks[i + 3]);
-    }
-    // Feather the courtyard lawn's outer perimeter organically into the surrounding meadow.
-    // A quarter-scale (128x128) scratch canvas with blur(3.5px) matches a 512x512 blur(14px)
-    // at 1/16th the software-blur pixel work and zero per-plot canvas allocations.
-    if (!featherScratch) featherScratch = canvasOf(128, 128);
-    const [feather, fctx] = featherScratch;
-    fctx.setTransform(1, 0, 0, 1, 0, 0);
-    fctx.filter = 'none';
-    fctx.clearRect(0, 0, 128, 128);
-    fctx.scale(0.25, 0.25);
-    fctx.fillStyle = '#ffffff';
-    fctx.filter = 'blur(3.5px)';
-    fctx.beginPath();
-    const pad = 26;
-    const steps = 32;
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const x = pad + t * (512 - pad * 2);
-      const y = pad + Math.sin(t * 17 + mark.x) * 7 + Math.cos(t * 29) * 4;
-      if (!i) fctx.moveTo(x, y); else fctx.lineTo(x, y);
-    }
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const x = 512 - pad + Math.sin(t * 19 + mark.z) * 7 + Math.cos(t * 31) * 4;
-      const y = pad + t * (512 - pad * 2);
-      fctx.lineTo(x, y);
-    }
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const x = 512 - pad - t * (512 - pad * 2);
-      const y = 512 - pad + Math.sin(t * 15 - mark.x) * 7 + Math.cos(t * 27) * 4;
-      fctx.lineTo(x, y);
-    }
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const x = pad + Math.sin(t * 21 - mark.z) * 7 + Math.cos(t * 23) * 4;
-      const y = 512 - pad - t * (512 - pad * 2);
-      fctx.lineTo(x, y);
-    }
-    fctx.closePath();
-    fctx.fill();
-    // Keep the gate threshold strip opaque where the paving meets the street.
-    fctx.fillRect(175, 455, 162, 62);
-    ctx.globalCompositeOperation = 'destination-in';
-    ctx.drawImage(feather, 0, 0, 512, 512);
-    ctx.globalCompositeOperation = 'source-over';
-    const tile = new T.Mesh(new T.PlaneGeometry(halfWidth * 2, front - back), K.toon({
-      map: K.pixelTexture(canvas),
-      transparent: true, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -1,
-      rim: 0.25, cloudShadow: 0.85,
-    }));
-    tile.rotation.x = -Math.PI / 2;
-    tile.position.set(0, 0.035, (front + back) / 2);
-    tile.receiveShadow = true;
-    tile.renderOrder = 1;
-    if (['github', 'ebb', 'tsukiland'].includes(mark.id)) group.add(tile);
-    const paved = new T.Mesh(tile.geometry, K.toon({
+    const paved = new T.Mesh(new T.PlaneGeometry(halfWidth * 2, front - back), K.toon({
       map: K.paintedTexture('limestone'), alphaMap: K.pixelTexture(mask), alphaTest: .49,
       polygonOffset: true, polygonOffsetFactor: -2,
       rim: 0.25, cloudShadow: 0.85,
@@ -341,10 +252,16 @@ window.TsukiPlots = (() => {
       const stone = T.ShaderChunk.map_fragment.replace('texture2D( map, vUv )', 'texture2D( map, vUv * 5.4 )');
       shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', stone);
     });
-    paved.position.copy(tile.position); paved.position.y += .007;
-    paved.rotation.copy(tile.rotation); paved.receiveShadow = true;
+    paved.rotation.x = -Math.PI / 2;
+    paved.position.set(0, .042, (front + back) / 2);
+    paved.receiveShadow = true;
     paved.renderOrder = 2;
     group.add(paved);
+    if (boarded) {
+      const deck = K.G(group, -5.6, .06, 4);
+      for (let i = 0; i < 17; i++) K.B(deck, ['#a98a62', '#b4966c', '#9d7f59'][i % 3], 3.7, .07, .27, (i * 7 % 5 - 2) * .02, 0, (i - 8) * .3);
+      K.batchScenery(deck);
+    }
     for (const side of [-1, 1]) {
       const x = side * 3.2, z = front - 0.4;
       const gate = K.G(group, x, 0, z);

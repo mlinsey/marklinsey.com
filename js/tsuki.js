@@ -1871,6 +1871,7 @@ Promise.resolve().then(async () => {
     };
   })();
   const entCos = Math.cos(entrance.heading), entSin = Math.sin(entrance.heading);
+  const nearPaving = (m, x, z) => m.paved(x, z) || m.paved(x + .4, z) || m.paved(x - .4, z) || m.paved(x, z + .4) || m.paved(x, z - .4);
   const meadow = (x, z) => {
     if (x * x + z * z <= 96.04) return false;
     const wx = x - WORK.x, wz = z - WORK.z;
@@ -1885,7 +1886,7 @@ Promise.resolve().then(async () => {
     if (brook.shore(x, z) <= .5) return false;
     for (let i = 0; i < marks.length; i++) {
       const m = marks[i];
-      if (plots.contains(m, x, z)) { for (const [a, b] of [[0,0],[.45,0],[-.45,0],[0,.45],[0,-.45]]) if (m.paved(x + a, z + b)) return false; return true; }
+      if (nearPaving(m, x, z)) return false;
       const dx = m.sx - x, dz = m.sz - z;
       if (dx * dx + dz * dz < 11.56) return false;
     }
@@ -2356,7 +2357,7 @@ Promise.resolve().then(async () => {
     if (brook.onBridge(x, z)) return 'stone';
     if (rocks && rocks.topAt(x, z, y + 0.25) > terrainGridHeight(x, z) + 0.03) return 'stone';
     if (toPathNear(x, z) < 2.2 || x * x + z * z < 100 || Math.hypot(x - WORK.x, z - WORK.z) < 11.5 || Math.hypot(x - OLD.x, z - OLD.z) < OLD.r) return 'stone';
-    if (active && plots.contains(active, x, z)) return 'stone';
+    if (active?.paved(x, z)) return 'stone';
     return 'grass';
   }
 
@@ -3888,7 +3889,7 @@ Promise.resolve().then(async () => {
     slope.setFromUnitVectors(up, normal);
   }
   // Courtyard paving is drawn a little above the ground she stands on.
-  const shadeLift = (x, z) => marks.some(m => plots.contains(m, x, z)) ? .057 : .012;
+  const shadeLift = (x, z) => marks.some(m => m.paved(x, z)) ? .057 : .012;
   function pose(dt) {
     hero.position.set(player.x, player.y, player.z);
     const st = stanceAt(player.x, player.z, player.heading, player.y + 0.35);
