@@ -990,7 +990,7 @@ window.TsukiGarden = (() => {
   // Each way out of the fountain square has its own decorations. Bunting leads to
   // the windmill, paper lanterns to Brookside and pinwheels to Workshop Row.
   // No bunting pole stands in a lane to a yard.
-  function festival(scene, height, windmillZ, lanes) {
+  function festival(scene, height, windmillZ, lanes, cross, crossWest, crossEast) {
     const {G, C, S, solids, add, mat, batchScenery, anim, pennants} = Kit;
     const wood = '#764631', gold = '#e6ad4e', green = '#255545';
     const garlands = G(scene);
@@ -1006,11 +1006,14 @@ window.TsukiGarden = (() => {
     vane.computeVertexNormals();
     const spots = [];
     for (let z = -11; z > windmillZ + 9; z -= 11) {
-      if (lanes.every(lane => Math.abs(lane - z) > 3)) spots.push({kind:'bunting', x:0, z, dx:1, dz:0, half:4.45});
+      if ([...lanes, crossWest || crossEast ? cross : Infinity].every(lane => Math.abs(lane - z) > 3)) spots.push({kind:'bunting', x:0, z, dx:1, dz:0, half:4.45});
     }
     for (const x of [-15, -24, -33]) spots.push({kind:'lanterns', x, z:-3, dx:0, dz:1, half:2.7});
     for (const z of [8, 16]) spots.push({kind:'lanterns', x:-50, z, dx:1, dz:0, half:3.6});
     for (const x of [15.5, 22]) spots.push({kind:'pinwheels', x, z:-3, dx:0, dz:1, half:2.8});
+    // The cross lane carries the same decorations to the same places.
+    if (crossWest) for (const x of [-14, -25, -36]) spots.push({kind:'lanterns', x, z:cross, dx:0, dz:1, half:2.7});
+    if (crossEast) for (const x of [14, 25]) spots.push({kind:'pinwheels', x, z:cross, dx:0, dz:1, half:2.8});
     for (const {kind, x, z, dx, dz, half} of spots) {
       const points = [];
       for (const s of [-1,1]) {

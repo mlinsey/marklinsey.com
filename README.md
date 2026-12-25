@@ -16,9 +16,9 @@ Tap **Bark!** or press **B** to start the tour. The pigeons take off, the bark r
 
 Nobody gets instructions up front. If a visitor goes quiet at the gate, Mark adds how to set off. If they go quiet in town before walking anywhere themselves, or tap something that does nothing, Tsuki tells them to tap the ground and a gold ring marks a spot that works. Her second tip is to look around for projects. Tap **?** or press **H** to hear it from Mark at any time. In town, a second press sends him away.
 
-Follow the stone path under the arch to Ownthread. From there you can wander to every project by eye. Each lane ends at the front of a shop, and from each doorstep you can see the next. The sign on the way out of each yard names one you haven’t visited. Tap a wooden arrow or the picture hanging from it to follow the sign.
+Follow the stone path under the arch to Ownthread. From there you can wander to every project by eye. Each lane ends at the front of a shop, and from each doorstep you can see the next. The sign on the way out of each yard names the nearest one you haven’t visited. Tap a wooden arrow or the picture hanging from it to follow the sign.
 
-Three walks leave the fountain. Pinwheels and the gear clock lead east to Workshop Row, where four shops face the ribbon mast. Paper lanterns lead west to Brookside’s landing beside the spring. Bunting leads north past Lantern Podcasts to the windmill.
+Three walks leave the fountain. Pinwheels and the gear clock lead east to Workshop Row, where four shops face the ribbon mast. Paper lanterns lead west to Brookside’s landing beside the spring. Bunting leads north past Lantern Podcasts to the windmill. As more projects launch, their shops gather around the windmill and along the north ends of the other two districts. A cross lane then joins all three, so you can walk home a different way.
 
 The compass under the district name points toward a nearby project Tsuki hasn’t reached yet and counts the ones she has. Face the fence and it turns gold and shows you the project’s picture. Tap **Visit** to go straight to its doorstep.
 

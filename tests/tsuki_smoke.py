@@ -2955,7 +2955,7 @@ if __name__ == "__main__":
         with launch() as browser:
             check_town(browser, 390, 844, 3, "reduce")
         with launch() as browser:
-            # Moving a project onto Main Street extends the street past six plots.
+            # Moving a project onto Main Street extends it past the eight plots around the fountain and windmill.
             extra = browser.new_page()
             errors = []
             extra.on("pageerror", lambda error: errors.append(str(error)))
@@ -2968,6 +2968,16 @@ if __name__ == "__main__":
             extra.goto((ROOT / "index.html").as_uri() + "#commander")
             extra.wait_for_function("window.__play?.active?.id === 'commander'")
             assert extra.evaluate("__play.active.zone === 'lawn' && __play.marks.every(m => Number.isFinite(m.z))")
+            assert extra.evaluate("""() => {
+                // No yard overlaps another, and nobody's way in crosses somebody else's yard.
+                const {marks} = __play, {contains, front, halfWidth} = TsukiPlots;
+                return marks.flatMap(m => {
+                    const at = (across, along) => [m.x + m.nx * along + m.nz * across, m.z + m.nz * along - m.nx * across];
+                    const reach = (m.lane.x - m.x) * m.nx + (m.lane.z - m.z) * m.nz;
+                    const spots = [at(-halfWidth, -6), at(halfWidth, -6), at(-halfWidth, front), at(halfWidth, front), at(0, (front + reach) / 2), at(0, reach)];
+                    return marks.filter(o => o !== m && spots.some(([x, z]) => contains(o, x, z, .5))).map(o => m.id + ' / ' + o.id);
+                });
+            }""") == []
             for landmark in extra.evaluate("__play.marks.map(m => m.id).filter(id => id !== 'guest')"):
                 extra.evaluate("id => location.hash = id", landmark)
                 extra.wait_for_function("id => __play.active?.id === id", arg=landmark)
