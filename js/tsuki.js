@@ -4089,7 +4089,9 @@ Promise.resolve().then(async () => {
     const extraRoom = talk.classList.contains('welcome') ? .04 : .25;
     const room = dialogOpen ? clamp(panelTop / cssH + extraRoom, portrait ? .72 : .58, 1) : 1;
     const halfField = Math.tan(baseField * Math.PI / 360) / room;
-    const walkingField = 2 * Math.atan(halfField) * 180 / Math.PI;
+    // Fit a shop across a phone, and all four captains close to the board.
+    const wide = .34 / camera.aspect;
+    const walkingField = 2 * Math.atan(active?.id === 'crossboard' ? Math.max(halfField, wide) : halfField) * 180 / Math.PI;
     // Fit the gate above her ears even when a short landscape viewport
     // gives the dialogue half the stage. Width constrains the sign on phones.
     const greetingRoom = dialogOpen ? Math.min(1, panelTop / cssH + .04) : .91;
@@ -4097,7 +4099,7 @@ Promise.resolve().then(async () => {
     // Fit the shop between the buttons and the text, from Tsuki's paws to its roof, and beside its exhibit.
     const eye = 1.2 + .1 * back, space = Math.max(1, (dialogOpen ? panelTop - 28 : cssH * .88) - (portrait ? 100 : 56));
     const shopRise = eye / back + (cam.tall - eye) / (back + 12.7);
-    const shopField = Math.min(76, 2 * Math.atan(Math.max(shopRise * cssH / 2 / space, .34 / camera.aspect)) * 180 / Math.PI);
+    const shopField = Math.min(76, 2 * Math.atan(Math.max(shopRise * cssH / 2 / space, wide)) * 180 / Math.PI);
     const field = T.MathUtils.lerp(T.MathUtils.lerp(walkingField, shopField, cam.shop), greetingField, portraitMix);
     if (Math.abs(field - camera.fov) > .01) {
       camera.fov += (field - camera.fov) * ease;
