@@ -347,6 +347,8 @@ window.TsukiGarden = (() => {
           diffuseColor.rgb *= 1.0 + vGust * 0.17 * (1.0 - vCrush) * (1.0 - uDusk * 0.55);
           diffuseColor.rgb *= 1.0 - vCrush * 0.22;
         `)
+        // Three turns the normal round on back faces, which lit half of every tuft from below.
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);')
         .replace('#include <output_fragment>', `
           vec3 _dl = reflectedLight.directDiffuse;
           float _lit = clamp((_dl.r + _dl.g + _dl.b) / max(0.001, (diffuseColor.r + diffuseColor.g + diffuseColor.b) * 0.65), 0.0, 1.0);
@@ -621,7 +623,7 @@ window.TsukiGarden = (() => {
     return geometry;
   }
 
-  function borders(scene, height, entrance, paths, meadow, verge, rocks, normalAt) {
+  function borders(scene, height, entrance, paths, meadow, verge, rocks, normalAt, marks = []) {
     const random = window.Play.kit.mulberry(751);
     const beds = {leaves: [], daisy: [], gold: [], spire: [], poppy: []};
     const flowers = ['daisy', 'spire', 'poppy', 'daisy'];
@@ -715,6 +717,21 @@ window.TsukiGarden = (() => {
         const scale = .6 + .59*random();
         plant('leaves',u,v,random()*6,scale);
         if (i%2) plant(i === 3 ? 'daisy' : kind,u,v,yaw+random()-.5,scale);
+      }
+    }
+    // Beds follow the edge of each yard's paving.
+    for (const m of marks) {
+      let kind = species();
+      for (let i = 0; i < 1500; i++) {
+        const a = (random() - .5) * 20, b = random() * 20 - 7;
+        const x = m.x + m.nx * b + m.nz * a, z = m.z + m.nz * b - m.nx * a;
+        if (m.paved(x, z) || !meadow(x, z)) continue;
+        let near = false;
+        for (let k = 0; k < 8 && !near; k++) near = m.paved(x + Math.cos(k * .785) * .95, z + Math.sin(k * .785) * .95);
+        if (!near) continue;
+        if (random() < .1) kind = species();
+        plant('leaves', x, z, random() * 6.28, .55 + random() * .35);
+        if (random() < .5) plant(random() < .6 ? kind : m.x < -36 ? 'spire' : m.x > 36 ? 'gold' : 'poppy', x, z, random() * 6.28, .55 + random() * .4);
       }
     }
     const material = plantMaterial();

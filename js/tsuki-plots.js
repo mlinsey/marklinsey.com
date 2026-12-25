@@ -239,11 +239,18 @@ window.TsukiPlots = (() => {
     paving.quadraticCurveTo(420, 394, 346, 381);
     paving.bezierCurveTo(301 + bend, 399, 308, 477, 326, 515);
     paving.closePath();
+    const whole = new Path2D(paving), tight = new Path2D();
+    tight.addPath(whole, new DOMMatrix([.86, 0, 0, .96, 256 * .14, 512 * .04]));
+    mark.paved = (x, z) => {
+      const dx = x - mark.x, dz = z - mark.z;
+      const u = (dx * mark.nz - dz * mark.nx + halfWidth) / 20 * 512, v = (dx * mark.nx + dz * mark.nz - back) / 20 * 512;
+      return v > 505 || (u > 95 && u < 417 && v < 190) || ctx.isPointInPath(tight, u, v);
+    };
     ctx.fillStyle = palette[2];
     ctx.fill(paving);
     const [mask, maskInk] = canvasOf(512, 512);
     maskInk.fillStyle = 'black'; maskInk.fillRect(0, 0, 512, 512);
-    maskInk.fillStyle = 'white'; maskInk.fill(paving);
+    maskInk.fillStyle = 'white'; maskInk.fill(tight);
     if (['github', 'ebb', 'tsukiland'].includes(mark.id)) {
       maskInk.fillStyle = 'black'; maskInk.fillRect(42, 214, 106, 134);
       ctx.fillStyle = '#947e63';
@@ -322,12 +329,12 @@ window.TsukiPlots = (() => {
     tile.position.set(0, 0.035, (front + back) / 2);
     tile.receiveShadow = true;
     tile.renderOrder = 1;
-    group.add(tile);
+    if (['github', 'ebb', 'tsukiland'].includes(mark.id)) group.add(tile);
     const paved = new T.Mesh(tile.geometry, K.toon({
       map: K.paintedTexture('limestone'), alphaMap: K.pixelTexture(mask), alphaTest: .49,
       polygonOffset: true, polygonOffsetFactor: -2,
       rim: 0.25, cloudShadow: 0.85,
-      color: {lawn:'#fff8e9', work:'#f2e7d4', old:'#dfdfd2'}[mark.zone]}));
+      color: {lawn:'#f6e7cb', work:'#efdcbd', old:'#e6dcc6'}[mark.zone]}));
     // r149 shares the UV transform between map and alphaMap. Tile only the
     // stone colour so the courtyard mask remains at its surveyed size.
     K.composeShader(paved.material, 'paved-uv', shader => {

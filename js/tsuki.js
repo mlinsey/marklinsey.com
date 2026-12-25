@@ -1885,7 +1885,7 @@ Promise.resolve().then(async () => {
     if (brook.shore(x, z) <= .5) return false;
     for (let i = 0; i < marks.length; i++) {
       const m = marks[i];
-      if (plots.contains(m, x, z)) return false;
+      if (plots.contains(m, x, z)) { for (const [a, b] of [[0,0],[.45,0],[-.45,0],[0,.45],[0,-.45]]) if (m.paved(x + a, z + b)) return false; return true; }
       const dx = m.sx - x, dz = m.sz - z;
       if (dx * dx + dz * dz < 11.56) return false;
     }
@@ -1894,7 +1894,7 @@ Promise.resolve().then(async () => {
     return toPathNear(x, z) > 2;
   };
   const verge = window.TsukiStonework.fence(scene, town, townEdge, fastHeight);
-  window.TsukiGarden.borders(scene, fastHeight, entrance, PATHS, meadow, verge, rocks, terrainGridNormal);
+  window.TsukiGarden.borders(scene, fastHeight, entrance, PATHS, meadow, verge, rocks, terrainGridNormal, marks);
   const flowerSpots = [];
   {
     const gUp = new T.Vector3(0, 1, 0), gN = new T.Vector3();

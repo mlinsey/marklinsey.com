@@ -379,9 +379,14 @@ window.Kit = (() => {
         varying vec3 vWorldPos;
       ` + shader.fragmentShader
         .replace('#include <output_fragment>', `
+          float _worldNyB = (vec4(normal, 0.0) * viewMatrix).y;
           vec3 _dl = reflectedLight.directDiffuse;
           float _lit = clamp((_dl.r + _dl.g + _dl.b) / max(0.001, (diffuseColor.r + diffuseColor.g + diffuseColor.b) * 0.72), 0.0, 1.0);
           outgoingLight *= mix(uShadowTint, uSunTint, smoothstep(0.15, 0.78, _lit));
+          // Sunlit paving throws warm light back up onto walls in the shade.
+          float _shade = 1.0 - smoothstep(0.15, 0.78, _lit);
+          float _up = smoothstep(9.0, -1.0, vWorldPos.y);
+          outgoingLight += diffuseColor.rgb * vec3(1.0, 0.80, 0.55) * (_shade * _up * (1.0 - smoothstep(0.3, 0.9, _worldNyB)) * 0.42 * (1.0 - uDusk));
           vec3 _vd = normalize(vViewPosition);
           float _fr = pow(1.0 - clamp(abs(dot(normal, _vd)), 0.0, 1.0), 3.0);
           float _worldNy = (vec4(normal, 0.0) * viewMatrix).y;

@@ -326,19 +326,73 @@ window.Town = (() => {
 
     // Lantern Podcasts: a radio hut that is always on air.
     'lantern-podcasts'(g, mark, blockScenery) {
-      block(g, 4.4, 2.8, 4, 'plank', '#765775', '#4c3c54');
-      B(g, '#4c3c54', 4.7, 0.3, 4.3, 0, 2.95, -2);
-      door(g, 1.2, GOLD);
-      win(g, -1.0, 1.5, 0.04, 0, 1.3, '#dabb77');
-      plaque(g, mark, 1.4, -1.0, 3.8, -0.4).rotation.x = -0.12;
-      B(g, DWOOD, 0.1, 0.5, 0.1, -1.5, 3.25, -0.4);
-      B(g, DWOOD, 0.1, 0.5, 0.1, -0.5, 3.25, -0.4);
+      // The whole studio is a cathedral radio, big enough to walk into.
+      const walnut = '#8a4631', cherry = ['#a9583a', '#b8643f', '#9c4e36', '#b05e3d'], honey = '#e3a650', cloth = '#6d4a8c', cream = '#ffe6b4';
+      const W = 2.45, WALL = 2.5, RISE = 3.35, DEEP = 3.9;
+      // Half the arch, from the eaves to the crown.
+      const arch = (t, r = 0) => [Math.cos(t * Math.PI / 2) ** .82 * (W + r), WALL + Math.sin(t * Math.PI / 2) ** .92 * (RISE + r)];
+      const outline = (r, foot = 0) => {
+        const s = new T.Shape(); s.moveTo(-W - r, foot);
+        for (let i = 0; i <= 18; i++) { const [x, y] = arch(i / 18, r); s.lineTo(-x, y); }
+        for (let i = 17; i >= 0; i--) { const [x, y] = arch(i / 18, r); s.lineTo(x, y); }
+        s.lineTo(W + r, foot); s.closePath(); return s;
+      };
+      const solid = (shape, depth, paint, z) => add(g, new T.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 20 }), mat(paint), 0, 0, z);
+      solid(outline(0), DEEP, '#c07a4c', -DEEP);
+      // Rounded staves wrap over the top like the tiles on the mill.
+      let turn = 0;
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 6; i++) B(g, cherry[turn++ % 4], .16, WALL / 6 - .03, DEEP - .1, side * (W + .06), (i + .5) * WALL / 6, -DEEP / 2);
+        for (let i = 0; i < 13; i++) {
+          const [x0, y0] = arch(i / 13, .02), [x1, y1] = arch((i + 1) / 13, .02);
+          B(g, cherry[turn++ % 4], .19, Math.hypot(x1 - x0, y1 - y0) + .05, DEEP - .05, side * (x0 + x1) / 2, (y0 + y1) / 2, -DEEP / 2).rotation.z = side * Math.atan2(x0 - x1, y1 - y0);
+        }
+      }
+      // Heavy mouldings front and back, with a honey bead inside.
+      const ring = (outer, inner, foot) => { const s = outline(outer); s.holes.push(new T.Path(outline(inner, foot).getPoints())); return s; };
+      for (const z of [-.02, -DEEP - .2]) solid(ring(.24, -.2, .01), .28, walnut, z);
+      solid(ring(-.2, -.31, .02), .2, honey, 0);
+      // A stone foot and a step.
+      for (let i = 0; i < 9; i++) B(g, ['#cdbd9c', '#bdab8a', '#d9c9a8'][i % 3], .6, .34, .3, -2.4 + i * .6, .17, .19);
+      B(g, '#b8a685', 5.5, .3, DEEP, 0, .15, -DEEP / 2 - .05);
+      // The speaker: plum cloth behind a honey sunburst.
+      const grille = new T.Shape(); grille.moveTo(-1.62, 3.12);
+      for (let i = 0; i <= 24; i++) { const a = Math.PI * (1 - i / 24); grille.lineTo(Math.cos(a) * 1.62, 3.12 + Math.sin(a) ** .9 * 2.02); }
+      grille.closePath();
+      solid(grille, .06, cloth, .02);
+      for (let i = 1; i < 10; i++) {
+        const a = Math.PI * i / 10, len = Math.hypot(Math.cos(a) * 1.6, Math.sin(a) ** .9 * 2) - .62;
+        const bar = B(g, i % 2 ? honey : walnut, i % 2 ? .1 : .13, len, .12, Math.cos(a) * (.62 + len / 2), 3.16 + Math.sin(a) * (.62 + len / 2) * 1.12, .12);
+        bar.rotation.z = a - Math.PI / 2;
+      }
+      B(g, honey, 3.5, .14, .22, 0, 3.08, .1);
+      // The tuning dial glows at the heart of it, and the needle hunts for a station.
+      const half = new T.Shape(); half.moveTo(-.7, 0); half.absarc(0, 0, .7, Math.PI, 0, true); half.closePath();
+      add(g, new T.ExtrudeGeometry(half, { depth: .1, bevelEnabled: false, curveSegments: 20 }), mat(walnut), 0, 3.13, .1);
+      const face = new T.Shape(); face.moveTo(-.57, 0); face.absarc(0, 0, .57, Math.PI, 0, true); face.closePath();
+      add(g, new T.ShapeGeometry(face, 20), glow('#ffcf6e'), 0, 3.17, .215);
+      for (let i = 1; i < 8; i++) { const a = Math.PI * i / 8; B(g, walnut, .025, .12, .02, Math.cos(a) * .47, 3.17 + Math.sin(a) * .47, .22).rotation.z = a - Math.PI / 2; }
+      const needle = G(g, 0, 3.17, .24); B(needle, '#c23b2b', .04, .48, .02, 0, .24, 0);
+      anim((t) => { needle.rotation.z = Math.sin(t * .5) * .8 + Math.sin(t * 1.7) * .14; });
+      // An arched door between two tuning knobs.
+      door(g, 0, '#2f7f78', .06, 1.12);
+      B(g, honey, .16, 2.2, .18, -.72, 1.1, .1); B(g, honey, .16, 2.2, .18, .72, 1.1, .1);
+      B(g, honey, 1.62, .17, .22, 0, 2.22, .1);
+      for (const x of [-1.5, 1.5]) {
+        C(g, walnut, .5, .54, .14, x, 1.35, .1, 20).rotation.x = Math.PI / 2;
+        C(g, cream, .37, .42, .3, x, 1.35, .24, 12).rotation.x = Math.PI / 2;
+        C(g, honey, .2, .22, .1, x, 1.35, .42, 16).rotation.x = Math.PI / 2;
+        B(g, walnut, .06, .3, .05, x, 1.5, .47);
+      }
+      plaque(g, mark, .8, 2.0, 2.45, .3, 0);
+      // Lit portholes down each side.
+      for (const side of [-1, 1]) for (const z of [-1.1, -2.7]) win(g, side * (W + .16), 1.55, z, side * Math.PI / 2, 1.15, honey, true);
       // ON AIR, blinking.
       const onAir = art(24, 10, (c) => { rect(c, '#5a0f14', 0, 0, 24, 10); text(c, 'ON AIR', 12, 6, '#ffffff', 7); }, false);
-      const airSign = PL(g, onAir, 1.0, 0.42, 1.2, 2.35, 0.08);
+      const airSign = PL(g, onAir, 1.15, 0.42, 0, 2.62, 0.24);
       anim((t) => { airSign.material.color.setScalar(Math.sin(t * 3) > -0.3 ? 1.6 : 0.5); });
       // The mast, its blinking tip and the signal going out.
-      const mast = still(G(g, 1.2, 3.1, -2.2));
+      const mast = still(G(g, 0, 5.75, -2.2));
       for (let i = 0; i < 4; i++) tilt(B(mast, '#c9c2d8', 0.07, 4.6, 0.07, Math.cos(i * 1.57 + 0.78) * 0.3, 2.3, Math.sin(i * 1.57 + 0.78) * 0.3), Math.sin(i * 1.57 + 0.78) * -0.12, 0, Math.cos(i * 1.57 + 0.78) * 0.12);
       for (let i = 0; i < 5; i++) B(mast, '#c9c2d8', 0.6 - i * 0.1, 0.05, 0.6 - i * 0.1, 0, 0.6 + i * 0.9, 0);
       const tip = add(mast, new T.IcosahedronGeometry(0.14, 1), new T.MeshBasicMaterial({ color: RED }), 0, 4.7, 0);
@@ -372,14 +426,6 @@ window.Town = (() => {
       for (const x of [-.45, .45]) B(studio, GOLD, .08, .69, .1, x, 1.9, 0);
       B(studio, GOLD, .95, .09, .1, 0, 1.55, 0);
       K.batchScenery(studio);
-      // Tape reels on the wall, and a pair of headphones.
-      const reels = [-0.45, 0.45].map((x) => {
-        const r = C(g, '#fffaf0', 0.26, 0.26, 0.06, -1.0 + x, 2.5, 0.06, 10);
-        r.rotation.x = Math.PI / 2;
-        B(r, INK, 0.5, 0.08, 0.08, 0, 0.02, 0);
-        return r;
-      });
-      anim((t) => reels.forEach((r) => { r.rotation.y = t * 1.5; }));
       B(g, DWOOD, 0.1, 1.1, 0.1, 2.3, 0.55, 2.7);
       R(g, INK, 0.2, 0.035, 2.3, 1.2, 2.7);
       S(g, RED, 0.1, 2.1, 1.12, 2.7);
@@ -390,7 +436,7 @@ window.Town = (() => {
         blockScenery(2.3, 2.7, 0.30);
       }
       K.batchScenery(g, K.vertexPaint, false);
-      return 6.6;
+      return 7.2;
     },
 
     // ownthread: the tailor's.
