@@ -4,6 +4,8 @@ The whole site is a pop-up book. The cover is layered cut paper at night. It ope
 
 The town is for wandering between projects without the map. Turn every shop toward the lane people arrive by. Keep the view open from each doorstep to the next shop, and put tall scenery behind the shops rather than between them. End lanes at a project. Give each district a shared square and its own decorations leading there from the fountain.
 
+Give each shop the shape of its project, so you can tell from across the square what lives there: Lantern Podcasts is a cathedral radio big enough to walk into. Build it with the mill's care, from stone foot to roof tiles, and light something in its front for dusk. Let meadow grass and flowers grow right up to the paving.
+
 Use the painted blue mountain horizon, warm honey paving, deep green wood, gold fittings and clusters of small flowers as references for new scenery. Echo the gate in the dialogue and wayfinding. Use Spectral for names and Figtree for dialogue and instructions.
 
 Movement should explain an action. Tsuki looks up to greet you, follows the path you choose and reacts to discoveries. Respect reduced motion throughout.
