@@ -991,6 +991,39 @@ def check_landscape_cards(browser):
             }"""), (landmark, width, height)
 
 
+def check_compass(browser):
+    """Beside an open card the compass names the same shop as the sign out of the yard, and covers nothing."""
+    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, reduced_motion="reduce")
+    page.route("https://**/*", lambda route: route.abort())
+    page.goto((ROOT / "index.html").as_uri() + "#launchmas")
+    page.wait_for_function("window.__play?.active && !document.querySelector('#talk').hidden")
+    for width, height in ((320, 568), (390, 844), (568, 240), (568, 320), (667, 375), (844, 390), (820, 1180), (1280, 720)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("h => __play.camera.aspect && document.querySelector('#stage').clientHeight === h", arg=height)
+        covered = page.evaluate("""() => {
+            const box = node => node.getBoundingClientRect(), c = box(document.querySelector('#compass'));
+            return c.width ? [...document.querySelectorAll('#talk, .bark-fab, .controls button, .controls a, .help-open, .sound-toggle, .mood-toggle')]
+                .filter(node => { const r = box(node); return r.width && r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top; })
+                .map(node => node.id || node.className || node.textContent) : null;
+        }""")
+        # A sideways phone with its address bar showing has no room for both.
+        assert covered == (None if height == 240 else []), (width, height, covered)
+    page.set_viewport_size({"width": 1280, "height": 720})
+    names_next = "() => document.querySelector('#compass').hash === '#' + __play.active?.next.id"
+    page.wait_for_function(names_next)
+    # A visitor on the keyboard keeps the compass focused while walking into another yard.
+    page.keyboard.press("Tab")
+    page.locator("#compass").focus()
+    assert page.evaluate("document.querySelector('#compass').matches(':focus-visible')")
+    for stop in ("ebb", "ownthread", "crossboard"):
+        page.evaluate("""id => {
+            const m = __play.marks.find(m => m.id === id);
+            Object.assign(__play.player, {x: m.sx, z: m.sz, vx: 0, vz: 0});
+        }""", stop)
+        page.wait_for_function("id => __play.active?.id === id", arg=stop)
+        page.wait_for_function(names_next)
+
+
 def check_wayfinding(page):
     page.evaluate("""async () => {
         const scene = __play.actor.hero.parent;
@@ -2995,6 +3028,8 @@ if __name__ == "__main__":
             check_profile(browser)
         with launch() as browser:
             check_landscape_cards(browser)
+        with launch() as browser:
+            check_compass(browser)
         for query in ("", "?preview=all"):
             with launch() as browser:
                 check_wandering(browser, query)

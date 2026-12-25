@@ -1615,7 +1615,7 @@ window.Town = (() => {
 
       // The hall: plaster between lacquered posts, on a stone foot.
       const front = -2.3, rear = -4.4, middle = (front + rear) / 2;
-      add(g, new T.BoxGeometry(5.3, 4.3, 2.1), skin('plaster', '#f2dfba', '#c9ab80', 4, 3, true), 0, 2.45, middle);
+      add(g, new T.BoxGeometry(5.3, 4.3, 2.1).translate(0, 2.15, 0), skin('plaster', '#f2dfba', '#c9ab80', 4, 3, true), 0, .3, middle);
       B(g, stones[1], 5.5, .5, 2.3, 0, .25, middle);
       for (let row = 0; row < 2; row++) {
         for (let i = 0; i < 9; i++) B(g, stones[(i * 2 + row) % 3], .6, .27, .16, (i - 4) * .63 + (row ? .06 : -.06), .14 + row * .28, rear - .12);

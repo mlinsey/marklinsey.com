@@ -4184,18 +4184,21 @@ Promise.resolve().then(async () => {
     mark.pointOn(next.name, Math.abs(bearing) < .7 ? 0 : Math.sign(bearing));
   }
   marks.forEach(signWayOut);
-  let suggested;
+  let suggested, reading;
   function pointToProject() {
-    const reading = active && !talk.classList.contains('welcome');
-    compass.hidden = reading && !active.next || (!find.hidden && cssH <= 640) || greeting;
+    const card = talk.classList.contains('welcome') ? null : active;
+    // Choose afresh when a card opens or closes, even if the compass has focus.
+    if (reading !== card) suggested = null;
+    reading = card;
+    compass.hidden = reading && !reading.next || (!find.hidden && cssH <= 640) || greeting;
     if (compass.hidden) {
       suggested = null;
       return;
     }
-    if (!suggested || suggested === active || !compass.matches(':active, :focus-visible')) {
+    if (!suggested || !compass.matches(':active, :focus-visible')) {
       const stop = target?.landmarkId || active?.id;
       // With a card open, point the same way as the sign out of the yard.
-      let best = Infinity, choice = reading && stop === active.id ? active.next : marks.find(m => m.id === stop);
+      let best = Infinity, choice = reading && stop === reading.id ? reading.next : marks.find(m => m.id === stop);
       if (!choice) for (const mark of marks) {
         const dx = mark.x - player.x, dz = mark.z - player.z;
         // Favor nearby roofs in the direction of travel, and shops she hasn't

@@ -423,6 +423,8 @@
     #compass small { grid-column: 2; align-self: start; font: 500 12px/1.2 var(--ui); }
     #compass g { transform-origin: center; }
     #compass canvas { display: none; }
+    /* A card on a sideways phone with the address bar showing leaves no room. */
+    @media (max-height: 290px) { .stage:has(.talk:not([hidden], .welcome)) #compass { display: none; } }
     #compass.homeward { background: #ffe1a1; color: #17382e; padding-right: 6px; }
     #compass.homeward canvas { display: block; grid-area: 1 / 3 / 3; width: 40px; height: 30px; border-radius: 4px; }
     #compass.homeward:is(:hover,:focus-visible) { background: #fff5cd; outline-color: #20594c; }
