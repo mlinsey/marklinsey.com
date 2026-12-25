@@ -4187,15 +4187,16 @@ Promise.resolve().then(async () => {
   let suggested;
   function pointToProject() {
     const reading = active && !talk.classList.contains('welcome');
-    compass.hidden = reading || (!find.hidden && cssH <= 640) || greeting;
+    compass.hidden = reading && !active.next || (!find.hidden && cssH <= 640) || greeting;
     if (compass.hidden) {
       suggested = null;
       return;
     }
-    if (!compass.matches(':active, :focus-visible') || !suggested) {
-      let best = Infinity, choice;
-      for (const mark of marks) {
-        if (mark.id === (target?.landmarkId || active?.id)) { choice = mark; break; }
+    if (!suggested || suggested === active || !compass.matches(':active, :focus-visible')) {
+      const stop = target?.landmarkId || active?.id;
+      // With a card open, point the same way as the sign out of the yard.
+      let best = Infinity, choice = reading && stop === active.id ? active.next : marks.find(m => m.id === stop);
+      if (!choice) for (const mark of marks) {
         const dx = mark.x - player.x, dz = mark.z - player.z;
         // Favor nearby roofs in the direction of travel, and shops she hasn't
         // reached yet over those she has. Keep the current suggestion through

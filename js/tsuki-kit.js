@@ -613,14 +613,16 @@ window.Kit = (() => {
   };
   const skin = (kind, a, b, rx = 1, ry = 1, groundAO = false) => memo([kind, a, b, rx, ry, groundAO ? 'ao' : ''].join(), () => {
     const source = { stone: 'masonry', brick: 'masonry', plank: 'oak', shingle: 'slate', cobble: 'paving' }[kind];
-    if (source) return toon({ color: a, map: paintedTexture(source, rx, ry), groundAO });
+    // Walls that stand on the ground open up when Tsuki is behind them.
+    const open = groundAO ? cutaway : paint => paint;
+    if (source) return open(toon({ color: a, map: paintedTexture(source, rx, ry), groundAO }));
     const [c, g] = canvasOf(128, 128);
     g.scale(4, 4);
     PAINT[kind](g, a, b || dark(a, 0.25));
     const tex = pixelTexture(c);
     tex.wrapS = tex.wrapT = T.RepeatWrapping;
     tex.repeat.set(rx, ry);
-    return toon({ map: tex, groundAO });
+    return open(toon({ map: tex, groundAO }));
   });
   // One-off pixel art on a flat material.
   const art = (w, h, draw, lit = true) => {
@@ -1299,8 +1301,8 @@ window.Kit = (() => {
   // Named GLB instances retain their shared geometry and original vertex paint.
   // The parts of a still group join its parent's.
   // Parts under 30 cm give up their shadow unless told otherwise.
-  const batchPaint = cutaway(toon({vertexColors: true})), vertexPaint = toon({vertexColors: true});
-  function batchScenery(group, paint = batchPaint, trim = true) {
+  const vertexPaint = cutaway(toon({vertexColors: true}));
+  function batchScenery(group, paint = vertexPaint, trim = true) {
     const big = [], small = [];
     function collect(node, place) {
       for (const m of node.children.slice()) {

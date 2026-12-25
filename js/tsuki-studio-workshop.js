@@ -346,7 +346,7 @@
       };
     };
     // Lift the backlit faces on the east-facing court.
-    const material = K.toon({vertexColors:true, color:new T.Color(1.85,1.9,2)});
+    const material = K.cutaway(K.toon({vertexColors:true, color:new T.Color(1.85,1.9,2)}));
     return {pose, material, interact, interactLabel:'Play board move'};
   }
 

@@ -777,7 +777,8 @@ def check_trails(browser, motion):
     else:
         compass.click()
     page.wait_for_function("id => __play.active?.id === id", arg=dest)
-    assert compass.is_hidden()
+    # Beside the open card it already points to the next shop.
+    page.wait_for_function("document.querySelector('#compass').checkVisibility() && document.querySelector('#compass').hash === '#' + __play.active.next.id")
     # Follow a district sign from the fountain lane. Both choices should
     # fit the view when she reaches the fork, even on a narrow phone.
     page.evaluate("standAt(18,-3,1.571)")
@@ -1142,7 +1143,10 @@ def check_wandering(browser, query=""):
         way_out = page.evaluate("gateSides(__play.active).out")
         stop = names.get(way_out)
         assert stop not in visited, (visited, way_out)
+        if stop:
+            page.wait_for_function("name => document.querySelector('#compass span').textContent === 'Visit ' + name", arg=way_out)
     assert way_out == "You found them all!" and set(visited) == set(seen), (visited, way_out)
+    page.wait_for_function("document.querySelector('#compass').hidden")
     # Mark finishes his line at once when she leaves, and the card soon clears the view.
     page.evaluate("Object.assign(__play.player, {x: 0, z: -9, vx: 0, vz: 0})")
     page.wait_for_function("!__play.active && document.querySelector('.spoken').textContent.length > 60")
@@ -1655,8 +1659,8 @@ def check_plan(browser, query, guests=0):
 
 
 def check_behind_shops(browser, query):
-    """Step out from the back wall of every shop. The camera is inside it, and must still see Tsuki."""
-    page = browser.new_page(viewport={"width": 480, "height": 300}, reduced_motion="reduce")
+    """Step out from the back wall and the front step of every shop. The camera is inside it, and must still see Tsuki."""
+    page = browser.new_page(viewport={"width": 800, "height": 640}, reduced_motion="reduce")
     page.goto((ROOT / "index.html").as_uri() + query + "#ownthread")
     page.wait_for_function("window.__play")
     seen = page.evaluate("""async () => {
@@ -1668,13 +1672,14 @@ def check_behind_shops(browser, query):
             gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
             return pixels;
         };
-        for (const {id, x, z, nx, nz} of marks) {
-            let back = 3;
-            const at = () => [x - back * nx, z - back * nz];
-            while (solids.some(s => Math.hypot(s.x - at()[0], s.z - at()[1]) < s.r + .4)) back += .05;
+        for (const [side, start, way] of [['back', 3, -1], ['front', 0, 1]]) for (const m of marks) {
+            const {x, z} = m, nx = way * m.nx, nz = way * m.nz, id = m.id + ' ' + side;
+            let out = start;
+            const at = () => [x + out * nx, z + out * nz];
+            while (solids.some(s => Math.hypot(s.x - at()[0], s.z - at()[1]) < s.r + .4)) out += .05;
             [player.x, player.z] = at();
             player.y = height(player.x, player.z);
-            player.heading = cam.yaw = Math.atan2(-nx, nz);
+            player.heading = cam.yaw = Math.atan2(nx, -nz);
             cam.hold = 99;
             const there = await shot(5);
             hero.visible = false;
@@ -1685,7 +1690,7 @@ def check_behind_shops(browser, query):
         }
         return seen;
     }""")
-    assert len(seen) >= len(PUBLIC_PROJECTS) and min(seen.values()) > 900, seen
+    assert len(seen) >= 2 * len(PUBLIC_PROJECTS) and min(seen.values()) > 3200, seen
 
 
 def check_arrivals(browser, phone):

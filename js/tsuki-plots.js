@@ -272,7 +272,7 @@ window.TsukiPlots = (() => {
       // Level with the paving, so her paws and their shadows rest on top.
       const deck = K.G(group, -5.6, .01, 4);
       for (let i = 0; i < 17; i++) K.B(deck, ['#a98a62', '#b4966c', '#9d7f59'][i % 3], 3.7, .07, .27, (i * 7 % 5 - 2) * .02, 0, (i - 8) * .3);
-      K.batchScenery(deck, K.vertexPaint);
+      K.batchScenery(deck, K.toon({vertexColors: true})); // She walks on it, so it never opens up.
     }
     for (const side of [-1, 1]) {
       const x = side * 3.2, z = front - 0.4;
