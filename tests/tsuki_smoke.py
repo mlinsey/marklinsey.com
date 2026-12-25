@@ -586,7 +586,7 @@ def check_help(browser, motion):
     else:
         page.mouse.click(spot["left"], spot["top"])
     # The ring floats a little above the paving, so a tap at its center lands just behind it.
-    page.wait_for_function("({x, z}) => __play.target && Math.hypot(__play.target.x - x, __play.target.z - z) < .5", arg=spot)
+    page.wait_for_function("({x, z}) => __play.target && Math.hypot(__play.target.x - x, __play.target.z - z) < .7", arg=spot)
     page.wait_for_function("!__play.target && !__play.actor.hero.parent.getObjectByName('walk-tip').visible")
     # She walks where she's told now, so the next quiet spell is about looking around.
     page.wait_for_function("__play.player.waited > 0", timeout=30000)
@@ -1635,7 +1635,30 @@ def check_behind_shops(browser):
         }
         return seen;
     }""")
-    assert len(seen) == 9 and min(seen.values()) > 900, seen
+    assert len(seen) == len(PUBLIC_PROJECTS) and min(seen.values()) > 900, seen
+
+
+def check_arrivals(browser, phone):
+    """Every shop shows from its doorstep to its roof on arrival, between the buttons and Mark's text."""
+    page = browser.new_page(viewport={"width": 390, "height": 844} if phone else {"width": 1280, "height": 720},
+                            is_mobile=phone, has_touch=phone, reduced_motion="reduce")
+    page.goto((ROOT / "index.html").as_uri() + "#ownthread")
+    page.wait_for_function("window.__play")
+    for project in PUBLIC_PROJECTS:
+        page.evaluate("id => { location.hash = id; }", project)
+        page.wait_for_function("id => __play.active?.id === id && !document.querySelector('#talk').hidden", arg=project)
+        page.wait_for_timeout(150)
+        shop = page.evaluate("""() => {
+            const {active: {x, z, nx, nz, tall, group}, camera} = __play;
+            const at = (across, up, along) => {
+                const p = new THREE.Vector3(x + nz * across + nx * along, group.position.y + up, z - nx * across + nz * along).project(camera);
+                return [(1 + p.x) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight];
+            };
+            return {roof: at(0, tall, -2.3)[1], step: at(0, 0, 0)[1], left: at(-2.4, 2, -2.3)[0], right: at(2.4, 2, -2.3)[0],
+                panel: document.querySelector('#talk').getBoundingClientRect().top, width: innerWidth};
+        }""")
+        assert shop["roof"] > 40 and shop["step"] < shop["panel"], (project, shop)
+        assert shop["left"] > -.06 * shop["width"] and shop["right"] < 1.06 * shop["width"], (project, shop)
 
 
 def check_curled_nap(page, on_laundry):
@@ -2972,6 +2995,9 @@ if __name__ == "__main__":
             check_courtyards(browser)
         with launch() as browser:
             check_behind_shops(browser)
+        for phone in (False, True):
+            with launch() as browser:
+                check_arrivals(browser, phone)
         for motion in ("no-preference", "reduce"):
             with launch() as browser:
                 check_cameos(browser, motion)

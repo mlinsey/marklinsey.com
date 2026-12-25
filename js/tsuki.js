@@ -1392,11 +1392,11 @@ Promise.resolve().then(async () => {
     mark.exhibit = Object.hasOwn(window.TsukiExhibits, mark.id)
       ? window.TsukiExhibits[mark.id](g, block) : {tick() {}};
     mark.exhibit.tick(-1, 0);
+    // Arrive looking between the exhibit and the shop behind it, so a phone shows both.
     const focus = mark.exhibit.focus;
     if (focus) {
-      const dx = x + nz * focus.x + nx * focus.z - mark.sx;
-      const dz = z - nx * focus.x + nz * focus.z - mark.sz;
-      mark.yaw = Math.atan2(dx, -dz);
+      const across = .55 * focus.x, along = .55 * focus.z - 1;
+      mark.yaw = Math.atan2(x + nz * across + nx * along - mark.sx, mark.sz - z + nx * across - nz * along);
     }
   }
 
@@ -2623,7 +2623,7 @@ Promise.resolve().then(async () => {
   };
   const startPose = { x: startSpot.x, z: startSpot.z, y: height(startSpot.x, startSpot.z), vx: 0, vz: 0, vy: 0, grounded: true, heading: entrance.heading + Math.PI - .31, step: 0, land: 0, speed: 0, idle: 0, quiet: 0, waited: 0, sit: 0, climb: null };
   const player = {...startPose};
-  const cam = { yaw: entrance.heading, hold: 0, face: null, lift: 0, dist: 9, look: 1.5 };
+  const cam = { yaw: entrance.heading, hold: 0, face: null, lift: 0, dist: 9, shop: 0, tall: 0, look: 1.5 };
   const keys = new Set();
   let mobileDprCap = 1.5;
   const state = {
@@ -4032,7 +4032,12 @@ Promise.resolve().then(async () => {
     const ease = reducedMotion || dt === 0 ? 1 : 1 - Math.exp(-8 * dt);
     cam.portrait = T.MathUtils.lerp(cam.portrait ?? 0, greeting ? 1 : 0, ease);
     const portraitMix = cam.portrait;
-    let dist = T.MathUtils.lerp(portrait ? 6.8 : 5.4, portrait ? 3.9 : 3.38, portraitMix);
+    // From the front of a yard, step back and crouch to take in the whole shop.
+    const before = active ? (hero.position.x - active.x) * active.nx + (hero.position.z - active.z) * active.nz : 0;
+    cam.shop += (smooth(5, 9, before) - cam.shop) * (reducedMotion || dt === 0 ? 1 : 1 - Math.exp(-3 * dt));
+    if (active) cam.tall = active.tall;
+    const back = portrait ? 8.4 : 7.6;
+    let dist = T.MathUtils.lerp(T.MathUtils.lerp(portrait ? 6.8 : 5.4, back, cam.shop), portrait ? 3.9 : 3.38, portraitMix);
     const settle = greeting && !reducedMotion ? (1 - smooth(0, 0.85, clock - arrival)) ** 2 : 0;
     dist += 0.42 * settle;
     if (clock < pet.until && !greeting && !reducedMotion) dist *= .75;
@@ -4049,7 +4054,7 @@ Promise.resolve().then(async () => {
     const lookHeight = attention ? Math.min(2.0, focus?.y ?? 1.6) : 1.04 - .34 * (1 - smooth(3.2, 5.4, dist)) * (1 - portraitMix);
     cam.look += (lookHeight - cam.look) * ease;
     const bridgeLift = .19 * (1 - smooth(5, 11, Math.hypot(hero.position.x + 38, hero.position.z - 25.5)));
-    const pitch = bridgeLift + (active ? .23 : .19) + (5.4 - Math.min(5.4, dist)) * .045;
+    const pitch = bridgeLift + T.MathUtils.lerp(active ? .23 : .19, .1, cam.shop) + (5.4 - Math.min(5.4, dist)) * .045;
     // Widen the view from the crest, keeping the lens under the bunting.
     // Settle back to dog height at the shops.
     const along = (hero.position.x - entrance.x) * entSin - (hero.position.z - entrance.z) * entCos;
@@ -4079,18 +4084,19 @@ Promise.resolve().then(async () => {
     const dialogOpen = !talk.hidden;
     const panelTop = dialogOpen ? measurePanelTop() : 0;
     const baseField = (portrait ? 62 : 50) + (portrait ? 22 : 14) * cam.rise;
-    // Leave headroom for the referee and fit both captains beside the board.
-    const court = active?.id === 'crossboard' && !cam.hold;
-    const extraRoom = talk.classList.contains('welcome') ? .04 : court && !portrait ? .11 : .25;
+    const extraRoom = talk.classList.contains('welcome') ? .04 : .25;
     const room = dialogOpen ? clamp(panelTop / cssH + extraRoom, portrait ? .72 : .58, 1) : 1;
     const halfField = Math.tan(baseField * Math.PI / 360) / room;
-    const walkingField = 2 * Math.atan(court
-      ? Math.max(halfField, .35 / camera.aspect) : halfField) * 180 / Math.PI;
+    const walkingField = 2 * Math.atan(halfField) * 180 / Math.PI;
     // Fit the gate above her ears even when a short landscape viewport
     // gives the dialogue half the stage. Width constrains the sign on phones.
     const greetingRoom = dialogOpen ? Math.min(1, panelTop / cssH + .04) : .91;
     const greetingField = 2 * Math.atan(Math.max(.548 / greetingRoom, .313 / camera.aspect)) * 180 / Math.PI;
-    const field = T.MathUtils.lerp(walkingField, greetingField, portraitMix);
+    // Fit the shop between the buttons and the text, from Tsuki's paws to its roof, and beside its exhibit.
+    const eye = 1.2 + .1 * back, space = Math.max(1, (dialogOpen ? panelTop - 28 : cssH * .88) - (portrait ? 100 : 56));
+    const shopRise = eye / back + (cam.tall - eye) / (back + 12.7);
+    const shopField = Math.min(76, 2 * Math.atan(Math.max(shopRise * cssH / 2 / space, .29 / camera.aspect)) * 180 / Math.PI);
+    const field = T.MathUtils.lerp(T.MathUtils.lerp(walkingField, shopField, cam.shop), greetingField, portraitMix);
     if (Math.abs(field - camera.fov) > .01) {
       camera.fov += (field - camera.fov) * ease;
       camera.updateProjectionMatrix();
